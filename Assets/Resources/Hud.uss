@@ -155,3 +155,30 @@
 .sheet .heading { margin-top: 8px; }
 .cargo { flex-direction: row; flex-wrap: wrap; margin-top: 7px; font-size: 16px; }
 .cargo .cost { margin: 0 12px 4px 0; }
+.pair { flex-direction: row; }
+.pair .big { flex-grow: 1; flex-basis: 0; margin-right: 0; margin-left: 12px; }
+.pair .first { margin-left: 0; }
+.narrow > .big, .narrow > .pair { margin-right: 0; }
+.saves { width: 900px; }
+.save-list { height: 470px; margin: 10px 0 12px 0; }
+.save { flex-direction: row; align-items: center; margin: 0 10px 8px 0; padding: 7px; background-color: rgba(255, 255, 255, 0.05); border-width: 2px; border-color: rgba(255, 255, 255, 0.12); border-radius: 9px; color: var(--cream); -unity-text-align: middle-left; }
+.save:hover { background-color: rgba(240, 196, 104, 0.14); }
+.save.chosen { border-color: var(--gold); background-color: rgba(240, 196, 104, 0.2); }
+.save-photo { width: 176px; height: 99px; margin-right: 18px; border-radius: 6px; background-color: rgba(0, 0, 0, 0.35); -unity-background-scale-mode: scale-and-crop; }
+.save-words { flex-grow: 1; }
+.save-words .title { font-size: 23px; }
+.save-date { font-size: 15px; color: var(--muted); margin-top: 3px; }
+.save-row { flex-direction: row; align-items: center; margin-bottom: 4px; }
+.save-row .setting-name { width: 80px; }
+.save-name { flex-grow: 1; margin: 0; }
+.save-name > .unity-text-field__input { padding: 9px 13px; font-size: 20px; color: var(--cream); background-color: rgba(0, 0, 0, 0.4); border-width: 2px; border-color: rgba(255, 255, 255, 0.2); border-radius: 8px; --unity-cursor-color: #f0c468; --unity-selection-color: rgba(240, 196, 104, 0.4); }
+.save-name:focus > .unity-text-field__input { border-color: var(--gold); }
+.save-note { font-size: 17px; min-height: 24px; margin-top: 6px; color: var(--gold); white-space: normal; }
+.save-list .unity-scroller--vertical { width: 12px; border-width: 0; background-color: rgba(255, 255, 255, 0.06); border-radius: 6px; }
+.save-list .unity-scroller__low-button, .save-list .unity-scroller__high-button { display: none; }
+.save-list .unity-scroller--vertical > .unity-scroller__slider { margin: 0; width: 12px; }
+.save-list .unity-base-slider__tracker { background-color: rgba(0, 0, 0, 0); border-width: 0; }
+.save-list .unity-base-slider__dragger { left: 1px; width: 10px; border-width: 0; border-radius: 5px; background-color: rgba(240, 196, 104, 0.55); }
+.save-list .unity-base-slider__dragger:hover { background-color: var(--gold); }
+.saves .buttons { margin-top: 4px; }
+.big:disabled { opacity: 0.4; }

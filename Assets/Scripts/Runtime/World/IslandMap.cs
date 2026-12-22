@@ -51,6 +51,10 @@ namespace HearthAndDominion
         public readonly List<Vector3> Relics = new(); public readonly List<DecorSpawn> Decor = new();
         public readonly Vector3[] Starts = new Vector3[2];
         public readonly float[] Heights;
+        /// <summary>Every place that was levelled for a building, in this order. With the seed this gives the same land again.</summary>
+        public readonly List<(Vector3 center, float radius, float height)> Works = new();
+        /// <summary>Some heights of the untouched land, to notice when another version of the game would make other islands from the same seed.</summary>
+        public readonly float[] Sample = new float[512];
         /// <summary>What covers the ground at every height sample. Red: forest floor, green: dry meadow and heath, blue: wet marsh, alpha: gravel and bare rock.</summary>
         public readonly Color32[] Cover;
         public NavGrid Nav { get; }
@@ -64,6 +68,7 @@ namespace HearthAndDominion
             foreach (var i in Islands) PlaceLakes(i, new System.Random(i.Seed));
             System.Threading.Tasks.Parallel.For(0, Resolution, z => { for (int x = 0; x < Resolution; x++) Heights[z * Resolution + x] = Mathf.Max(Generate(x * Step - Half, z * Step - Half), BridgeHeight(x * Step - Half, z * Step - Half)); });
             Cover = new Color32[Resolution * Resolution]; System.Threading.Tasks.Parallel.For(0, Resolution, z => { for (int x = 0; x < Resolution; x++) Cover[z * Resolution + x] = CoverOf(x * Step - Half, z * Step - Half); });
+            for (int i = 0; i < Sample.Length; i++) Sample[i] = Heights[(int)((i + .5f) / Sample.Length * Heights.Length)];
             Nav = new NavGrid(this);
             foreach (var island in Islands) PlaceResources(island, random);
             PlaceStarts(random);
@@ -203,7 +208,7 @@ namespace HearthAndDominion
         /// <summary>Levels the ground for a building and refreshes the walkable cells around it.</summary>
         public void Flatten(Vector3 center, float radius, float height)
         {
-            float outer = radius * 1.45f; int r = Mathf.CeilToInt(outer / Step), cx = Mathf.RoundToInt((center.x + Half) / Step), cz = Mathf.RoundToInt((center.z + Half) / Step);
+            Works.Add((center, radius, height)); float outer = radius * 1.45f; int r = Mathf.CeilToInt(outer / Step), cx = Mathf.RoundToInt((center.x + Half) / Step), cz = Mathf.RoundToInt((center.z + Half) / Step);
             for (int z = Mathf.Max(0, cz - r); z <= Mathf.Min(Resolution - 1, cz + r); z++)
                 for (int x = Mathf.Max(0, cx - r); x <= Mathf.Min(Resolution - 1, cx + r); x++)
                 {

@@ -69,6 +69,34 @@ namespace HearthAndDominion.Tests
         Vector2 Middle(VisualElement e) { var p = e.worldBound.center; var s = Root.panel.visualTree.worldBound.size; return new Vector2(p.x / s.x * Screen.width, (1 - p.y / s.y) * Screen.height); }
         Button Find(string text) => Root.Query<Button>().Where(b => b.text == text && b.worldBound.width > 0).First();
 
+        IEnumerator Until(System.Func<bool> done, string what) { for (float t = 0; t < 40; t += Time.unscaledDeltaTime) { yield return null; if (done()) yield break; } Assert.Fail("nothing happened: " + what); }
+        /// <summary>Waits for the scene of the loaded match.</summary>
+        IEnumerator Loaded() { var old = game; yield return Until(() => !old && Object.FindAnyObjectByType<Game>() is { Running: true }, "loading"); Find(); rig.EdgeScroll = false; game.Computers.Clear(); for (int i = 0; i < 4; i++) yield return null; }
+        IEnumerator Written(string name) { yield return Until(() => Saves.All().Exists(s => s.Name == name), "saving " + name); for (int i = 0; i < 3; i++) yield return null; }
+        IEnumerator Type(string text) { foreach (char c in text) { InputSystem.QueueTextEvent(keys, c); yield return null; } }
+
+        [UnityTest]
+        public IEnumerator SavesAndLoadsWithKeysAndMenus()
+        {
+            foreach (var s in Saves.All()) Saves.Delete(s); var hud = Object.FindAnyObjectByType<Hud>(); game.enabled = false; yield return Press(Key.F9); Assert.IsFalse(hud.Blocking, "without a quick save F9 only says so");
+            // F5 and F9
+            var ship = game.Human.Ship; var sea = Enumerable.Range(0, 24).Select(i => ship.transform.position + Quaternion.Euler(0, i * 15, 0) * Vector3.forward * 170).First(p => game.Map.Nav.IsSailable(p) && game.Map.Nav.SameRegion(p, ship.transform.position)); ship.SailTo(sea); Run(8); var here = ship.transform.position; float clock = game.Clock; yield return Press(Key.F5); yield return Written(Saves.QuickName); Assert.Greater(Saves.All()[0].Picture.Length, 1500, "with a picture"); Run(8); Assert.Greater(Game.Flat(ship.transform.position, here), 5); yield return Press(Key.F9); yield return Loaded();
+            ship = game.Human.Ship; Assert.Less(game.Clock, clock + 3, "the clock is back"); Assert.Less(Game.Flat(ship.transform.position, here), 12, "the ship is back"); hud = Object.FindAnyObjectByType<Hud>(); Assert.IsFalse(hud.Blocking); Assert.AreSame(ship, controls.Selection.Single(), "and still selected"); Assert.AreEqual(1, Time.timeScale); game.enabled = false;
+
+            // the menu: save under a name of one's own
+            yield return Press(Key.Escape); if (!hud.Blocking) yield return Press(Key.Escape); Assert.IsTrue(hud.Blocking); for (int i = 0; i < 4; i++) yield return null; yield return Click(Middle(Find("Save game"))); for (int i = 0; i < 6; i++) yield return null; var field = Root.Q<TextField>("save name"); Assert.Greater(field.worldBound.width, 100, "the list is open"); StringAssert.Contains(game.Human.Civ.Name, field.value, "suggests a name");
+            var pivot = rig.Pivot; bool music = Settings.Music; yield return Click(Middle(field)); Assert.IsTrue(field.focusController.focusedElement is VisualElement focused && (focused == field || field.Contains(focused)), "one can type"); yield return Press(Key.M); yield return Press(Key.W); Assert.AreEqual(music, Settings.Music, "letters stay in the name"); Assert.AreEqual(pivot, rig.Pivot, "and do not move the camera");
+            field.value = "First/ village"; yield return null; Assert.IsNotNull(Find("Save")); yield return Click(Middle(Root.Q("save go"))); yield return Written("First village"); Assert.IsTrue(hud.Blocking, "back in the pause menu"); Assert.IsNotNull(Find("Save game")); Assert.IsTrue(Root.Query<Label>().ToList().Exists(l => l.text == "Game saved: First village"));
+            yield return Click(Middle(Find("Save game"))); for (int i = 0; i < 6; i++) yield return null; yield return Click(Middle(Root.Q("saved First village"))); Assert.AreEqual("First village", Root.Q<TextField>("save name").value, "a click takes the name"); Assert.IsNotNull(Find("Replace"), "and says that it replaces"); yield return Press(Key.Escape); Assert.IsNotNull(Find("Save game"), "Escape goes back");
+
+            // delete asks twice, then load the other one from the list
+            yield return Click(Middle(Find("Load game"))); for (int i = 0; i < 6; i++) yield return null; yield return Click(Middle(Root.Q("saved First village"))); yield return Click(Middle(Root.Q("save delete"))); Assert.AreEqual(2, Saves.All().Count, "asks first"); yield return Click(Middle(Root.Q("save delete"))); Assert.AreEqual(Saves.QuickName, Saves.All().Single().Name); for (int i = 0; i < 4; i++) yield return null;
+            yield return Click(Middle(Root.Q("saved " + Saves.QuickName))); yield return Click(Middle(Root.Q("save go"))); yield return Loaded(); Assert.Less(game.Clock, clock + 3); Assert.IsFalse(Object.FindAnyObjectByType<Hud>().Blocking);
+
+            // from the start menu
+            yield return SceneManager.LoadSceneAsync("Game"); Find(); for (int i = 0; i < 6; i++) yield return null; Assert.IsFalse(game.Running); yield return Click(Middle(Find("Load game"))); for (int i = 0; i < 6; i++) yield return null; Assert.IsNotNull(Root.Q("saved " + Saves.QuickName)); yield return Press(Key.Escape); Assert.IsNotNull(Find("Continue"), "Escape goes back to the start menu"); yield return Click(Middle(Find("Continue"))); yield return Loaded(); Assert.Less(Game.Flat(game.Human.Ship.transform.position, here), 12);
+        }
+
         [UnityTest]
         public IEnumerator HudButtonsWork()
         {

@@ -9,13 +9,13 @@ namespace HearthAndDominion
     public sealed partial class Game : MonoBehaviour
     {
         public GameAssets Assets;
-        public bool AutoStart = true;
+        [Unsaved] public bool AutoStart = true;
 
         public static Game Current { get; private set; }
-        public MatchSetup Setup { get; private set; }
+        [field: Unsaved] public MatchSetup Setup { get; private set; }
         public int Seed => Setup.Seed;
-        public IslandMap Map { get; private set; }
-        public FogOfWar Fog { get; private set; }
+        [field: Unsaved] public IslandMap Map { get; private set; }
+        [field: Unsaved] public FogOfWar Fog { get; private set; }
         public WorldView World { get; private set; }
         public readonly List<Player> Players = new();
         /// <summary>Owner of all animals. Not one of the players.</summary>
@@ -25,7 +25,7 @@ namespace HearthAndDominion
         public readonly List<Relic> Relics = new();
         public Player Human => Players[0];
         public float Clock { get; private set; }
-        public bool Running { get; private set; }
+        [field: Unsaved] public bool Running { get; private set; }
         public event Action<string> Message;
         /// <summary>Small floating numbers: where, text, resource, gain or loss.</summary>
         public event Action<Vector3, string, ResourceKind, bool> PopupShown;
@@ -37,7 +37,7 @@ namespace HearthAndDominion
         public readonly List<Flotsam> Flotsam = new();
         public Effects Effects { get; private set; }
         readonly List<ResourceNode> living = new(); // saplings
-        readonly List<Deck> decks = new(); System.Random random; float flotsamTimer;
+        [Unsaved] readonly List<Deck> decks = new(); Dice random; float flotsamTimer;
         public event Action Started;
         public readonly List<ComputerPlayer> Computers = new();
         float fogTimer, fadeTimer, ruleTimer;
@@ -50,14 +50,11 @@ namespace HearthAndDominion
         public void Begin(int seed, bool computerControlsHuman = false) => Begin(new MatchSetup { Seed = seed, ComputerControlsHuman = computerControlsHuman });
         public void Begin(MatchSetup setup)
         {
-            Setup = setup; if (setup.Seed == 0) setup.Seed = Environment.TickCount & 0xffff | 1; int seed = setup.Seed; Map = new IslandMap(seed); Fog = new FogOfWar();
-            World = new GameObject("World").AddComponent<WorldView>(); World.transform.SetParent(transform, false); World.Build(Map, Assets); random = new System.Random(seed); Effects = new GameObject("Effects").AddComponent<Effects>(); Effects.transform.SetParent(transform, false); Effects.Setup(Assets.Paint, Assets.Cloud); Effects.Glow = Assets.Bars;
-            Players.Add(new Player(this, 0, "You", new Color(.09f, .27f, .58f), true, Civilization.Of(setup.Human))); Players.Add(new Player(this, 1, "Rival", new Color(.66f, .09f, .06f), false, Civilization.Of(setup.Rival))); Wild = new Player(this, 2, "Wild", Color.gray, false, null);
-            nature = new GameObject("Nature").transform; nature.SetParent(transform, false);
+            Setup = setup; if (setup.Seed == 0) setup.Seed = Environment.TickCount & 0xffff | 1; Map = new IslandMap(setup.Seed); Build(); random = new Dice(setup.Seed);
             foreach (var n in Map.Nodes) AddNode(n);
             foreach (var h in Map.Herds) Herds.Add(new Herd(this, h.Kind, h.Position, h.Count));
-            foreach (var r in Map.Relics) { var relic = new GameObject("Relic").AddComponent<Relic>(); relic.transform.SetParent(transform, false); relic.Setup(this, r); Relics.Add(relic); }
-            foreach (var d in Map.Decor) decor.Add((d.Position, World.Forest.Add(d.Model, d.Position - Vector3.up * (d.Model.StartsWith("Rock") ? .25f : .06f), d.Size, d.Turn, d.Model is "Rock" or "RockLarge" or "Bush" or "BushDry" or "Log")));
+            foreach (var r in Map.Relics) AddRelic(r);
+            foreach (var d in Map.Decor) AddDecor(new DecorSpawn(d.Model, d.Position - Vector3.up * (d.Model.StartsWith("Rock") ? .25f : .06f), d.Size, d.Turn));
             for (int i = 0; i < 2; i++)
             {
                 var ship = (Ship)SpawnUnit(Players[i], UnitKind.Hearthbearer, Map.Starts[i]); Players[i].Ship = ship;
@@ -65,9 +62,17 @@ namespace HearthAndDominion
             }
             for (int i = 0; i < Balance.FlotsamCount; i++) AddFlotsam(i < 4 ? Map.Starts[i % 2] : null);
             Computers.Add(new ComputerPlayer(this, Players[1], setup.Difficulty)); if (setup.ComputerControlsHuman) { Players[0].KnowsMap = true; Computers.Add(new ComputerPlayer(this, Players[0], setup.Difficulty)); }
-            Running = true; UpdateFog(); Fog.Fade(10); Started?.Invoke();
+            Open();
         }
-        readonly List<(Vector3 at, int handle)> decor = new(); Transform nature;
+        /// <summary>The land, the sea and the peoples, still without anything that lives.</summary>
+        void Build()
+        {
+            Fog = new FogOfWar(); World = new GameObject("World").AddComponent<WorldView>(); World.transform.SetParent(transform, false); World.Build(Map, Assets); Effects = new GameObject("Effects").AddComponent<Effects>(); Effects.transform.SetParent(transform, false); Effects.Setup(Assets.Paint, Assets.Cloud); Effects.Glow = Assets.Bars;
+            Players.Add(new Player(this, 0, "You", new Color(.09f, .27f, .58f), true, Civilization.Of(Setup.Human))); Players.Add(new Player(this, 1, "Rival", new Color(.66f, .09f, .06f), false, Civilization.Of(Setup.Rival))); Wild = new Player(this, 2, "Wild", Color.gray, false, null);
+            nature = new GameObject("Nature").transform; nature.SetParent(transform, false);
+        }
+        void Open() { Running = true; UpdateFog(); Fog.Fade(10); Started?.Invoke(); }
+        [Unsaved] readonly List<(DecorSpawn what, int handle)> decor = new(); Transform nature;
 
         public ResourceNode AddNode(NodeSpawn spawn, float growth = 1)
         {
@@ -75,12 +80,11 @@ namespace HearthAndDominion
         }
 
         /// <summary>Something to look at that a building may replace.</summary>
-        public void AddDecor(string model, Vector3 at, float size, float turn) => decor.Add((at, World.Forest.Add(model, at, size, turn)));
+        public void AddDecor(DecorSpawn d) => decor.Add((d, World.Forest.Add(d.Model, d.Position, d.Size, d.Turn, d.Model is "Rock" or "RockLarge" or "Bush" or "BushDry" or "Log" or "Stump")));
+        Relic AddRelic(Vector3 at) { var relic = new GameObject("Relic").AddComponent<Relic>(); relic.transform.SetParent(transform, false); relic.Setup(this, at); Relics.Add(relic); return relic; }
 
-        public ResourceNode AddCarcass(Animal a)
-        {
-            var node = new GameObject("Carcass").AddComponent<ResourceNode>(); node.transform.SetParent(nature, false); node.Setup(this, new NodeSpawn(a.Info.Model, ResourceKind.Food, a.transform.position, a.Meat), 1, a); Nodes.Add(node); node.SetShown(Fog.IsExplored(a.transform.position)); return node;
-        }
+        public ResourceNode AddCarcass(Animal a) { var node = AddCarcass(new NodeSpawn(a.Info.Model, ResourceKind.Food, a.transform.position, a.Meat), (a.Info.Scale, a.transform.eulerAngles.y), a.GiveBody()); node.SetShown(Fog.IsExplored(a.transform.position)); return node; }
+        ResourceNode AddCarcass(NodeSpawn spawn, (float, float) lying, Limbs body) { var node = new GameObject("Carcass").AddComponent<ResourceNode>(); node.transform.SetParent(nature, false); node.Setup(this, spawn, 1, lying, body); Nodes.Add(node); return node; }
 
         void AddFlotsam(Vector3? near = null)
         {
@@ -92,7 +96,7 @@ namespace HearthAndDominion
                 var go = new GameObject("Flotsam").AddComponent<Flotsam>(); go.transform.SetParent(transform, false); go.transform.position = p; var kind = Balance.Resources[random.Next(4)]; go.Setup(this, kind, kind == ResourceKind.Wood ? 50 : kind == ResourceKind.Stone ? 30 : 40); Flotsam.Add(go); return;
             }
         }
-        public void AddFlotsam(Vector3 at, ResourceKind kind, int amount) { var go = new GameObject("Flotsam").AddComponent<Flotsam>(); go.transform.SetParent(transform, false); go.transform.position = at; go.Setup(this, kind, amount); Flotsam.Add(go); go.SetShown(Fog.IsVisible(at)); }
+        public Flotsam AddFlotsam(Vector3 at, ResourceKind kind, int amount) { var go = new GameObject("Flotsam").AddComponent<Flotsam>(); go.transform.SetParent(transform, false); go.transform.position = at; go.Setup(this, kind, amount); Flotsam.Add(go); go.SetShown(Fog.IsVisible(at)); return go; }
 
         /// <summary>Height of the ground or of a pier, whichever is higher.</summary>
         public float FloorAt(Vector3 p) { float h = Mathf.Max(-1.1f, Map.HeightAt(p)); foreach (var d in decks) if (d.Contains(p)) h = Mathf.Max(h, d.Height); return h; }
@@ -109,14 +113,15 @@ namespace HearthAndDominion
         }
 
         /// <summary>One place that knows which class each kind of unit is.</summary>
-        public Unit SpawnUnit(Player owner, UnitKind kind, Vector3 at)
+        public Unit SpawnUnit(Player owner, UnitKind kind, Vector3 at) => SpawnUnit(owner, kind, at, owner.Info(kind));
+        Unit SpawnUnit(Player owner, UnitKind kind, Vector3 at, UnitInfo info)
         {
-            var info = owner.Info(kind); Unit u = kind switch { UnitKind.Villager or UnitKind.Hunter => Spawn<Villager>(info.Name, owner, at), UnitKind.Monk => Spawn<Monk>(info.Name, owner, at), UnitKind.Transport or UnitKind.Warship or UnitKind.Hearthbearer => Spawn<Ship>(info.Name, owner, at), _ => Spawn<Soldier>(info.Name, owner, at) }; u.Setup(kind, info); return u;
+            Unit u = kind switch { UnitKind.Villager or UnitKind.Hunter => Spawn<Villager>(info.Name, owner, at), UnitKind.Monk => Spawn<Monk>(info.Name, owner, at), UnitKind.Transport or UnitKind.Warship or UnitKind.Hearthbearer => Spawn<Ship>(info.Name, owner, at), _ => Spawn<Soldier>(info.Name, owner, at) }; u.Setup(kind, info); return u;
         }
 
-        readonly System.Diagnostics.Stopwatch watch = new();
+        [Unsaved] readonly System.Diagnostics.Stopwatch watch = new();
         /// <summary>How long the rules of the last frame took to work out.</summary>
-        public double TickMilliseconds { get; private set; }
+        [field: Unsaved] public double TickMilliseconds { get; private set; }
         void Update()
         {
             if (!Running) return;
@@ -231,7 +236,7 @@ namespace HearthAndDominion
         {
             var info = Balance.Buildings[kind]; bool hearth = kind == BuildingKind.Hearth; float pad = hearth ? 15 : kind == BuildingKind.FisherHut ? 3.6f : kind == BuildingKind.Dock ? 5.5f : Mathf.Max(info.Foot.x, info.Foot.y) + 1.6f, room = hearth ? 18 : info.Radius + 1.5f; p.y = level; var foot = new Footprint(p, rotation, info, true);
             for (int i = Nodes.Count - 1; i >= 0; i--) if (Nodes[i] is { } n && !n.Owner && (Flat(n.Position, p) < room && (hearth || n.Kind == ResourceKind.Wood || n.IsCarcass) || !Balance.AtShore(kind) && foot.Distance(n.Position) < n.Radius + 1.4f)) n.Remove();
-            for (int i = decor.Count - 1; i >= 0; i--) if (Flat(decor[i].at, p) < room + 1) { World.Forest.Remove(decor[i].handle); decor.RemoveAt(i); }
+            for (int i = decor.Count - 1; i >= 0; i--) if (Flat(decor[i].what.Position, p) < room + 1) { World.Forest.Remove(decor[i].handle); decor.RemoveAt(i); }
             Map.Flatten(p, pad, level); World.Rebuild(p, pad * 1.5f); World.Paths.Yard(p, hearth ? 13 : info.Radius * .95f);
             foreach (var n in Nodes) if (!n.Owner && Flat(n.Position, p) < pad * 1.6f) n.Settle();
             var b = Spawn<Building>(info.Name, player, p); b.transform.rotation = rotation; b.Setup(kind); Map.Nav.Block(b.Foot);

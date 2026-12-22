@@ -34,7 +34,7 @@ namespace HearthAndDominion
         public int Index { get; private set; }
         public int Count => Goals.Length;
         public Goal? Current => Index < Goals.Length ? Goals[Index] : null;
-        public void Reset() => Index = 0;
+        public void Reset(int index = 0) => Index = index;
         public bool Update(Game game) { bool moved = false; while (Index < Goals.Length && Goals[Index].Done(game)) { Index++; moved = true; } return moved; }
     }
 }

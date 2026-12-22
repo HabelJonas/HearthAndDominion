@@ -25,10 +25,12 @@ namespace HearthAndDominion
 
         void Start()
         {
-            var doc = GetComponent<UIDocument>().rootVisualElement; doc.pickingMode = PickingMode.Ignore; doc.styleSheets.Add(Resources.Load<StyleSheet>("Hud")); root = Box(doc, "root"); game = Box(root, "root"); BuildLayout(); BuildScreens(); BuildSettings(); if (!Benchmark.On) { MusicPlayer.Begin(); Application.targetFrameRate = Mathf.Max(120, Mathf.CeilToInt((float)Screen.currentResolution.refreshRateRatio.value)); } // more pictures than the screen can show only make heat
-            Game.Message += Toast; Game.PopupShown += Popup; Game.Alarmed += Alarm; Game.Ended += ShowEnd; if (Game.Running) Begin(); else Game.Started += Begin;
+            var doc = GetComponent<UIDocument>().rootVisualElement; doc.pickingMode = PickingMode.Ignore; doc.styleSheets.Add(Resources.Load<StyleSheet>("Hud")); root = Box(doc, "root"); game = Box(root, "root"); BuildLayout(); BuildScreens(); BuildSettings(); BuildSaves(); RefreshMenus(); if (!Benchmark.On) { MusicPlayer.Begin(); Application.targetFrameRate = Mathf.Max(120, Mathf.CeilToInt((float)Screen.currentResolution.refreshRateRatio.value)); } // more pictures than the screen can show only make heat
+            Game.Message += Toast; Game.PopupShown += Popup; Game.Alarmed += Alarm; Game.Ended += ShowEnd; Game.Noting += Note; if (Game.Running) Begin(); else Game.Started += Begin;
+            if (Game.LoadProblem != null) { ShowSaves(true, false, Game.LoadProblem); Game.LoadProblem = null; }
         }
-        void OnDestroy() { Settings.Changed -= RefreshSettings; if (debug != null) CloseDebug(); if (Game) { Game.Message -= Toast; Game.PopupShown -= Popup; Game.Alarmed -= Alarm; Game.Ended -= ShowEnd; Game.Started -= Begin; } if (map) Destroy(map); Time.timeScale = 1; }
+        void Note(Outlook o) => o.Goal = objectives.Index;
+        void OnDestroy() { foreach (var p in photos) Destroy(p); Settings.Changed -= RefreshSettings; if (debug != null) CloseDebug(); if (Game) { Game.Message -= Toast; Game.PopupShown -= Popup; Game.Alarmed -= Alarm; Game.Ended -= ShowEnd; Game.Noting -= Note; Game.Started -= Begin; } if (map) Destroy(map); Time.timeScale = 1; }
 
         void BuildLayout()
         {
@@ -40,7 +42,7 @@ namespace HearthAndDominion
             tooltip = Box(game, "panel tooltip"); tipTitle = Text(tooltip, "title"); tipText = Text(tooltip, "status"); tipCosts = Box(tooltip, "costs"); tipWhy = Text(tooltip, "why"); Show(tooltip, false);
             var mapPanel = Box(game, "panel map", true); mapImage = Box(mapPanel, "map-image", true);
             mapImage.RegisterCallback<PointerDownEvent>(e => MapClick(e.localPosition, e.button)); mapImage.RegisterCallback<PointerMoveEvent>(e => { if ((e.pressedButtons & 1) != 0) MapClick(e.localPosition, 0); });
-            Text(game, "panel hint", "Shift + right click: do this next  |  H: Hearth\nFull stop: idle villager  |  T: all troops  |  X: stop\nF: attack on the way  |  G: hold  |  Z: last alarm\nM: music  |  Esc: menu and settings");
+            Text(game, "panel hint", "Shift + right click: do this next  |  H: Hearth\nFull stop: idle villager  |  T: all troops  |  X: stop\nF: attack on the way  |  G: hold  |  Z: last alarm\nM: music  |  F5: save  |  F9: load  |  Esc: menu");
             floats = Box(game, "root"); floats.SendToBack(); toasts = Box(game, "toasts"); box = Box(game, "box"); Show(box, false); hover = Text(game, "panel hover"); Show(hover, false); paused = Text(game, "panel paused", "Paused"); Show(paused, false);
             var menu = Box(game, "menu"); Add(menu, "small", new Button(TogglePause) { text = "Pause", focusable = false }); Add(menu, "small", new Button(ToggleMenu) { text = "Menu", focusable = false }); top.BringToFront(); Show(game, false);
         }
@@ -48,8 +50,8 @@ namespace HearthAndDominion
 
         void Begin()
         {
-            CloseScreens(); Show(game, true); objectives.Reset(); shownAge = announced = null; popIcon.style.backgroundImage = Icon(IconOf(UnitKind.Villager, Game.Human)); shown = null;
-            int n = FogOfWar.N; if (map) Destroy(map); map = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp }; mapPixels = new Color32[n * n]; PaintMapBase(); mapImage.style.backgroundImage = map; Refresh(); DrawMap(); Toast("The sea is wide. Find an island to call home.");
+            CloseScreens(); Show(game, true); objectives.Reset(Game.Outlook?.Goal ?? 0); shownAge = announced = null; popIcon.style.backgroundImage = Icon(IconOf(UnitKind.Villager, Game.Human)); shown = null;
+            int n = FogOfWar.N; if (map) Destroy(map); map = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp }; mapPixels = new Color32[n * n]; PaintMapBase(); mapImage.style.backgroundImage = map; Refresh(); DrawMap(); Toast(Game.Outlook != null ? "Welcome back. Your people carry on where you left them." : "The sea is wide. Find an island to call home.");
         }
         static string IconOf(UnitKind k, Player p) => k == UnitKind.Hearthbearer ? "icon-hearthbearer" : $"icon-{p.Civ.Prefix}{k}".ToLowerInvariant();
         static string IconOf(BuildingKind k, Player p) => "icon-" + Building.ModelOf(k, p.Civ, p.Age).ToLowerInvariant();
@@ -102,7 +104,7 @@ namespace HearthAndDominion
         // ---------- refresh ----------
         void Update()
         {
-            SettingKeys(); if (!Game.Running) return; Measure(); Rig.Free = Blocking;
+            SettingKeys(); TickSaves(); if (!Game.Running) return; Measure(); Rig.Free = Blocking;
             if (Controls.DragBox is { } r) { var a = Panel(new Vector2(r.xMin, r.yMax)); var b = Panel(new Vector2(r.xMax, r.yMin)); box.style.left = a.x; box.style.top = a.y; box.style.width = b.x - a.x; box.style.height = b.y - a.y; Show(box, true); } else Show(box, false);
             var hint = Controls.PlacementHint ?? Controls.HoverText; Show(hover, hint != null); if (hint != null && UnityEngine.InputSystem.Mouse.current is { } mouse) { hover.text = hint; var p = Panel(mouse.position.ReadValue()); hover.style.left = p.x + 20; hover.style.top = p.y + 16; }
             MoveFloats();

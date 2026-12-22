@@ -7,9 +7,9 @@ namespace HearthAndDominion
     {
         static readonly int Tex = Shader.PropertyToID("_HDFogTex"), Params = Shader.PropertyToID("_HDFogParams");
         public const float Cell = 5; public const int N = (int)(IslandMap.Size / Cell);
-        readonly byte[] visible = new byte[N * N], explored = new byte[N * N];
-        readonly float[] shownVisible = new float[N * N], shownExplored = new float[N * N];
-        readonly Color32[] pixels = new Color32[N * N];
+        [Unsaved] readonly byte[] visible = new byte[N * N]; readonly byte[] explored = new byte[N * N];
+        [Unsaved] readonly float[] shownVisible = new float[N * N], shownExplored = new float[N * N];
+        [Unsaved] readonly Color32[] pixels = new Color32[N * N];
         readonly Texture2D texture;
         public bool Revealed;
 

@@ -33,7 +33,8 @@ namespace HearthAndDominion
         void LateUpdate()
         {
             HoldPointer(); float dt = Time.unscaledDeltaTime; var k = Keyboard.current; var m = Mouse.current;
-            if (k != null && m != null)
+            if (Free && m != null) lastMouse = m.position.ReadValue(); // the wheel scrolls the list and letters are typed
+            else if (k != null && m != null)
             {
                 Vector2 move = default, mouse = m.position.ReadValue();
                 if (k.wKey.isPressed || k.upArrowKey.isPressed) move.y++; if (k.sKey.isPressed || k.downArrowKey.isPressed) move.y--;

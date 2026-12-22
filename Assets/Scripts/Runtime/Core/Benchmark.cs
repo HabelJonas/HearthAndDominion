@@ -23,8 +23,19 @@ namespace HearthAndDominion
             game.enabled = false; yield return Skip(game, 8); game.enabled = true; rig.Focus(game.Human.Home.transform.position, true); yield return Measure("small town, 8 min", 4);
             game.enabled = false; yield return Skip(game, 26); game.enabled = true; game.Fog.Revealed = true; rig.Look(20, 130); var home = game.Human.Home.transform.position;
             rig.Focus(home, true); yield return Measure("big town, 26 min", 5); rig.Look(20, 60); rig.Focus(home, true); yield return Measure("big town, close", 5); rig.Look(20, rig.MaxDistance); rig.Focus(home, true); yield return Measure("big town, far away", 5);
+            for (int i = 0; i < 3; i++) { var watch = System.Diagnostics.Stopwatch.StartNew(); int size = game.Save().Length; Debug.Log($"BENCHMARK saving {watch.Elapsed.TotalMilliseconds:0.0} ms, {size / 1024} KB"); yield return null; }
             rig.Look(20, 90); var wood = game.Nodes.Where(n => n.Kind == ResourceKind.Wood).OrderByDescending(n => game.Nodes.Count(o => o.Kind == ResourceKind.Wood && Game.Flat(o.Position, n.Position) < 25)).First(); rig.Focus(wood.Position, true); yield return Measure("deep forest", 5);
-            Debug.Log("BENCHMARK done"); Application.Quit();
+            yield return LoadAgain(game); Debug.Log("BENCHMARK done"); Application.Quit();
+        }
+
+        /// <summary>The match goes through a real file and a new scene, in a folder of its own: the saves of the player stay as they are.</summary>
+        IEnumerator LoadAgain(Game game)
+        {
+            string own = System.IO.Path.Combine(Application.temporaryCachePath, "benchmark-saves"); Saves.Folder = own; string Sum(Game g) => $"{g.Clock:0.00} s, {string.Join(" | ", g.Players.Select(p => $"{p.Age}, {p.People} people, {p.Buildings.Count()} buildings, {string.Join(" ", Balance.Resources.Select(k => p.Stock[k].ToString("0.0")))}"))}, {g.Nodes.Count} sources";
+            game.enabled = false; string before = Sum(game); Saves.Write(new SavedGame { Name = "Benchmark", Clock = game.Clock }, game.Save()); Saves.Finish(); var file = Saves.All().FirstOrDefault(); if (file == null || !Saves.Read(file, out var match, out var problem)) { Debug.LogError("BENCHMARK the saved match cannot be read"); yield break; }
+            long size = new System.IO.FileInfo(file.Path).Length / 1024; var watch = System.Diagnostics.Stopwatch.StartNew(); Game.Pending = match; UnityEngine.SceneManagement.SceneManager.LoadScene("Game"); yield return null; yield return null; var again = Game.Current; long took = watch.ElapsedMilliseconds; Saves.Delete(file); System.IO.Directory.Delete(own);
+            if (!again || again == game || !again.Running) { Debug.LogError($"BENCHMARK loading failed: {Game.LoadProblem}"); yield break; }
+            again.enabled = false; Debug.Log($"BENCHMARK loading {took} ms from a file of {size} KB"); Debug.Log($"BENCHMARK before {before}"); Debug.Log($"BENCHMARK loaded {Sum(again)}"); again.enabled = true; FindAnyObjectByType<RtsCamera>().enabled = false; yield return Measure("after loading", 5); Debug.Log($"BENCHMARK later  {Sum(again)}");
         }
 
         static IEnumerator Skip(Game game, float minute) { var watch = System.Diagnostics.Stopwatch.StartNew(); while (game.Clock < minute * 60 && game.Winner == null) { watch.Restart(); while (watch.ElapsedMilliseconds < 200 && game.Clock < minute * 60) game.Tick(.1f); yield return null; } }

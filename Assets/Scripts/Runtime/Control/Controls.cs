@@ -28,10 +28,16 @@ namespace HearthAndDominion
             view = Rig.GetComponent<Camera>(); Material Tint(Color c) { var m = new Material(Game.Assets.Overlay); m.SetColor("_Color", c); return m; }
             good = Tint(new Color(.35f, 1, .45f, .5f)); bad = Tint(new Color(1, .25f, .2f, .5f)); ring = Tint(new Color(1, .93f, .7f, .85f)); enemyRing = Tint(new Color(1, .3f, .2f, .85f)); nodeRing = Tint(new Color(.6f, .95f, 1, .8f));
             marker = Disc("Order Marker", 1.2f, .45f, ring); marker.SetActive(false); rally = Disc("Rally Point", 1f, .7f, good).transform; rally.gameObject.SetActive(false);
-            if (Game.Running) Begin(); else Game.Started += Begin;
+            Game.Noting += Note; if (Game.Running) Begin(); else Game.Started += Begin;
         }
-        void OnDestroy() { if (Game) Game.Started -= Begin; }
-        void Begin() { Selection.Clear(); Rig.Focus(Game.Human.Ship.transform.position, true); Select(Game.Human.Ship); }
+        void OnDestroy() { if (Game) { Game.Started -= Begin; Game.Noting -= Note; } }
+        void Begin()
+        {
+            Selection.Clear(); if (Game.Outlook is not { } o) { Rig.Focus(Game.Human.Ship.transform.position, true); Select(Game.Human.Ship); return; }
+            Rig.Look(o.Yaw, o.Distance); Rig.Focus(o.Pivot, true); for (int i = 0; i < groups.Length; i++) groups[i] = o.Groups?[i]?.Where(e => e).ToArray(); Select(o.Selection.ToArray());
+        }
+        /// <summary>For saved games: where the camera looks, who is selected, and the groups.</summary>
+        void Note(Outlook o) { o.Pivot = Rig.Pivot; o.Yaw = Rig.Yaw; o.Distance = Rig.Distance; o.Selection.AddRange(Selection); o.Groups = groups; }
 
         GameObject Disc(string name, float radius, float width, Material m) { var go = MeshKit.Object(name, transform, MeshKit.Ring(radius, width), Vector3.one, m); go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return go; }
 
@@ -133,7 +139,7 @@ namespace HearthAndDominion
             }
             var b = Game.PlaceBuilding(Game.Human, Placing.Value, ghostPoint, ghost.transform.rotation, cleared > 0); if (!b) return;
             var builders = SelectedVillagers.Where(v => !v.IsHunter).ToList(); if (builders.Count == 0) builders = Game.Human.Villagers.Where(v => v.Present && !v.IsHunter).OrderBy(v => v.IsIdle ? 0 : 1 + v.Errands.Count).ThenBy(v => Game.Flat(v.transform.position, ghostPoint)).Take(b.Info.Landmark ? 4 : 1).ToList();
-            foreach (var v in builders) Give(v, several, b.transform.position, $"build {b.Title}", () => WorkAt(v, b));
+            foreach (var v in builders) v.Give(new Errand { Deed = Deed.Work, Who = b, At = b.transform.position, Text = $"build {b.Title}" }, several);
             if (!several || !Game.Human.Stock.Has(b.Info.Cost)) StopPlacing();
         }
 
@@ -164,10 +170,6 @@ namespace HearthAndDominion
         }
 
         // ---------- orders ----------
-        /// <summary>Starts an order now, or puts it at the end of the queue.</summary>
-        static bool Give(Unit u, bool later, Vector3 at, string text, System.Func<bool> start) { if (later) { u.Later(at, text, start); return true; } u.Forget(); return start(); }
-        /// <summary>Builds or repairs, and works there once it stands.</summary>
-        static bool WorkAt(Villager v, Building b) { if (!b.Here()) return false; if (b.Complete && b.Life >= 1) return b.Source && v.Gather(b.Source); v.Build(b); return v.Task == VillagerTask.Building; }
         static string Verb(ResourceNode n) => n.Owner ? $"work at the {n.Owner.Title}" : n.Kind switch { ResourceKind.Wood => "cut wood", ResourceKind.Stone => "mine stone", ResourceKind.Gold => "mine gold", ResourceKind.Water => "draw water", _ => "gather food" };
 
         void Order(Vector2 screen, bool fight = false, bool queue = false)
@@ -183,17 +185,17 @@ namespace HearthAndDominion
             if (land.Count > 0 && entity is Ship boat && boat.Owner == me)
             {
                 int room = boat.Room; var crew = new List<Unit>(); foreach (var u in land.OrderBy(u => Game.Flat(u.transform.position, boat.transform.position))) if (u.Info.People <= room) { room -= u.Info.People; crew.Add(u); }
-                if (crew.Count == 0) { Hud.Toast("There is no room on this ship."); return; } if (!queue) { boat.Forget(); boat.Approach(crew.Aggregate(Vector3.zero, (s, u) => s + u.transform.position) / crew.Count); } foreach (var u in crew) Give(u, queue, boat.transform.position, "go on board", () => { if (!boat.Here() || !u.Board(boat)) return false; if (queue && boat.IsIdle) boat.Approach(u.transform.position); return true; }); if (crew.Count < land.Count) Hud.Toast($"Room for {crew.Count} of {land.Count}."); ShowMarker(boat.transform.position); return;
+                if (crew.Count == 0) { Hud.Toast("There is no room on this ship."); return; } if (!queue) { boat.Forget(); boat.Approach(crew.Aggregate(Vector3.zero, (s, u) => s + u.transform.position) / crew.Count); } foreach (var u in crew) u.Give(new Errand { Deed = Deed.Board, Who = boat, At = boat.transform.position, Text = "go on board" }, queue); if (crew.Count < land.Count) Hud.Toast($"Room for {crew.Count} of {land.Count}."); ShowMarker(boat.transform.position); return;
             }
             if (enemy || entity is Animal)
             {
-                bool any = false; var at = entity.transform.position; string foe = entity.Title.ToLowerInvariant(); foreach (var f in Own<Fighter>()) if (f.Info.Attack > 0 && Game.CanFight(f, entity)) { Give(f, queue, at, $"attack the {foe}", () => { if (!entity.Here()) return false; f.Assault(entity); return true; }); any = true; }
-                foreach (var v in SelectedVillagers) if (Game.CanFight(v, entity)) { Give(v, queue, at, entity is Animal ? $"hunt the {foe}" : $"fight the {foe}", () => { if (!entity || entity is not Animal && !entity.Here()) return false; if (entity is Animal a) v.Hunt(a); else v.Fight(entity); return true; }); any = true; } foreach (var m in Own<Monk>()) if (entity is Unit target && (queue ? Monk.CanConvert(target) : true) && Give(m, queue, at, $"preach to the {foe}", () => m.Convert(target))) any = true;
+                bool any = false; var at = entity.transform.position; string foe = entity.Title.ToLowerInvariant(); foreach (var f in Own<Fighter>()) if (f.Info.Attack > 0 && Game.CanFight(f, entity)) { f.Give(new Errand { Deed = Deed.Attack, Who = entity, At = at, Text = $"attack the {foe}" }, queue); any = true; }
+                foreach (var v in SelectedVillagers) if (Game.CanFight(v, entity)) { v.Give(new Errand { Deed = Deed.Attack, Who = entity, At = at, Text = entity is Animal ? $"hunt the {foe}" : $"fight the {foe}" }, queue); any = true; } foreach (var m in Own<Monk>()) if (entity is Unit target && (queue ? Monk.CanConvert(target) : true) && m.Give(new Errand { Deed = Deed.Attack, Who = target, At = at, Text = $"preach to the {foe}" }, queue)) any = true;
                 if (any) ShowMarker(entity.transform.position); else Hud.Toast(entity is Animal || land.Count == 0 ? "They cannot do that." : "They cannot reach it. Bring them there by ship."); return;
             }
             if (ships.Count > 0 && land.Count == 0 && Ship.IsHarbour(building) && building.Owner == me && !ships.Exists(s => s.Passengers.Count > 0) && ships.Exists(s => s.Loaded > 0)) // goods go ashore at the Hearth or a Dock
             {
-                bool any = false; foreach (var s in ships) if (s.Loaded > 0) any |= Give(s, queue, building.transform.position, $"unload at the {building.Title}", () => s.Unload(building)); if (any) ShowMarker(building.transform.position); else Hud.Toast("No ship can reach that harbour."); return;
+                bool any = false; foreach (var s in ships) if (s.Loaded > 0) any |= s.Give(new Errand { Deed = Deed.Unload, Who = building, At = building.transform.position, Text = $"unload at the {building.Title}" }, queue); if (any) ShowMarker(building.transform.position); else Hud.Toast("No ship can reach that harbour."); return;
             }
             if (ships.Count > 0 && ground is { } g)
             {
@@ -204,15 +206,15 @@ namespace HearthAndDominion
             if (monks.Count > 0)
             {
                 Relic relic = null; if (ground is { } at) foreach (var r in Game.Relics) if (!r.Carrier && !r.Home && Game.Fog.IsExplored(r.transform.position) && Game.Flat(r.transform.position, at) < 5) relic = r;
-                if (relic) { if (!Game.SameLand(relic.transform.position, monks[0].transform.position)) Hud.Toast("The relic lies on another island."); else { Give(monks[0], queue, relic.transform.position, "fetch the relic", () => { if (relic.Carrier || relic.Home) return false; monks[0].Fetch(relic); return true; }); ShowMarker(relic.transform.position); rest.Remove(monks[0]); if (land.Count == 1) return; } }
-                else if (entity is Unit { Life: < 1 } hurt && hurt is not Ship) { foreach (var m in monks) if (m != hurt) { Give(m, queue, hurt.transform.position, $"heal the {hurt.Title.ToLowerInvariant()}", () => { if (!hurt.Here()) return false; m.HealUnit(hurt); return true; }); rest.Remove(m); } }
-                else if (building && building.Info.Prayers && building.Complete) { foreach (var m in monks) if (Give(m, queue, building.transform.position, "pray", () => m.Carrying ? m.BringRelic(building) : m.Pray(building))) rest.Remove(m); if (rest.Count == monks.Count) Hud.Toast($"Only {Balance.PrayerPlaces} can pray here at once."); }
+                if (relic) { if (!Game.SameLand(relic.transform.position, monks[0].transform.position)) Hud.Toast("The relic lies on another island."); else { monks[0].Give(new Errand { Deed = Deed.Fetch, Relic = relic, At = relic.transform.position, Text = "fetch the relic" }, queue); ShowMarker(relic.transform.position); rest.Remove(monks[0]); if (land.Count == 1) return; } }
+                else if (entity is Unit { Life: < 1 } hurt && hurt is not Ship) { foreach (var m in monks) if (m != hurt) { m.Give(new Errand { Deed = Deed.Heal, Who = hurt, At = hurt.transform.position, Text = $"heal the {hurt.Title.ToLowerInvariant()}" }, queue); rest.Remove(m); } }
+                else if (building && building.Info.Prayers && building.Complete) { foreach (var m in monks) if (m.Give(new Errand { Deed = Deed.Pray, Who = building, At = building.transform.position, Text = "pray" }, queue)) rest.Remove(m); if (rest.Count == monks.Count) Hud.Toast($"Only {Balance.PrayerPlaces} can pray here at once."); }
             }
             if (workers.Count > 0 && node) {
-                var spot = node.transform.position; var sort = node.Kind; foreach (var v in workers) { rest.Remove(v); if (v.IsHunter && !node.IsCarcass) Hud.Toast("Hunters only hunt."); else Give(v, queue, spot, Verb(node), () => v.Gather(node ? node : Game.FindNode(me, sort, spot, 60, null, v.IsHunter))); } ShowMarker(spot);
+                var spot = node.transform.position; var sort = node.Kind; foreach (var v in workers) { rest.Remove(v); if (v.IsHunter && !node.IsCarcass) Hud.Toast("Hunters only hunt."); else v.Give(new Errand { Deed = Deed.Gather, Node = node, Kind = sort, At = spot, Text = Verb(node) }, queue); } ShowMarker(spot);
             }
-            else if (workers.Count > 0 && building && building.Owner == me && (building.Complete ? building.Life < 1 : building.Kind != BuildingKind.Hearth)) { foreach (var v in workers) if (!v.IsHunter) { Give(v, queue, building.transform.position, building.Complete ? $"repair {building.Title}" : $"build {building.Title}", () => WorkAt(v, building)); rest.Remove(v); } ShowMarker(building.transform.position); }
-            else if (workers.Count > 0 && building && workers.Exists(v => v.Carrying > 0 && building.Accepts(v.CarryKind))) foreach (var v in workers) if (v.Carrying > 0) { Give(v, queue, building.transform.position, "bring the load home", () => { v.ReturnLoad(); return v.Carrying > 0; }); rest.Remove(v); }
+            else if (workers.Count > 0 && building && building.Owner == me && (building.Complete ? building.Life < 1 : building.Kind != BuildingKind.Hearth)) { foreach (var v in workers) if (!v.IsHunter) { v.Give(new Errand { Deed = Deed.Work, Who = building, At = building.transform.position, Text = building.Complete ? $"repair {building.Title}" : $"build {building.Title}" }, queue); rest.Remove(v); } ShowMarker(building.transform.position); }
+            else if (workers.Count > 0 && building && workers.Exists(v => v.Carrying > 0 && building.Accepts(v.CarryKind))) foreach (var v in workers) if (v.Carrying > 0) { v.Give(new Errand { Deed = Deed.Return, At = building.transform.position, Text = "bring the load home" }, queue); rest.Remove(v); }
             if (rest.Count == 0 || ground is not { } p) return;
             if (Game.Map.HeightAt(p) > .5f && !Game.SameLand(p, queue ? rest[0].PlanEnd : rest[0].transform.position) && Game.Map.Nav.IsWalkable(p)) { Hud.Toast("Another island. Take a ship: right click it to go on board."); return; } March(rest, p, fight, queue); ShowMarker(p);
         }
@@ -222,7 +224,7 @@ namespace HearthAndDominion
 
         void LandTroops(IEnumerable<Ship> ships, Vector3 p, bool queue = false)
         {
-            bool any = false, full = false; foreach (var s in ships.ToList()) if (s.Passengers.Count > 0) { full = true; any |= Give(s, queue, p, "land the troops", () => s.Land(p)); } if (any) { ShowMarker(p); Hud.Toast("The ship sails to the closest shore and lands everyone."); } else Hud.Toast(full ? "No ship can land there." : "Nobody is on board.");
+            bool any = false, full = false; foreach (var s in ships.ToList()) if (s.Passengers.Count > 0) { full = true; any |= s.Give(new Errand { Deed = Deed.Land, At = p, Text = "land the troops" }, queue); } if (any) { ShowMarker(p); Hud.Toast("The ship sails to the closest shore and lands everyone."); } else Hud.Toast(full ? "No ship can land there." : "Nobody is on board.");
         }
 
         void SetRally(Entity entity, ResourceNode node, Vector3? ground)
@@ -237,7 +239,7 @@ namespace HearthAndDominion
             var mid = units.Aggregate(Vector3.zero, (s, u) => s + (queue ? u.PlanEnd : u.transform.position)) / units.Count; var front = to - mid; front.y = 0; front = front.sqrMagnitude > 4 ? front.normalized : Vector3.forward; var side = new Vector3(front.z, 0, -front.x); float gap = units[0] is Ship ? 17 : units.Exists(u => u.Info.Legs == 4) ? 3.4f : 2.5f, pace = units.Min(u => u.Info.Speed);
             int wide = Mathf.CeilToInt(Mathf.Sqrt(units.Count * 1.8f)); var order = units.OrderBy(u => u is Monk or Villager ? 2 : u.Class == UnitClass.Ranged ? 1 : 0).ToList();
             for (int row = 0; row * wide < order.Count; row++) { var line = order.Skip(row * wide).Take(wide).OrderBy(u => Vector3.Dot(u.transform.position - mid, side)).ToList(); for (int i = 0; i < line.Count; i++) { var p = to + side * ((i - (line.Count - 1) / 2f) * gap) - front * (row * gap); if (line[i] is not Ship && !Game.Map.Nav.IsWalkable(p)) p = to; Send(line[i], p, pace); } }
-            void Send(Unit u, Vector3 p, float? speed) => Give(u, queue, p, u is Ship ? "sail" : fight && u is Fighter ? "march and attack" : "walk", () => { if (u is Fighter f) { if (fight) f.AttackMove(p); else f.MoveTo(p); } else if (u is Villager v) v.MoveTo(p); else if (u is Monk m) m.MoveTo(p); u.Pace = speed; return true; });
+            void Send(Unit u, Vector3 p, float? speed) => u.Give(new Errand { Deed = Deed.Walk, At = p, Fight = fight, Pace = speed, Text = u is Ship ? "sail" : fight && u is Fighter ? "march and attack" : "walk" }, queue);
         }
         public void StopSelected() { foreach (var u in Own<Unit>()) u.Forget(); foreach (var u in Own<Unit>().ToList()) if (u is Fighter f) f.Stop(); else if (u is Villager v) v.Stop(); else if (u is Monk m) m.Stop(); }
         public void HoldSelected() { foreach (var f in Own<Soldier>()) { f.Forget(); f.Hold(); } Hud.Toast("They hold their ground."); }

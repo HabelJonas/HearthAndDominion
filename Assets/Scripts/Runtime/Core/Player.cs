@@ -6,7 +6,7 @@ namespace HearthAndDominion
 {
     public sealed class Player
     {
-        public readonly int Index; public readonly string Name; public readonly Color Color; public readonly bool IsHuman; public readonly Civilization Civ;
+        [Unsaved] public readonly int Index; [Unsaved] public readonly string Name; [Unsaved] public readonly Color Color; [Unsaved] public readonly bool IsHuman; [Unsaved] public readonly Civilization Civ;
         /// <summary>The owner of all animals has no people of its own.</summary>
         public bool IsWild => Civ == null;
         public readonly Stockpile Stock = new(Balance.ShipSupplies);
@@ -48,7 +48,7 @@ namespace HearthAndDominion
         public Building Home { get { if (Hearth && Hearth.Alive) return Hearth; foreach (var b in Buildings) if (b.Info.Landmark && b.Complete) return b; return null; } }
 
         // ---------- what improvements, landmarks, blessings and the civilization change ----------
-        readonly float[] stats = new float[System.Enum.GetValues(typeof(Stat)).Length]; readonly List<(Perk[] perks, float until)> blessings = new();
+        [Unsaved] readonly float[] stats = new float[System.Enum.GetValues(typeof(Stat)).Length]; readonly List<(Perk[] perks, float until)> blessings = new();
         public readonly HashSet<Upgrade> Upgrades = new();
         public float Of(Stat s) => stats[(int)s];
         public void Recount()

@@ -5,12 +5,12 @@ namespace HearthAndDominion
     /// <summary>Something that belongs to a player or to the wild. Simulation runs in Tick, never in Update.</summary>
     public abstract class Entity : MonoBehaviour
     {
-        public Player Owner { get; private set; }
+        [field: Unsaved] public Player Owner { get; private set; }
         protected Game Game { get; private set; }
         public abstract string Title { get; }
         public abstract float Sight { get; }
         public abstract float Size { get; }
-        public bool Shown { get; private set; } = true;
+        [field: Unsaved] public bool Shown { get; private set; } = true;
         public Transform Visual { get; private set; }
 
         // ---------- health ----------
@@ -37,6 +37,8 @@ namespace HearthAndDominion
         protected virtual void OnHurt(Entity by) { }
         /// <summary>Called once when it is over, before the object goes away.</summary>
         public virtual void Fall() { }
+        /// <summary>Called once after loading, when everything knows its values again: puts right what one can see.</summary>
+        public virtual void Restored() { }
 
         /// <summary>A running number, the same in every match with the same seed.</summary>
         public int Id { get; private set; }

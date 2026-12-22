@@ -6,8 +6,8 @@ namespace HearthAndDominion
     /// <summary>Everything that moves: people, animals and ships. Walking, fighting and boarding ships are shared.</summary>
     public abstract class Unit : Entity
     {
-        public UnitKind Kind { get; private set; }
-        public UnitInfo Info { get; private set; }
+        [field: Unsaved] public UnitKind Kind { get; private set; }
+        [field: Unsaved] public UnitInfo Info { get; private set; }
         public override string Title => Info.Name;
         public override float Sight => Info.Sight;
         public override float Size => Info.Size;
@@ -26,15 +26,14 @@ namespace HearthAndDominion
         protected virtual void Prepare() { }
 
         // ---------- orders for later ----------
-        /// <summary>One order of the queue: where it happens, what it says, and how it starts. Start returns false when the order makes no sense any more.</summary>
-        public sealed class Errand { public Vector3 At; public string Text; public System.Func<bool> Start; }
         /// <summary>What comes after the work at hand, in this order.</summary>
         public readonly List<Errand> Errands = new();
-        public void Later(Vector3 at, string text, System.Func<bool> start) => Errands.Add(new Errand { At = at, Text = text, Start = start });
+        /// <summary>Starts an order now, or puts it at the end of the queue.</summary>
+        public bool Give(Errand e, bool later) { e.Waited = later; if (later) { Errands.Add(e); return true; } Forget(); return e.Start(this, Game); }
         public void Forget() => Errands.Clear();
         /// <summary>Where this unit will stand after its last order.</summary>
         public Vector3 PlanEnd => Errands.Count > 0 ? Errands[^1].At : IsMoving ? Destination : transform.position;
-        protected bool NextErrand() { while (Errands.Count > 0) { var e = Errands[0]; Errands.RemoveAt(0); if (e.Start()) return true; } return false; }
+        protected bool NextErrand() { while (Errands.Count > 0) { var e = Errands[0]; Errands.RemoveAt(0); if (e.Start(this, Game)) return true; } return false; }
 
         // ---------- walking ----------
         protected readonly List<Vector3> path = new(); protected int next; float stuck, stride0, ghost, recheck; int detours, seen; bool planned; Vector3 heading; Footprint towards;
@@ -136,6 +135,7 @@ namespace HearthAndDominion
             return true;
         }
         public void StepAboard(Ship ship, Transform deck, Vector3 place) { DropOrders(); Halt(); Aboard = ship; transform.SetParent(deck, false); transform.SetLocalPositionAndRotation(place, Quaternion.identity); transform.localScale = Vector3.one / deck.lossyScale.x; SetShown(true); }
+        public override void Restored() { if (!Aboard) return; var at = transform.localPosition; transform.SetParent(Aboard.Deck, false); transform.SetLocalPositionAndRotation(at, Quaternion.identity); transform.localScale = Vector3.one / Aboard.Deck.lossyScale.x; }
         public void StepAshore(Vector3 from, Vector3 shore, Vector3 goal)
         {
             transform.SetParent(Game.transform, true); transform.localScale = Vector3.one; Aboard = null; from.y = 0; transform.position = Place(from); Face(shore); if (Game.Map.Nav.FindPath(shore, goal, false, path)) path.Insert(0, shore); else { path.Clear(); path.Add(shore); } next = 0; stuck = 0; planned = false; Ashore(goal);
@@ -144,7 +144,7 @@ namespace HearthAndDominion
         protected virtual void Ashore(Vector3 goal) { }
 
         // ---------- the body ----------
-        protected Limbs body; protected int blows; Vector3 last; protected float Pacing { get; private set; }
+        protected Limbs body; protected int blows; [Unsaved] Vector3 last; [field: Unsaved] protected float Pacing { get; private set; }
         protected virtual void BuildBody() { Visual.localScale = Vector3.one * Info.Scale; body = Limbs.For(Game.Assets, Info.Model, Visual, Owner.IsWild ? null : Owner, Id, Info.Scale); last = transform.position; }
         public override void ChangeOwner(Player owner) { base.ChangeOwner(owner); if (body) body.Side = owner; }
         /// <summary>Hands the body over, so that it can fall down after this unit is gone.</summary>

@@ -7,14 +7,14 @@ namespace HearthAndDominion
     /// <summary>The rival. It settles, grows through all five ages, researches, prays, defends itself and lands troops on your shore. It pays the same costs and uses the same commands as a person.</summary>
     public sealed class ComputerPlayer
     {
-        public readonly Player Me; readonly Game game; readonly System.Random random; readonly Difficulty level; float timer, retry, rebalance, plan, war, scout;
+        public readonly Player Me; readonly Game game; readonly Dice random; readonly Difficulty level; float timer, retry, rebalance, plan, war, scout;
         Player Foe => game.Players.First(p => p != Me);
         /// <summary>For tests and tuning: what the computer is up to.</summary>
         public string Mood => $"{stage}, {force.Count} in the field, {Landings} landings"; public int Landings { get; private set; }
 
         public ComputerPlayer(Game game, Player player, Difficulty difficulty)
         {
-            this.game = game; Me = player; level = difficulty; random = new System.Random(game.Seed * 7 + player.Index); player.Handicap = difficulty switch { Difficulty.Easy => .78f, Difficulty.Peaceful => .9f, Difficulty.Hard => 1.25f, _ => 1 };
+            this.game = game; Me = player; level = difficulty; random = new Dice(game.Seed * 7 + player.Index); player.Handicap = difficulty switch { Difficulty.Easy => .78f, Difficulty.Peaceful => .9f, Difficulty.Hard => 1.25f, _ => 1 };
         }
         float Range(float a, float b) => Mathf.Lerp(a, b, (float)random.NextDouble());
 
