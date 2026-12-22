@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace HearthAndDominion.Tests
@@ -21,6 +22,18 @@ namespace HearthAndDominion.Tests
             yield return Load(5, false, CivKind.Germans); var rig = Object.FindAnyObjectByType<RtsCamera>(); game.Fog.Revealed = true; var ship = Me.Ship; var sea = ship.transform.position; var goal = sea; for (int i = 0; i < 16; i++) { var q = sea + Quaternion.Euler(0, i * 22.5f, 0) * Vector3.forward * 150; if (game.Map.Nav.IsDeep(sea, q)) goal = q; } ship.MoveTo(goal); game.enabled = false;
             for (int i = 0; i < 160; i++) { game.Tick(Time.deltaTime); yield return null; if (game.Clock > 7) break; } while (game.Clock < 8) { game.Tick(Time.deltaTime); yield return null; } yield return Shot("voyage-1", rig, ship.transform.position - ship.transform.forward * 14, ship.transform.eulerAngles.y + 35, 95);
             ship.MoveTo(sea + Quaternion.Euler(0, 70, 0) * (goal - sea)); float until = game.Clock + 7; while (game.Clock < until) { game.Tick(Time.deltaTime); yield return null; } yield return Shot("voyage-2", rig, ship.transform.position - ship.transform.forward * 10, ship.transform.eulerAngles.y - 50, 55);
+        }
+
+        /// <summary>The same town before and after loading, and the menus with saved games.</summary>
+        [UnityTest, Timeout(170000)]
+        public IEnumerator SavedTown()
+        {
+            foreach (var s in Saves.All()) Saves.Delete(s); yield return Load(5, true, CivKind.Greeks, CivKind.Germans); var rig = Object.FindAnyObjectByType<RtsCamera>(); while (game.Clock < 60 * 16) { for (int i = 0; i < 300; i++) game.Tick(.1f); yield return null; }
+            var home = Me.Home.transform.position; for (int i = 0; i < 60; i++) { game.Tick(.1f); yield return new WaitForSeconds(.05f); } yield return Shot("save-1-before", rig, home, 25, 105); game.enabled = false; Debug.Log($"PLAYTEST wrecks and corpses still on screen: {game.Effects.transform.childCount}, rival ships shown {Foe.Ships.Count(s => s.Shown)}"); var data = game.Save(); byte[] photo = null;
+            { var cam = rig.GetComponent<Camera>(); var rt = new RenderTexture(384, 216, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); cam.targetTexture = rt; cam.Render(); cam.targetTexture = null; RenderTexture.active = rt; var t = new Texture2D(384, 216, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 384, 216), 0, 0); RenderTexture.active = null; photo = t.EncodeToJPG(82); }
+            int k = 0; foreach (var name in new[] { "Harbour of the Greeks", "Autosave 2", "Before the big landing", "Quick save", "Greeks, Stronghold Age, 16 min" }) { Saves.Write(new SavedGame { Name = name, Clock = 300 + 160 * k, Human = CivKind.Greeks, Rival = CivKind.Germans, Difficulty = (Difficulty)(k % 4), Age = (Age)(k / 2), People = 9 + k * 8, Picture = photo }, data); Saves.Finish(); k++; } System.IO.File.WriteAllText(System.IO.Path.Combine(Saves.Folder, "Old village.save"), "nothing useful"); while (Saves.Finished(out _, out _)) { }
+            yield return SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); rig = Object.FindAnyObjectByType<RtsCamera>(); yield return null; yield return Shot("save-2-start", rig, Vector3.zero, 25, 105); var hud = Object.FindAnyObjectByType<Hud>(); hud.ShowSaves(true); yield return null; yield return Shot("save-3-load", rig, Vector3.zero, 25, 105); hud.ShowSaves(false);
+            game.Resume(data); game.enabled = false; yield return null; Debug.Log($"PLAYTEST rival ships shown after loading {Foe.Ships.Count(s => s.Shown)}"); yield return Shot("save-4-after", rig, home, 25, 105); hud.ToggleMenu(); yield return Shot("save-5-pause", rig, home, 25, 105); hud.ShowSaves(true, true); yield return null; yield return Shot("save-6-save", rig, home, 25, 105); hud.ShowSaves(false); hud.ShowSettings(true); yield return Shot("save-7-settings", rig, home, 25, 105);
         }
 
         [UnityTest]

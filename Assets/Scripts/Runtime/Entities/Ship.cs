@@ -12,7 +12,7 @@ namespace HearthAndDominion
         protected override float Speed => Info.Speed * (Pace is { } p ? Mathf.Min(1, p / Info.Speed) : 1) * Owner.Of(Stat.ShipSpeed);
         protected override float TurnRate => Kind == UnitKind.Hearthbearer ? 55 : 75;
         protected override Bounds Body => Kind == UnitKind.Hearthbearer ? new(new Vector3(0, 6.5f, 0), new Vector3(9, 15, 27)) : new(new Vector3(0, 5.5f, 0), new Vector3(7, 13, 19));
-        HearthSite? pending; Vector3? landing; Vector3 shore; float unload; Transform deck;
+        HearthSite? pending; Vector3? landing; Vector3 shore; float unload; Transform deck; public Transform Deck => deck;
         public bool IsFounding => pending.HasValue;
         public bool IsLanding => landing.HasValue;
         protected override bool Done => base.Done && !IsFounding && !IsLanding && !IsBringing;
@@ -61,6 +61,7 @@ namespace HearthAndDominion
 
         protected override void DropOrders() { base.DropOrders(); pending = null; landing = null; bringing = unloading = false; harbour = null; }
         public void SailTo(Vector3 goal) => MoveTo(goal);
+        public override void Restored() => ShowCargo();
 
         public bool Found(HearthSite site)
         {

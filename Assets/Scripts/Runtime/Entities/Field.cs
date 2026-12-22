@@ -9,7 +9,7 @@ namespace HearthAndDominion
         const float Ripe = .8f, GrowSeconds = 62, Step = 1.05f;
         struct Plant { public Vector3 At; public float Grown, Dice; public bool Cut, Sheaf; }
         sealed class Farmer { public int Place, Way = 1; public float Left = -1; }
-        Plant[] plants; readonly int[] first = new int[9]; readonly Dictionary<Villager, Farmer> farmers = new(); Matrix4x4[] green, gold, bound; int greens, golds, bounds; float redraw; Building farm; Material paint, straw; Mesh low, high, sheaf; Matrix4x4 lowAt, highAt, sheafAt;
+        Plant[] plants; [Unsaved] readonly int[] first = new int[9]; readonly Dictionary<Villager, Farmer> farmers = new(); [Unsaved] Matrix4x4[] green, gold, bound; [Unsaved] int greens, golds, bounds; [Unsaved] float redraw; Building farm; Material paint, straw; Mesh low, high, sheaf; [Unsaved] Matrix4x4 lowAt, highAt, sheafAt;
 
         public void Setup(Building b, GameAssets assets)
         {

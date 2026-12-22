@@ -15,6 +15,7 @@ namespace HearthAndDominion
             settings = Box(root, "screen veil", true); var sheet = Box(settings, "panel sheet narrow solid"); Text(sheet, "name", "Settings");
             Text(sheet, "heading", "Sound"); Switch(sheet, "Music", () => Settings.Music, v => Settings.Music = v); Slide(sheet, "Music volume", "volume", () => Settings.Volume, v => { Settings.Volume = v; if (v > 0) Settings.Music = true; });
             Text(sheet, "heading", "Camera and mouse"); Slide(sheet, "Camera speed", "camera-speed", () => Settings.CameraSpeed, v => Settings.CameraSpeed = v); Switch(sheet, "Move at the screen edge", () => Settings.EdgeScroll, v => Settings.EdgeScroll = v); Switch(sheet, "Keep the mouse in the window", () => Settings.LockPointer, v => Settings.LockPointer = v);
+            Text(sheet, "heading", "Saved games"); Switch(sheet, "Save every 5 minutes", () => Settings.Autosave, v => Settings.Autosave = v);
             Text(sheet, "heading", "Display"); Switch(sheet, "Technical figures (F3)", () => Settings.Debug, v => Settings.Debug = v);
             var buttons = Box(sheet, "buttons"); Press(buttons, "big", "Done", () => ShowSettings(false)); Press(buttons, "big quiet", "Reset", Settings.Reset); Show(settings, false); Settings.Changed += RefreshSettings; RefreshSettings();
         }
@@ -39,7 +40,7 @@ namespace HearthAndDominion
 
         void SettingKeys()
         {
-            var k = Keyboard.current; if (k == null) return; if (k.escapeKey.wasPressedThisFrame && !Game.Running && Visible(settings)) ShowSettings(false);
+            var k = Keyboard.current; if (k == null) return; if (k.escapeKey.wasPressedThisFrame && !Game.Running) { if (Visible(saves)) ShowSaves(false); else if (Visible(settings)) ShowSettings(false); } if (Typing) return;
             if (k.mKey.wasPressedThisFrame) { Settings.Music = !Settings.Music; Settings.Save(); if (Game.Running && !Blocking) Toast(Settings.Music ? "Music on" : "Music off"); }
         }
     }

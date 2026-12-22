@@ -5,10 +5,10 @@ namespace HearthAndDominion
     /// <summary>Crates and barrels adrift at sea. The first ship to reach them takes the goods.</summary>
     public sealed class Flotsam : MonoBehaviour
     {
-        public ResourceKind Kind { get; private set; }
+        [field: Unsaved] public ResourceKind Kind { get; private set; }
         public int Amount { get; private set; }
         public bool Shown => model.activeSelf;
-        Game game; GameObject model; float phase, warned;
+        Game game; GameObject model; [Unsaved] float phase; float warned;
 
         public void Setup(Game owner, ResourceKind kind, int amount) { game = owner; Kind = kind; Amount = amount; model = game.Assets.Spawn("Flotsam", transform); phase = transform.position.x; transform.rotation = Quaternion.Euler(0, phase * 7, 0); }
         public void SetShown(bool shown) { if (model.activeSelf != shown) model.SetActive(shown); }

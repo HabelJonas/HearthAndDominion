@@ -6,7 +6,7 @@ namespace HearthAndDominion
     public sealed class Paths
     {
         const float Cell = 2.5f; static readonly int N = Mathf.RoundToInt(IslandMap.Size / Cell);
-        readonly float[] wear = new float[N * N]; readonly byte[] pixels = new byte[N * N]; readonly Texture2D texture; bool dirty = true; float next;
+        readonly float[] wear = new float[N * N]; [Unsaved] readonly byte[] pixels = new byte[N * N]; readonly Texture2D texture; [Unsaved] bool dirty = true; [Unsaved] float next;
 
         public Paths()
         {
@@ -19,6 +19,9 @@ namespace HearthAndDominion
         public float At(Vector3 p) => wear[Index(p)];
         public bool IsPath(Vector3 p) => At(p) > .5f;
         public void Tread(Vector3 p, float amount) { ref float w = ref wear[Index(p)]; if (w >= .8f) return; w = Mathf.Min(.8f, w + amount); dirty = true; }
+
+        /// <summary>After loading: the ground shows the old paths again.</summary>
+        public void Restored() { dirty = true; next = 0; Upload(); }
 
         /// <summary>Bare earth around a building.</summary>
         public void Yard(Vector3 center, float radius)

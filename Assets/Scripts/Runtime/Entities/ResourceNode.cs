@@ -5,39 +5,43 @@ namespace HearthAndDominion
     /// <summary>A tree, berry bush, stone or gold deposit, a hunted animal, or the endless source inside a well, fisher's hut or farm.</summary>
     public sealed class ResourceNode : MonoBehaviour
     {
-        public ResourceKind Kind { get; private set; }
+        [field: Unsaved] public ResourceKind Kind { get; private set; }
         public float Amount { get; private set; }
-        public float Radius { get; private set; }
-        public float Rate { get; private set; }
+        [field: Unsaved] public float Radius { get; private set; }
+        [field: Unsaved] public float Rate { get; private set; }
         public Building Owner { get; private set; }
-        public string Title { get; private set; }
-        public string Verb { get; private set; }
-        public string Tool { get; private set; }
-        public bool IsCarcass { get; private set; }
+        [field: Unsaved] public string Title { get; private set; }
+        [field: Unsaved] public string Verb { get; private set; }
+        [field: Unsaved] public string Tool { get; private set; }
+        [field: Unsaved] public bool IsCarcass { get; private set; }
         public float Growth { get; private set; } = 1;
         public bool Endless => float.IsPositiveInfinity(Amount);
         public int Slots => workers.Length;
         public int Workers { get { int n = 0; foreach (var w in workers) if (w) n++; return n; } }
         public bool HasRoom => Amount > 0 && Growth >= 1 && Workers < Slots;
-        Villager[] workers; float[] angles; Vector3[] spots; Game game; Transform model; Renderer body; float full, size = 1, shake, turn, high = 3, fall = -1; Stat? bonus; int trunk = -1, planted = -1; bool rock, shown = true, felled; string look; Vector3 fallAxis; Transform stem;
-        public Vector3 Position { get; private set; }
+        Villager[] workers; float[] angles; [Unsaved] Vector3[] spots; Game game; Transform model; Renderer body; [Unsaved] float full, size = 1, shake, turn, high = 3, fall = -1; [Unsaved] Stat? bonus; [Unsaved] int trunk = -1, planted = -1; [Unsaved] bool rock, shown = true; bool felled; [Unsaved] string look; Vector3 fallAxis; Transform stem;
+        [field: Unsaved] public Vector3 Position { get; private set; }
+        /// <summary>How this source was made, for saved games. Size is zero unless it is a dead animal.</summary>
+        [field: Unsaved] public NodeSpawn Spawn { get; private set; } public (float size, float turn) Lying => IsCarcass ? (size, turn) : default;
         bool IsTree => Kind == ResourceKind.Wood && !Owner;
         /// <summary>What better ploughs, nets and so on add at this kind of place.</summary>
         public float Bonus(Player p) => bonus is { } s ? p.Of(s) : 1;
 
-        public void Setup(Game owner, NodeSpawn spawn, float growth, Animal prey = null)
+        /// <param name="lying">Size and direction of a dead animal.</param>
+        /// <param name="prey">Its body, when it falls right now.</param>
+        public void Setup(Game owner, NodeSpawn spawn, float growth, (float size, float turn) lying = default, Limbs prey = null)
         {
-            bool carcass = prey;             game = owner; Kind = spawn.Kind; Amount = full = spawn.Amount; IsCarcass = carcass; Rate = carcass ? Balance.MeatRate : Balance.GatherRate(Kind); workers = new Villager[Kind is ResourceKind.Stone or ResourceKind.Gold ? 5 : carcass ? 4 : 3]; angles = new float[workers.Length]; Growth = growth; if (carcass) bonus = Stat.Hunt;
+            bool carcass = lying.size > 0; Spawn = spawn; game = owner; Kind = spawn.Kind; Amount = full = spawn.Amount; IsCarcass = carcass; Rate = carcass ? Balance.MeatRate : Balance.GatherRate(Kind); workers = new Villager[Kind is ResourceKind.Stone or ResourceKind.Gold ? 5 : carcass ? 4 : 3]; angles = new float[workers.Length]; Growth = growth; if (carcass) bonus = Stat.Hunt;
             Radius = carcass ? 1.1f : spawn.Model switch { "StoneDeposit" => 2.4f, "GoldDeposit" => 2.7f, "BerryBush" => 1.4f, _ => .8f };
             Title = carcass ? spawn.Model == "Deer" ? "Venison" : spawn.Model + " meat" : spawn.Model switch { "StoneDeposit" => "Stone deposit", "GoldDeposit" => "Gold vein", "BerryBush" => "Berry bush", "Pine" or "PineTall" => "Pine tree", "Palm" => "Palm tree", _ => "Tree" };
             Verb = carcass ? "Taking the meat" : Kind switch { ResourceKind.Wood => "Cutting wood", ResourceKind.Stone => "Breaking stone", ResourceKind.Gold => "Mining gold", _ => "Picking berries" }; Tool = carcass ? "ToolKnife" : Kind switch { ResourceKind.Wood => "ToolAxe", ResourceKind.Stone or ResourceKind.Gold => "ToolPick", _ => null };
-            turn = Noise.Hash((int)spawn.Position.x, (int)spawn.Position.z, 3) * 360; if (carcass) turn = prey.transform.eulerAngles.y; transform.SetPositionAndRotation(spawn.Position, Quaternion.Euler(0, turn, 0)); Settle(); enabled = false; look = IsTree ? game.World.Forest.Variant(spawn.Model, spawn.Position) : spawn.Model;
-            size = Kind == ResourceKind.Wood ? .82f + Noise.Hash((int)spawn.Position.z, (int)spawn.Position.x, 4) * .42f : carcass ? prey.Info.Scale : 1; if (IsTree) high = game.World.Forest.HeightOf(look); if (carcass) Lay(prey.GiveBody()); else if (IsTree && growth >= 1) Plant(); else Wake();
+            turn = Noise.Hash((int)spawn.Position.x, (int)spawn.Position.z, 3) * 360; if (carcass) turn = lying.turn; transform.SetPositionAndRotation(spawn.Position, Quaternion.Euler(0, turn, 0)); Settle(); enabled = false; look = IsTree ? game.World.Forest.Variant(spawn.Model, spawn.Position) : spawn.Model;
+            size = Kind == ResourceKind.Wood ? .82f + Noise.Hash((int)spawn.Position.z, (int)spawn.Position.x, 4) * .42f : carcass ? lying.size : 1; if (IsTree) high = game.World.Forest.HeightOf(look); if (carcass) Lay(prey); else if (IsTree && growth >= 1) Plant(); else Wake();
             if (!carcass) { rock = Kind is ResourceKind.Stone or ResourceKind.Gold; trunk = game.Map.Nav.AddTrunk(transform.position, rock ? Radius * .85f : Kind == ResourceKind.Wood ? .5f : .9f); if (rock) game.Map.Nav.BlockRound(transform.position, Radius, true); }
         }
 
         /// <summary>The animal falls and stays where it is.</summary>
-        void Lay(Limbs animal) { model = new GameObject(look).transform; model.SetParent(transform, false); animal.transform.SetParent(model, false); body = animal.Figure.Skin; animal.Die(true); Resize(); }
+        void Lay(Limbs animal) { model = new GameObject(look).transform; model.SetParent(transform, false); bool falls = animal; if (falls) animal.transform.SetParent(model, false); else animal = Limbs.For(game.Assets, look, model, null, (int)turn, size); body = animal.Figure.Skin; animal.Die(true, !falls); Resize(); }
 
         // ---------- one of many, or an object of its own ----------
         void Plant() { if (model) Destroy(model.gameObject); model = null; body = null; planted = game.World.Forest.Add(look, transform.position, size, turn); }
@@ -52,7 +56,11 @@ namespace HearthAndDominion
         void Lie()
         {
             fall = -1; var way = Vector3.Cross(fallAxis, Vector3.up); if (shown) { for (int i = 0; i < 6; i++) game.Effects.Burst(transform.position + way * (2.5f + i * .9f) + Vector3.up * .8f, look.StartsWith("OakGold") ? new Color(.85f, .55f, .2f) : new Color(.42f, .58f, .25f), 5, 4); }
-            if (model) Destroy(model.gameObject); stem = game.Assets.Spawn(look.StartsWith("Birch") ? "TrunkBirch" : "Trunk", transform).transform; stem.rotation = Quaternion.LookRotation(way); stem.position = transform.position + Vector3.up * .1f; model = game.Assets.Spawn("Stump", transform).transform; model.localScale = Vector3.one * size; body = stem.GetComponentInChildren<Renderer>(); Resize(); SetShown(shown, true);
+            CutUp();
+        }
+        void CutUp()
+        {
+            var way = Vector3.Cross(fallAxis, Vector3.up); if (model) Destroy(model.gameObject); stem = game.Assets.Spawn(look.StartsWith("Birch") ? "TrunkBirch" : "Trunk", transform).transform; stem.rotation = Quaternion.LookRotation(way); stem.position = transform.position + Vector3.up * .1f; model = game.Assets.Spawn("Stump", transform).transform; model.localScale = Vector3.one * size; body = stem.GetComponentInChildren<Renderer>(); Resize(); SetShown(shown, true);
         }
 
         /// <summary>A workplace: every worker has a fixed spot.</summary>
@@ -112,9 +120,12 @@ namespace HearthAndDominion
         {
             if (Amount <= 0) return 0; // a colleague took the last piece
             float got = Mathf.Min(wanted, Amount); Amount -= got; if (IsTree && !felled && shown && Amount < full * FallsAt) { Vector3 at = default; int n = 0; foreach (var w in workers) if (w) { at += w.transform.position; n++; } Topple(n > 0 ? at / n : transform.position + Vector3.back); } if (!Endless) Resize();
-            if (Amount <= 0) { if (IsTree) game.AddDecor("Stump", Position, size, turn); Remove(); }
+            if (Amount <= 0) { if (IsTree) game.AddDecor(new DecorSpawn("Stump", Position, size, turn)); Remove(); }
             return got;
         }
+
+        /// <summary>After loading: a felled tree lies there again, a half empty deposit is smaller.</summary>
+        public void Restored() { if (felled) { Wake(); CutUp(); } else if (model) Resize(); }
 
         public void Remove() { Amount = 0; if (planted >= 0) game.World.Forest.Remove(planted); planted = -1; if (trunk >= 0) game.Map.Nav.RemoveTrunk(trunk); trunk = -1; if (rock) game.Map.Nav.BlockRound(transform.position, Radius, false); rock = false; game.Nodes.Remove(this); Destroy(gameObject); }
     }

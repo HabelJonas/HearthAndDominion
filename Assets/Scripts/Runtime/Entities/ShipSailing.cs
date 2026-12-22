@@ -71,7 +71,7 @@ namespace HearthAndDominion
         }
 
         // ---------- how it looks ----------
-        float lean, bows; public float Way => Mathf.Clamp01(knots / Mathf.Max(1, FullSpeed));
+        [Unsaved] float lean, bows; public float Way => Mathf.Clamp01(knots / Mathf.Max(1, FullSpeed));
         void PoseHull(float dt)
         {
             float t = Time.time + Owner.Index * 3 + Id * 1.7f, way = Way; lean = Mathf.Lerp(lean, Mathf.Clamp(helm * way * .16f, -9, 9), 1 - Mathf.Exp(-3 * dt)); bows = Mathf.Lerp(bows, way * 1.8f, 1 - Mathf.Exp(-1.6f * dt));

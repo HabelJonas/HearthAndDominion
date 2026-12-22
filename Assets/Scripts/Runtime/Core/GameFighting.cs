@@ -53,12 +53,15 @@ namespace HearthAndDominion
         }
 
         sealed class Shot { public Transform Body; public string Model; public Vector3 From; public Entity Target, By; public Player Owner; public float Time, Length, Power, Wait; public Vector3 Aim; }
-        readonly List<Shot> shots = new(); readonly Dictionary<string, Stack<Transform>> quiver = new();
+        readonly List<Shot> shots = new(); [Unsaved] readonly Dictionary<string, Stack<Transform>> quiver = new();
         public int ShotsInAir => shots.Count;
         public void Shoot(Entity by, Vector3 from, Entity t, float power, string model, float wait = 0)
         {
-            if (!quiver.TryGetValue(model, out var pool)) quiver[model] = pool = new(); var body = pool.Count > 0 ? pool.Pop() : Assets.Spawn(model, transform, by.Owner.IsWild ? null : by.Owner).transform; body.gameObject.SetActive(false); body.localScale = Vector3.one * (model == "Flame" ? .9f : 1.5f);
-            shots.Add(new Shot { Body = body, Model = model, From = from, Target = t, By = by, Owner = by.Owner, Power = power, Wait = wait, Length = Mathf.Max(.15f, Flat(from, t.transform.position) / 42), Aim = Middle(t, from) });
+            shots.Add(new Shot { Body = Missile(model, by.Owner), Model = model, From = from, Target = t, By = by, Owner = by.Owner, Power = power, Wait = wait, Length = Mathf.Max(.15f, Flat(from, t.transform.position) / 42), Aim = Middle(t, from) });
+        }
+        Transform Missile(string model, Player owner)
+        {
+            if (!quiver.TryGetValue(model, out var pool)) quiver[model] = pool = new(); var body = pool.Count > 0 ? pool.Pop() : Assets.Spawn(model, transform, owner.IsWild ? null : owner).transform; body.gameObject.SetActive(false); body.localScale = Vector3.one * (model == "Flame" ? .9f : 1.5f); return body;
         }
         static Vector3 Middle(Entity t, Vector3 from) => (t is Building b ? b.Foot.Edge(from, -.5f) + Vector3.up * t.transform.position.y : t.transform.position) + Vector3.up * Mathf.Min(t.Height * .5f, 4);
         void TickShots(float dt)
@@ -96,9 +99,9 @@ namespace HearthAndDominion
         public void Alarm(Entity e, Entity by) { if (!e.Owner.IsHuman) { foreach (var c in Computers) if (c.Me == e.Owner) c.Alarm(e, by); return; } if (Clock - alarmAt < 18 && Flat(alarmed, e.transform.position) < 120) return; alarmAt = Clock; alarmed = e.transform.position; Alarmed?.Invoke(alarmed, by is Animal ? "Wild animals attack your people!" : e is Building ? "Your settlement is under attack!" : e is Ship ? "Your ships are under attack!" : "Your people are under attack!"); foreach (var c in Computers) if (c.Me == e.Owner) c.Alarm(e, by); }
 
         // ---------- keeping apart ----------
-        const float PushCell = 4; const int PushN = (int)(IslandMap.Size / PushCell) + 2; readonly int[] head = new int[PushN * PushN]; int[] after = new int[256]; readonly List<Unit> crowd = new(); readonly List<int> used = new(); float pushTimer;
+        const float PushCell = 4; const int PushN = (int)(IslandMap.Size / PushCell) + 2; [Unsaved] readonly int[] head = new int[PushN * PushN]; [Unsaved] int[] after = new int[256]; [Unsaved] readonly List<Unit> crowd = new(); [Unsaved] readonly List<int> used = new(); float pushTimer;
         /// <summary>All ships at sea.</summary>
-        public readonly List<Ship> Fleet = new();
+        [Unsaved] public readonly List<Ship> Fleet = new();
         void KeepApart(float dt)
         {
             if ((pushTimer += dt) < .05f) return; float t = Mathf.Min(1, pushTimer * 7), slip = pushTimer; pushTimer = 0; foreach (int c in used) head[c] = 0; used.Clear(); crowd.Clear(); Fleet.Clear();

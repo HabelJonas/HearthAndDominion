@@ -12,7 +12,7 @@ namespace HearthAndDominion
         VisualElement start, pauseMenu, end, civs, rivals, levels; Label levelText, endTitle, endText;
         static bool Visible(VisualElement e) => e != null && e.style.display == DisplayStyle.Flex;
         /// <summary>A screen lies over the game: no orders and no camera.</summary>
-        public bool Blocking => Visible(start) || Visible(pauseMenu) || Visible(end) || Visible(settings);
+        public bool Blocking => Visible(start) || Visible(pauseMenu) || Visible(end) || Visible(settings) || Visible(saves);
         Button Press(VisualElement parent, string classes, string text, Action run) => Add(parent, classes, new Button(run) { text = text, focusable = false });
 
         void BuildScreens()
@@ -25,13 +25,13 @@ namespace HearthAndDominion
             }
             var line = Box(sheet, "choices"); var left = Box(line, "choice"); Text(left, "heading", "The rival"); rivals = Box(left, "options"); foreach (var civ in Civilization.All) Press(rivals, "option", civ.Name, () => { MatchSetup.Next.Rival = civ.Kind; ShowChoices(); });
             var right = Box(line, "choice"); Text(right, "heading", "Difficulty"); levels = Box(right, "options"); foreach (Difficulty d in Enum.GetValues(typeof(Difficulty))) Press(levels, "option", d.ToString(), () => { MatchSetup.Next.Difficulty = d; ShowChoices(); }); levelText = Text(sheet, "status");
-            var buttons = Box(sheet, "buttons"); Press(buttons, "big", "Set sail", () => { var n = MatchSetup.Next; Game.Begin(new MatchSetup { Seed = n.Seed, Human = n.Human, Rival = n.Rival, Difficulty = n.Difficulty }); }); Press(buttons, "big quiet", "Settings", () => ShowSettings(true)); if (!Application.isEditor) Press(buttons, "big quiet", "Quit", Application.Quit);
+            var buttons = Box(sheet, "buttons"); Press(buttons, "big", "Set sail", () => { var n = MatchSetup.Next; Game.Begin(new MatchSetup { Seed = n.Seed, Human = n.Human, Rival = n.Rival, Difficulty = n.Difficulty }); }); resume = Press(buttons, "big quiet", "Continue", Continue); Press(buttons, "big quiet", "Load game", () => ShowSaves(true)); Press(buttons, "big quiet", "Settings", () => ShowSettings(true)); if (!Application.isEditor) Press(buttons, "big quiet", "Quit", Application.Quit);
 
             pauseMenu = Box(root, "screen veil", true); var p = Box(pauseMenu, "panel sheet narrow"); Text(p, "name", "Pause");
-            Text(p, "keys", "Move the camera: WASD, arrows or the screen edge\nTurn: Q and E    Zoom: wheel    Drag: middle button\nSelect: left click or a box    Order: right click\nDouble click: all of the same kind on screen\nCtrl+1 to 9: save a group    Alt+1 to 9: select it\nF: attack on the way    G: hold    X: stop    T: all troops\nR: turn a building\nShift + right click: do this after the work at hand\nShift + left click while building: add it to the queue\nF3: technical figures at the top left");
-            Press(p, "big", "Back to the game", ToggleMenu); Press(p, "big quiet", "Settings", () => ShowSettings(true)); Press(p, "big quiet", "New game", NewGame); if (!Application.isEditor) Press(p, "big quiet", "Quit", Application.Quit);
+            Text(p, "keys", "Move the camera: WASD, arrows or the screen edge\nTurn: Q and E    Zoom: wheel    Drag: middle button\nSelect: left click or a box    Order: right click\nDouble click: all of the same kind on screen\nCtrl+1 to 9: save a group    Alt+1 to 9: select it\nF: attack on the way    G: hold    X: stop    T: all troops\nR: turn a building\nShift + right click: do this after the work at hand\nShift + left click while building: add it to the queue\nF5: quick save    F9: load the quick save\nF3: technical figures at the top left");
+            Press(p, "big", "Back to the game", ToggleMenu); var file = Box(p, "pair"); Press(file, "big quiet first", "Save game", () => ShowSaves(true, true)); Press(file, "big quiet", "Load game", () => ShowSaves(true)); var more = Box(p, "pair"); Press(more, "big quiet first", "Settings", () => ShowSettings(true)); Press(more, "big quiet", "New game", NewGame); if (!Application.isEditor) Press(p, "big quiet", "Quit", Application.Quit); pauseNote = Text(p, "save-note");
 
-            end = Box(root, "screen veil", true); var e = Box(end, "panel sheet narrow"); endTitle = Text(e, "name"); endText = Text(e, "keys"); Press(e, "big", "New game", NewGame); Press(e, "big quiet", "Keep watching", () => { Show(end, false); Time.timeScale = 1; });
+            end = Box(root, "screen veil", true); var e = Box(end, "panel sheet narrow"); endTitle = Text(e, "name"); endText = Text(e, "keys"); Press(e, "big", "New game", NewGame); Press(e, "big quiet", "Load game", () => ShowSaves(true)); Press(e, "big quiet", "Keep watching", () => { Show(end, false); Time.timeScale = 1; });
             Show(pauseMenu, false); Show(end, false); ShowChoices(); Show(start, !Game.Running);
         }
 
@@ -40,7 +40,7 @@ namespace HearthAndDominion
             var n = MatchSetup.Next; for (int i = 0; i < civs.childCount; i++) civs[i].EnableInClassList("chosen", i == (int)n.Human); for (int i = 0; i < rivals.childCount; i++) rivals[i].EnableInClassList("chosen", i == (int)n.Rival); for (int i = 0; i < levels.childCount; i++) levels[i].EnableInClassList("chosen", i == (int)n.Difficulty); levelText.text = MatchSetup.About(n.Difficulty);
         }
         void CloseScreens() { Show(start, false); Show(pauseMenu, false); Show(end, false); }
-        public void ToggleMenu() { if (Visible(settings)) { ShowSettings(false); return; } if (!Game.Running || Visible(end)) return; bool on = !Visible(pauseMenu); Show(pauseMenu, on); Show(paused, false); Time.timeScale = on ? 0 : 1; }
+        public void ToggleMenu() { if (Visible(saves)) { ShowSaves(false); return; } if (Visible(settings)) { ShowSettings(false); return; } if (!Game.Running || Visible(end)) return; bool on = !Visible(pauseMenu); pauseNote.text = ""; Show(pauseMenu, on); Show(paused, false); Time.timeScale = on ? 0 : 1; }
         void NewGame() { Time.timeScale = 1; SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex); }
 
         void ShowEnd()

@@ -79,8 +79,10 @@ namespace HearthAndDominion
     {
         public Monk Carrier { get; private set; }
         public Building Home { get; private set; }
-        Transform model; GameObject shrine; bool shown = true;
-        public void Setup(Game game, Vector3 at) { transform.position = at; shrine = game.Assets.Spawn("Shrine", transform); shrine.transform.SetParent(transform.parent, true); model = game.Assets.Spawn("Relic", transform).transform; model.localPosition = Vector3.up * .8f; }
+        Transform model; GameObject shrine; [Unsaved] bool shown = true;
+        /// <summary>Where the shrine stands, also when the relic is gone.</summary>
+        [field: Unsaved] public Vector3 Shrine { get; private set; }
+        public void Setup(Game game, Vector3 at) { transform.position = Shrine = at; shrine = game.Assets.Spawn("Shrine", transform); shrine.transform.SetParent(transform.parent, true); model = game.Assets.Spawn("Relic", transform).transform; model.localPosition = Vector3.up * .8f; }
         public void Take(Monk m) { Carrier = m; }
         public void Drop(Vector3 at) { Carrier = null; Home = null; transform.position = at; }
         public void Rest(Building b) { Carrier = null; Home = b; transform.position = b.transform.position + b.transform.forward * (b.Info.Foot.y + .8f - b.Info.FootBack); }

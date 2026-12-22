@@ -42,6 +42,8 @@ namespace HearthAndDominion
         Vector3 graze; float wait, fear, look; Unit foe; bool walking;
         protected override float Speed => fear > 0 || foe ? Info.Speed : 1.7f;
         protected override float TurnRate => fear > 0 || foe ? 500 : 160;
+        /// <summary>Brings an animal of a saved game back.</summary>
+        public static Animal Revive(Game game, AnimalKind kind, Vector3 at) { var a = game.Spawn<Animal>(kind.ToString(), game.Wild, at); a.Setup(default, Infos[kind]); return a; }
         public void Join(Herd herd) { Herd = herd; graze = transform.position; wait = Noise.Hash(Id, 2, 9) * 6; }
 
         protected override void OnHurt(Entity by)
