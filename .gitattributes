@@ -1,0 +1,24 @@
+* text=auto eol=lf
+
+# Unity text assets
+*.cs diff=csharp
+*.unity text
+*.prefab text
+*.asset -text
+*.mat text
+*.meta text
+*.shader text
+*.hlsl text
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.psd binary
+*.tga binary
+*.exr binary
+*.fbx binary
+*.blend binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.ttf binary
