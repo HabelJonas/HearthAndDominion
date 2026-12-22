@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    /// <summary>What the human player can see now and has seen before, uploaded as a texture for all world shaders.</summary>
+    /// <summary>What a person can see now and has seen before. The one of the person at this screen is uploaded as a texture for all world shaders.</summary>
     public sealed class FogOfWar
     {
         static readonly int Tex = Shader.PropertyToID("_HDFogTex"), Params = Shader.PropertyToID("_HDFogParams");
@@ -13,12 +13,13 @@ namespace HearthAndDominion
         readonly Texture2D texture;
         public bool Revealed;
 
-        public FogOfWar()
+        public FogOfWar(bool onScreen = true)
         {
+            if (!onScreen) return;
             texture = new Texture2D(N, N, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Fog Of War" };
             Shader.SetGlobalTexture(Tex, texture); Shader.SetGlobalVector(Params, new Vector4(1 / IslandMap.Size, IslandMap.Half, 1));
         }
-        public void Dispose() { Shader.SetGlobalVector(Params, Vector4.zero); if (Application.isPlaying) Object.Destroy(texture); else Object.DestroyImmediate(texture); }
+        public void Dispose() { if (!texture) return; Shader.SetGlobalVector(Params, Vector4.zero); if (Application.isPlaying) Object.Destroy(texture); else Object.DestroyImmediate(texture); }
 
         static int Index(Vector3 p) => Mathf.Clamp((int)((p.z + IslandMap.Half) / Cell), 0, N - 1) * N + Mathf.Clamp((int)((p.x + IslandMap.Half) / Cell), 0, N - 1);
         public bool IsVisible(Vector3 p) => Revealed || visible[Index(p)] != 0;
@@ -45,7 +46,7 @@ namespace HearthAndDominion
         /// <summary>Fades the texture towards the current state so borders move smoothly.</summary>
         public void Fade(float dt)
         {
-            float step = dt * 2.2f; bool any = false;
+            if (!texture) return; float step = dt * 2.2f; bool any = false;
             for (int i = 0; i < pixels.Length; i++)
             {
                 float v = Revealed || visible[i] != 0 ? 1 : 0, e = Revealed || explored[i] != 0 ? 1 : 0; if (shownVisible[i] == v && shownExplored[i] == e) continue; any = true;

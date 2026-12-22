@@ -14,7 +14,7 @@ namespace HearthAndDominion
         void Add(int i)
         {
             float a = i * 2.4f + Home.x, d = 2 + i * 1.3f; var p = Home + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d; if (!game.Map.Nav.NearestOn(p, Home, 25, out p)) return;
-            var animal = game.Spawn<Animal>(Kind.ToString(), game.Wild, game.Map.OnGround(p)); animal.Join(this); animal.Setup(default, Animal.Infos[Kind]); Members.Add(animal);
+            var animal = game.Spawn<Animal>(Kind.ToString(), game.Wild, game.Map.OnGround(p)); animal.Join(this); animal.Setup(default, Animal.Infos[Kind]); Members.Add(animal); game.Echo?.Born(animal);
         }
 
         public void Tick(float dt)
@@ -28,7 +28,7 @@ namespace HearthAndDominion
     }
 
     /// <summary>Deer flee, boars defend themselves and wolves hunt people. Dead animals leave meat.</summary>
-    public sealed class Animal : Unit
+    public sealed partial class Animal : Unit
     {
         static UnitInfo Beast(string name, float health, float attack, float speed, float scale) => new() { Name = name, Model = name, Legs = 4, Class = UnitClass.Animal, Health = health, Attack = attack, Speed = speed, Scale = scale, People = 0, Size = 1.6f, Sight = 0, Range = 1.7f, Interval = 1.4f };
         public static readonly Dictionary<AnimalKind, UnitInfo> Infos = new() { [AnimalKind.Deer] = Beast("Deer", 26, 0, 8.6f, 1.15f), [AnimalKind.Boar] = Beast("Boar", 80, 8, 7.2f, 1.35f), [AnimalKind.Wolf] = Beast("Wolf", 48, 6, 8.8f, 1.2f) };

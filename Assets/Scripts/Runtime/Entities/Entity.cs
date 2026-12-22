@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HearthAndDominion
 {
     /// <summary>Something that belongs to a player or to the wild. Simulation runs in Tick, never in Update.</summary>
-    public abstract class Entity : MonoBehaviour
+    public abstract partial class Entity : MonoBehaviour
     {
         [field: Unsaved] public Player Owner { get; private set; }
         protected Game Game { get; private set; }

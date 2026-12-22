@@ -207,6 +207,7 @@ namespace HearthAndDominion
         public bool Has(Cost c) { foreach (var k in Balance.Resources) if (amounts[(int)k] < c[k] - .001f) return false; return true; }
         public bool Pay(Cost c) { if (!Has(c)) return false; foreach (var k in Balance.Resources) amounts[(int)k] -= c[k]; return true; }
         public void Add(ResourceKind k, float amount) => amounts[(int)k] += amount;
+        public void Set(ResourceKind k, float amount) => amounts[(int)k] = amount;
         public void Refund(Cost c) { foreach (var k in Balance.Resources) amounts[(int)k] += c[k]; }
         /// <summary>Takes what is there and reports whether it was enough.</summary>
         public bool Consume(ResourceKind k, float amount) { bool enough = amounts[(int)k] >= amount; amounts[(int)k] = Mathf.Max(0, amounts[(int)k] - amount); return enough; }

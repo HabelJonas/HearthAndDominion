@@ -31,6 +31,7 @@ namespace HearthAndDominion
             at = IsHarbour(at) && at.Owner == Owner ? at : NearestHarbour(); if (!at || Loaded <= 0 || ReferenceEquals(Hold, Owner.Stock)) return false; if (Moored(at)) { DropOrders(); Halt(); harbour = at; bringing = true; return true; }
             if (!Mooring(at, out var berth)) return false; MoveTo(berth); if (order == Order.None) return false; harbour = at; bringing = true; return true;
         }
+        public bool CanUnload(Building at) { at = IsHarbour(at) && at.Owner == Owner ? at : NearestHarbour(); return at && Loaded > 0 && !ReferenceEquals(Hold, Owner.Stock) && (Moored(at) || Mooring(at, out _)); }
         /// <summary>Open water in front of the pier.</summary>
         public bool Mooring(Building at, out Vector3 berth) => Game.Map.Nav.Nearest(at.transform.position + at.transform.forward * (at.Kind == BuildingKind.Hearth ? 46 : 27) + at.transform.right * (Id % 3 * 9 - 9), true, 40, out berth) && Game.Map.Nav.SameRegion(berth, transform.position);
 
@@ -40,7 +41,7 @@ namespace HearthAndDominion
             if (!Moored(harbour)) { harbour = NearestHarbour(); if (!Moored(harbour)) { unloading = bringing = false; return; } }
             LieAlong(harbour, dt); if (!unloading) { unloading = true; unloadTimer = .3f; landed = 0; } if ((unloadTimer -= dt) > 0) return; unloadTimer = UnloadPause;
             var kind = Balance.Gathered.OrderByDescending(k => Hold[k]).First(); float piece = Mathf.Min(UnloadPiece, Hold[kind]); if (Hold[kind] - piece < 1) piece = Hold[kind]; Hold.Consume(kind, piece); Owner.Stock.Add(kind, piece); landed += piece;
-            var to = harbour.Kind == BuildingKind.Hearth ? harbour.transform.position + harbour.transform.forward * (harbour.Info.Foot.y - 1) : harbour.transform.position; if (Shown) Game.Effects.Toss(transform.position + Vector3.up * 3, to + Vector3.up * .5f, Crate(kind)); Game.Popup(Owner, to + Vector3.up * (5 + Mathf.Repeat(landed / 28, 3) * 1.6f), $"+{Mathf.RoundToInt(piece)}{Balance.Unit(kind)}", kind, true); ShowCargo();
+            var to = harbour.Kind == BuildingKind.Hearth ? harbour.transform.position + harbour.transform.forward * (harbour.Info.Foot.y - 1) : harbour.transform.position; if (Shown) Game.Effects.Toss(transform.position + Vector3.up * 3, to + Vector3.up * .5f, Crate(kind)); Game.Echo?.Toss(this, to, kind); Game.Popup(Owner, to + Vector3.up * (5 + Mathf.Repeat(landed / 28, 3) * 1.6f), $"+{Mathf.RoundToInt(piece)}{Balance.Unit(kind)}", kind, true); ShowCargo();
         }
         void Emptied() { harbour = null; bringing = false; if (landed > 1) Game.Notify(Owner, $"{Title}: everything is ashore."); landed = 0; ShowCargo(); }
         public static string Crate(ResourceKind k) => k switch { ResourceKind.Wood => "LoadWood", ResourceKind.Food => "LoadFood", ResourceKind.Water => "LoadWater", ResourceKind.Stone => "LoadStone", _ => "LoadGold" };
@@ -61,7 +62,7 @@ namespace HearthAndDominion
         /// <summary>Goods of a sunken ship drift on the water, for whoever comes first.</summary>
         void LoseCargo()
         {
-            if (ReferenceEquals(Hold, Owner.Stock)) return; int i = 0; foreach (var k in Balance.Gathered) for (float left = Hold[k] * .6f; left > 5 && i < 8; left -= 80, i++) { float a = i * 2.4f; var p = transform.position + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (4 + i); p.y = 0; if (Game.Map.Nav.IsSailable(p)) Game.AddFlotsam(p, k, Mathf.RoundToInt(Mathf.Min(80, left))); }
+            if (Game.IsReplica || ReferenceEquals(Hold, Owner.Stock)) return; int i = 0; foreach (var k in Balance.Gathered) for (float left = Hold[k] * .6f; left > 5 && i < 8; left -= 80, i++) { float a = i * 2.4f; var p = transform.position + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (4 + i); p.y = 0; if (Game.Map.Nav.IsSailable(p)) Game.AddFlotsam(p, k, Mathf.RoundToInt(Mathf.Min(80, left))); }
         }
     }
 }

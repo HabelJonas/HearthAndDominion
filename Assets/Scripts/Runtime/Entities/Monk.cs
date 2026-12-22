@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HearthAndDominion
 {
     /// <summary>Heals, wins over enemies, prays for faith and carries relics home.</summary>
-    public sealed class Monk : Unit
+    public sealed partial class Monk : Unit
     {
         enum Task { Idle, Walk, Heal, Convert, Pray, Fetch, Carry }
         Task task; Unit patient; Unit sinner; Building temple; Relic relic; float look, effect, rest; int slot = -1; Vector3 post;
@@ -40,7 +40,7 @@ namespace HearthAndDominion
                 case Task.Pray: if (!temple.Here()) { Stop(); break; } if (Advance(dt)) { Face(temple.Foot.Edge(transform.position, 0)); if (IsPraying) { Owner.Stock.Add(ResourceKind.Faith, Balance.PrayerFaith * Owner.Of(Stat.Faith) * dt); Glow(transform.position, .9f, new Color(1, .9f, .5f)); } else Stop(); } break;
                 case Task.Fetch:
                     if (!relic || relic.Carrier || relic.Home) { Stop(); break; }
-                    if (Game.Flat(transform.position, relic.transform.position) < 3) { Carrying = relic; relic.Take(this); Game.Notify(Owner, "Your monk carries a relic. Bring it to a temple."); Game.Notify(Owner == Game.Human ? null : Game.Human, "Your rival has found a relic."); DropOrders(); var t = Game.NearestTemple(Owner, transform.position); if (t) BringRelic(t); }
+                    if (Game.Flat(transform.position, relic.transform.position) < 3) { Carrying = relic; relic.Take(this); Game.Notify(Owner, "Your monk carries a relic. Bring it to a temple."); Game.Spread(Owner, " has found a relic."); DropOrders(); var t = Game.NearestTemple(Owner, transform.position); if (t) BringRelic(t); }
                     else if (Advance(dt)) Stop(); break;
                 case Task.Carry: if (!Carrying || !temple.Here()) { Stop(); break; } if (Advance(dt)) { if (temple.Foot.Distance(transform.position) < 4) { temple.Keep(Carrying); Carrying = null; } var b = temple; Stop(); if (!Carrying) Pray(b); } break;
                 case Task.Heal: if (!patient.Here() || patient.Owner != Owner || patient.Life >= 1) { patient = null; task = Task.Idle; Halt(); } else Mend(patient, dt); break;
@@ -75,7 +75,7 @@ namespace HearthAndDominion
     }
 
     /// <summary>A holy treasure from old times. It gives faith and gold to whoever keeps it in a temple.</summary>
-    public sealed class Relic : MonoBehaviour
+    public sealed partial class Relic : MonoBehaviour
     {
         public Monk Carrier { get; private set; }
         public Building Home { get; private set; }

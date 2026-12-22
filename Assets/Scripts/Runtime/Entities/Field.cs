@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HearthAndDominion
 {
     /// <summary>The rows of a farm. Farmers walk along them: they sow and hoe, the grain grows and turns golden, and then they mow it.</summary>
-    public sealed class Field : MonoBehaviour
+    public sealed partial class Field : MonoBehaviour
     {
         const float Ripe = .8f, GrowSeconds = 62, Step = 1.05f;
         struct Plant { public Vector3 At; public float Grown, Dice; public bool Cut, Sheaf; }
@@ -29,7 +29,7 @@ namespace HearthAndDominion
         {
             var f = Of(v, slot); int a = first[slot * 2], mid = first[slot * 2 + 1], b = first[slot * 2 + 2]; bool back = f.Place >= mid; float dir = back ? -1 : 1; ref var p = ref plants[Mathf.Clamp(f.Place, a, b - 1)]; mows = f.Left > 0 ? f.Way < 0 : p.Grown >= Ripe && !p.Cut; stand = farm.transform.TransformPoint(p.At - new Vector3(dir * 1.35f, 0, 0)); look = farm.transform.TransformPoint(p.At);
             if (Game.Flat(v.transform.position, stand) > .25f) return; if (f.Left <= 0) { f.Way = mows ? -1 : 1; f.Left = mows ? 1.9f : 1.5f; } f.Left -= dt; if (f.Left > 0) return;
-            if (mows) { p.Cut = true; p.Grown = 0; p.Sheaf = p.Dice > .8f; } else if (p.Cut) { p.Cut = p.Sheaf = false; p.Grown = .04f; } redraw = 0;
+            if (mows) { p.Cut = true; p.Grown = 0; p.Sheaf = p.Dice > .8f; } else if (p.Cut) { p.Cut = p.Sheaf = false; p.Grown = .04f; } redraw = 0; v.Told?.Till(farm, f.Place, p.Cut, p.Sheaf);
             f.Place = back ? f.Place - 1 < mid ? a : f.Place - 1 : f.Place + 1 >= mid ? b - 1 : f.Place + 1; // up one row and down the other
         }
 

@@ -5,7 +5,7 @@ namespace HearthAndDominion
     public enum VillagerTask { Idle, Moving, Gathering, Building, Hunting, Fighting, Fleeing }
 
     /// <summary>Gathers, builds and repairs. A hunter is a villager with a bow who only goes after game.</summary>
-    public sealed class Villager : Unit
+    public sealed partial class Villager : Unit
     {
         enum Step { ToNode, ToSpot, Working, ToStore }
         public bool IsHunter => Kind == UnitKind.Hunter;
@@ -27,6 +27,8 @@ namespace HearthAndDominion
 
         // ---------- orders ----------
         void Drop() { if (node) node.Leave(this); node = null; if (site) site.LeaveSite(this); site = store = null; prey = null; foe = null; retries = 0; swinging = false; StopBoarding(); Pace = null; }
+        /// <summary>The place at work is free again.</summary>
+        public override void Fall() => Drop();
         protected override void DropOrders() { Drop(); resume = null; resumeKind = null; unfinished = null; Task = VillagerTask.Idle; }
         public void Stop() { DropOrders(); Halt(); guards = true; }
         public void MoveTo(Vector3 goal) { DropOrders(); guards = true; Task = Route(goal) ? VillagerTask.Moving : VillagerTask.Idle; }

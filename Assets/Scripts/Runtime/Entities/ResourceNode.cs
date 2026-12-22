@@ -3,10 +3,12 @@ using UnityEngine;
 namespace HearthAndDominion
 {
     /// <summary>A tree, berry bush, stone or gold deposit, a hunted animal, or the endless source inside a well, fisher's hut or farm.</summary>
-    public sealed class ResourceNode : MonoBehaviour
+    public sealed partial class ResourceNode : MonoBehaviour
     {
         [field: Unsaved] public ResourceKind Kind { get; private set; }
         public float Amount { get; private set; }
+        /// <summary>The same number on every computer that shares this match. Workplaces have none; there the building counts.</summary>
+        public int Id { get; private set; }
         [field: Unsaved] public float Radius { get; private set; }
         [field: Unsaved] public float Rate { get; private set; }
         public Building Owner { get; private set; }
@@ -31,7 +33,7 @@ namespace HearthAndDominion
         /// <param name="prey">Its body, when it falls right now.</param>
         public void Setup(Game owner, NodeSpawn spawn, float growth, (float size, float turn) lying = default, Limbs prey = null)
         {
-            bool carcass = lying.size > 0; Spawn = spawn; game = owner; Kind = spawn.Kind; Amount = full = spawn.Amount; IsCarcass = carcass; Rate = carcass ? Balance.MeatRate : Balance.GatherRate(Kind); workers = new Villager[Kind is ResourceKind.Stone or ResourceKind.Gold ? 5 : carcass ? 4 : 3]; angles = new float[workers.Length]; Growth = growth; if (carcass) bonus = Stat.Hunt;
+            bool carcass = lying.size > 0; Spawn = spawn; game = owner; Id = game.NextThing(); Kind = spawn.Kind; Amount = full = spawn.Amount; IsCarcass = carcass; Rate = carcass ? Balance.MeatRate : Balance.GatherRate(Kind); workers = new Villager[Kind is ResourceKind.Stone or ResourceKind.Gold ? 5 : carcass ? 4 : 3]; angles = new float[workers.Length]; Growth = growth; if (carcass) bonus = Stat.Hunt;
             Radius = carcass ? 1.1f : spawn.Model switch { "StoneDeposit" => 2.4f, "GoldDeposit" => 2.7f, "BerryBush" => 1.4f, _ => .8f };
             Title = carcass ? spawn.Model == "Deer" ? "Venison" : spawn.Model + " meat" : spawn.Model switch { "StoneDeposit" => "Stone deposit", "GoldDeposit" => "Gold vein", "BerryBush" => "Berry bush", "Pine" or "PineTall" => "Pine tree", "Palm" => "Palm tree", _ => "Tree" };
             Verb = carcass ? "Taking the meat" : Kind switch { ResourceKind.Wood => "Cutting wood", ResourceKind.Stone => "Breaking stone", ResourceKind.Gold => "Mining gold", _ => "Picking berries" }; Tool = carcass ? "ToolKnife" : Kind switch { ResourceKind.Wood => "ToolAxe", ResourceKind.Stone or ResourceKind.Gold => "ToolPick", _ => null };
@@ -127,6 +129,6 @@ namespace HearthAndDominion
         /// <summary>After loading: a felled tree lies there again, a half empty deposit is smaller.</summary>
         public void Restored() { if (felled) { Wake(); CutUp(); } else if (model) Resize(); }
 
-        public void Remove() { Amount = 0; if (planted >= 0) game.World.Forest.Remove(planted); planted = -1; if (trunk >= 0) game.Map.Nav.RemoveTrunk(trunk); trunk = -1; if (rock) game.Map.Nav.BlockRound(transform.position, Radius, false); rock = false; game.Nodes.Remove(this); Destroy(gameObject); }
+        public void Remove() { Amount = 0; if (planted >= 0) game.World.Forest.Remove(planted); planted = -1; if (trunk >= 0) game.Map.Nav.RemoveTrunk(trunk); trunk = -1; if (rock) game.Map.Nav.BlockRound(transform.position, Radius, false); rock = false; game.Used(this); Destroy(gameObject); }
     }
 }

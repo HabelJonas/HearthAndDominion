@@ -5,7 +5,7 @@ namespace HearthAndDominion
     public enum Deed { Walk, Attack, Board, Land, Unload, Gather, Work, Return, Fetch, Heal, Pray }
 
     /// <summary>One order: what to do, where, and with whom. It can wait in a queue and in a saved game.</summary>
-    public sealed class Errand
+    public sealed partial class Errand
     {
         public Deed Deed; public Vector3 At; public string Text; public Entity Who; public ResourceNode Node; public ResourceKind Kind; public Relic Relic;
         /// <summary>For walks: attack on the way, and march at the speed of the slowest.</summary>

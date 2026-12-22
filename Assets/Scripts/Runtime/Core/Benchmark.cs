@@ -9,11 +9,13 @@ namespace HearthAndDominion
     public sealed class Benchmark : MonoBehaviour
     {
         public static bool On { get; private set; }
+        /// <summary>No sound, no autosave: a run that nobody plays.</summary>
+        internal static void Quiet() { On = true; AudioListener.volume = 0; Application.runInBackground = true; }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Look()
         {
             if (Application.isEditor || !System.Environment.GetCommandLineArgs().Contains("-benchmark")) return;
-            On = true; AudioListener.volume = 0; Application.runInBackground = true; var go = new GameObject("Benchmark"); DontDestroyOnLoad(go); go.AddComponent<Benchmark>();
+            Quiet(); var go = new GameObject("Benchmark"); DontDestroyOnLoad(go); go.AddComponent<Benchmark>();
         }
 
         IEnumerator Start()
