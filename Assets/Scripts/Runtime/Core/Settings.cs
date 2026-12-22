@@ -1,0 +1,28 @@
+using System;
+using UnityEngine;
+
+namespace HearthAndDominion
+{
+    /// <summary>What the player has chosen in the settings. Kept between games.</summary>
+    public static class Settings
+    {
+        public static bool Music, EdgeScroll, LockPointer, Debug; public static float Volume, CameraSpeed;
+        public static event Action Changed;
+        static string prefix = "";
+        /// <summary>Tests keep their choices apart from the ones of the player.</summary>
+        public static string Prefix { get => prefix; set { prefix = value; Load(); } }
+
+        static Settings() => Load();
+        public static void Load()
+        {
+            bool On(string key) => PlayerPrefs.GetInt(prefix + key, 1) != 0; float Part(string key, float normal) => Mathf.Clamp01(PlayerPrefs.GetFloat(prefix + key, normal));
+            Music = On("music"); EdgeScroll = On("edge-scroll"); LockPointer = On("lock-pointer"); Debug = On("debug"); Volume = Part("volume", .7f); CameraSpeed = Part("camera-speed", .5f); Changed?.Invoke();
+        }
+        public static void Save()
+        {
+            Volume = Mathf.Clamp01(Volume); CameraSpeed = Mathf.Clamp01(CameraSpeed); PlayerPrefs.SetInt(prefix + "music", Music ? 1 : 0); PlayerPrefs.SetInt(prefix + "edge-scroll", EdgeScroll ? 1 : 0); PlayerPrefs.SetInt(prefix + "lock-pointer", LockPointer ? 1 : 0); PlayerPrefs.SetInt(prefix + "debug", Debug ? 1 : 0);
+            PlayerPrefs.SetFloat(prefix + "volume", Volume); PlayerPrefs.SetFloat(prefix + "camera-speed", CameraSpeed); PlayerPrefs.Save(); Changed?.Invoke();
+        }
+        public static void Reset() { Music = EdgeScroll = LockPointer = Debug = true; Volume = .7f; CameraSpeed = .5f; Save(); }
+    }
+}

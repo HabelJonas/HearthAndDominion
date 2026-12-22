@@ -19,7 +19,7 @@ def smooth(a, b, x):
 class Geo:
     """Collects flat faces with a colour plus emit / metal / translucency per face."""
     def __init__(s, seed=1, jit=.07):
-        s.v, s.f, s.c, s.a = [], [], [], []; s.m = Matrix(); s.r = random.Random(seed); s.jit = jit; s.att = (0, 0, 0)
+        s.v, s.f, s.c, s.a, s.b, s.p = [], [], [], [], [], []; s.bones = {}; s.bone = 0; s.piece = -1; s.deep = 0; s.m = Matrix(); s.r = random.Random(seed); s.jit = jit; s.att = (0, 0, 0)
     @contextmanager
     def at(s, x=0, y=0, z=0, rz=0, ry=0, rx=0, sc=1):
         o = s.m; S = Matrix.Diagonal((*((sc,)*3 if not hasattr(sc, '__len__') else sc), 1))
@@ -28,8 +28,15 @@ class Geo:
     @contextmanager
     def mat(s, emit=0, metal=0, trans=0):
         o = s.att; s.att = (emit, metal, trans); yield s; s.att = o
-    def face(s, pts, c, jit=None):
-        n = len(s.v); s.v.extend((s.m @ Vector(p))[:] for p in pts); s.f.append(tuple(range(n, n+len(pts))))
+    @contextmanager
+    def part(s, name, pivot=None):
+        """Everything inside belongs to one bone, which turns around the pivot."""
+        if name not in s.bones: s.bones[name] = tuple((s.m @ Vector(pivot or (0, 0, 0)))[:])
+        o = s.bone; s.bone = list(s.bones).index(name); yield s; s.bone = o
+    def face(s, pts, c, jit=None, on=None):
+        """on: names of the bones that hold the corners, for skins that stretch over a joint."""
+        if s.deep == 0: s.piece += 1
+        s.p.append(s.piece); s.b.append([list(s.bones).index(k) for k in on] if on else [s.bone]*len(pts)); n = len(s.v); s.v.extend((s.m @ Vector(p))[:] for p in pts); s.f.append(tuple(range(n, n+len(pts))))
         k = 1+(s.r.random()-.5)*2*(s.jit if jit is None else jit); s.c.append(tuple(min(4, x*k) for x in col(c))); s.a.append(s.att)
     def loft(s, rings, c, closed=True, cap0=False, cap1=False):
         n = len(rings[0])
@@ -115,8 +122,18 @@ class Geo:
     def obj(s, name, link=True):
         me = bpy.data.meshes.new(name); me.from_pydata(s.v, [], s.f); n = [len(f) for f in s.f]
         _attrs(me, np.repeat(np.array(s.c, 'f'), n, 0), np.array(s.a, 'f')); me.materials.append(paint()); o = bpy.data.objects.new(name, me)
+        me.attributes.new('piece', 'INT', 'FACE').data.foreach_set('value', np.array(s.p, 'i')); me.attributes.new('bone', 'INT', 'CORNER').data.foreach_set('value', np.array([x for q in s.b for x in q], 'i')); o['bones'] = repr(s.bones)
         if link: bpy.context.scene.collection.objects.link(o)
         return o
+
+def _whole(fn): # a primitive is one piece, also when it is made of others
+    def f(s, *a, **k):
+        if s.deep == 0: s.piece += 1
+        s.deep += 1
+        try: return fn(s, *a, **k)
+        finally: s.deep -= 1
+    return f
+for _n in ('loft', 'box', 'cyl', 'lathe', 'ico', 'beam', 'gable', 'hip', 'poly'): setattr(Geo, _n, _whole(getattr(Geo, _n)))
 
 def _attrs(me, loopcol, a):
     ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER'); ca.data.foreach_set('color', np.c_[loopcol, np.ones(len(loopcol), 'f')].astype('f').ravel())

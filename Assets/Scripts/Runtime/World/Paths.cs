@@ -1,0 +1,40 @@
+using UnityEngine;
+
+namespace HearthAndDominion
+{
+    /// <summary>Where people walk, the grass wears down to earth. Worn paths are visible and a little faster.</summary>
+    public sealed class Paths
+    {
+        const float Cell = 2.5f; static readonly int N = Mathf.RoundToInt(IslandMap.Size / Cell);
+        readonly float[] wear = new float[N * N]; readonly byte[] pixels = new byte[N * N]; readonly Texture2D texture; bool dirty = true; float next;
+
+        public Paths()
+        {
+            texture = new Texture2D(N, N, TextureFormat.R8, false, true) { name = "Paths", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            Shader.SetGlobalTexture("_HDWearTex", texture); Shader.SetGlobalVector("_HDWearParams", new Vector4(1 / IslandMap.Size, IslandMap.Half)); Upload();
+        }
+        public void Dispose() => Object.Destroy(texture);
+
+        static int Index(Vector3 p) => Mathf.Clamp((int)((p.z + IslandMap.Half) / Cell), 0, N - 1) * N + Mathf.Clamp((int)((p.x + IslandMap.Half) / Cell), 0, N - 1);
+        public float At(Vector3 p) => wear[Index(p)];
+        public bool IsPath(Vector3 p) => At(p) > .5f;
+        public void Tread(Vector3 p, float amount) { ref float w = ref wear[Index(p)]; if (w >= .8f) return; w = Mathf.Min(.8f, w + amount); dirty = true; }
+
+        /// <summary>Bare earth around a building.</summary>
+        public void Yard(Vector3 center, float radius)
+        {
+            int r = Mathf.CeilToInt(radius * 1.4f / Cell), c = Index(center), cx = c % N, cz = c / N;
+            for (int z = Mathf.Max(0, cz - r); z <= Mathf.Min(N - 1, cz + r); z++) for (int x = Mathf.Max(0, cx - r); x <= Mathf.Min(N - 1, cx + r); x++)
+            {
+                float d = new Vector2((x + .5f) * Cell - IslandMap.Half - center.x, (z + .5f) * Cell - IslandMap.Half - center.z).magnitude / radius; ref float w = ref wear[z * N + x]; w = Mathf.Max(w, Mathf.Clamp01((1.35f - d) / .6f) * .8f);
+            }
+            dirty = true;
+        }
+
+        public void Upload()
+        {
+            if (!dirty || Time.unscaledTime < next) return; next = Time.unscaledTime + .4f; dirty = false;
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = (byte)(wear[i] * 255); texture.SetPixelData(pixels, 0); texture.Apply(false);
+        }
+    }
+}

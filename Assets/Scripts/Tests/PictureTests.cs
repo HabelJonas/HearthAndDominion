@@ -1,0 +1,137 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace HearthAndDominion.Tests
+{
+    /// <summary>Builds scenes that show everything at once. Pictures are only saved when HD_SHOTS points to a folder.</summary>
+    public sealed class PictureTests : MatchBase
+    {
+        RtsCamera rig; Controls controls;
+        void Find() { rig = Object.FindAnyObjectByType<RtsCamera>(); controls = Object.FindAnyObjectByType<Controls>(); rig.EdgeScroll = false; game.Fog.Revealed = true; }
+
+        /// <summary>The landscape alone: the thickest forest, the shore and the whole of an island for each kind of land.</summary>
+        /// <summary>The first minute of every match: the ship sails, and turns.</summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Voyage()
+        {
+            yield return Load(5, false, CivKind.Germans); var rig = Object.FindAnyObjectByType<RtsCamera>(); game.Fog.Revealed = true; var ship = Me.Ship; var sea = ship.transform.position; var goal = sea; for (int i = 0; i < 16; i++) { var q = sea + Quaternion.Euler(0, i * 22.5f, 0) * Vector3.forward * 150; if (game.Map.Nav.IsDeep(sea, q)) goal = q; } ship.MoveTo(goal); game.enabled = false;
+            for (int i = 0; i < 160; i++) { game.Tick(Time.deltaTime); yield return null; if (game.Clock > 7) break; } while (game.Clock < 8) { game.Tick(Time.deltaTime); yield return null; } yield return Shot("voyage-1", rig, ship.transform.position - ship.transform.forward * 14, ship.transform.eulerAngles.y + 35, 95);
+            ship.MoveTo(sea + Quaternion.Euler(0, 70, 0) * (goal - sea)); float until = game.Clock + 7; while (game.Clock < until) { game.Tick(Time.deltaTime); yield return null; } yield return Shot("voyage-2", rig, ship.transform.position - ship.transform.forward * 10, ship.transform.eulerAngles.y - 50, 55);
+        }
+
+        [UnityTest]
+        public IEnumerator Nature([Values(Biome.Temperate, Biome.Mediterranean, Biome.Highland, Biome.Tropical)] Biome biome)
+        {
+            yield return Settled(3); Find(); controls.Select(); var map = game.Map; var island = map.Islands.Where(i => i.Biome == biome).OrderByDescending(i => i.Radius).First(); var c = map.OnGround(new Vector3(island.Center.x, 0, island.Center.y)); string n = "nature-" + biome.ToString().ToLowerInvariant(); Vector3 wood = c, shore = c; float most = -1, near = 1e9f;
+            for (float z = -island.Radius; z < island.Radius; z += 6) for (float x = -island.Radius; x < island.Radius; x += 6) { var p = map.OnGround(c + new Vector3(x, 0, z)); if (map.IslandAt(p) != island) continue; int trees = game.Nodes.Count(k => k.Kind == ResourceKind.Wood && Game.Flat(k.Position, p) < 26); if (trees > most) { most = trees; wood = p; } float s = Mathf.Abs(p.y - 1.6f) * 30 + Vector2.Angle(new Vector2(x, z), new Vector2(.3f, -1)); if (s < near) { near = s; shore = p; } }
+            Debug.Log($"PLAYTEST {n}: {most} trees within 26 m, {game.Nodes.Count(k => k.Kind == ResourceKind.Wood)} trees on the map, {map.Decor.Count} plants and stones"); yield return Shot(n + "-1-forest", rig, wood, 25, 85); yield return Shot(n + "-2-shore", rig, shore, 20, 75); yield return Shot(n + "-3-island", rig, c, 25, 210); yield return Shot(n + "-4-close", rig, Vector3.Lerp(wood, shore, .3f), 60, 38);
+        }
+
+        /// <summary>Every movement as a strip of eight moments, to judge the poses. Rows float in the air in front of a plain background.</summary>
+        [UnityTest]
+        public IEnumerator Movements([Values(0, 1, 2, 3, 4, 5, 6)] int page)
+        {
+            yield return Settled(2); Find(); var rows = new List<(string model, float scale, string weapon, string tool, string load, Act act, float speed, int blows)>(); void Row(string m, Act a, string weapon = null, string tool = null, string load = null, float speed = 0, int blows = 0, float scale = 1.35f) => rows.Add((m, scale, weapon, tool, load, a, speed, blows));
+            switch (page)
+            {
+                case 0: Row("GermanVillager", Act.None, speed: 2.5f); Row("GreekVillager", Act.None, speed: 7); Row("GermanVillager", Act.Chop, tool: "ToolAxe"); Row("GreekVillager", Act.Split, tool: "ToolAxe"); Row("GermanVillager", Act.Mine, tool: "ToolPick"); break;
+                case 1: Row("GreekVillager", Act.Berries, tool: "ToolBasket"); Row("GermanVillager", Act.Hoe, tool: "ToolHoe"); Row("GreekVillager", Act.Scythe, tool: "ToolScythe"); Row("GermanVillager", Act.Haul); Row("GreekVillager", Act.Fish, tool: "ToolRod"); break;
+                case 2: Row("GermanVillager", Act.Hammer, tool: "ToolHammer"); Row("GreekHunter", Act.Butcher, "Bow", "ToolKnife"); Row("GermanMonk", Act.Pray, "Crozier"); Row("GreekMonk", Act.Preach, "Thyrsos"); Row("GermanMonk", Act.Bless, "Crozier"); break;
+                case 3: Row("GermanVillager", Act.None, load: "LoadWood", speed: 6); Row("GreekVillager", Act.None, load: "LoadWater", speed: 6); Row("GermanVillager", Act.None, load: "LoadFood", speed: 6); Row("GermanSpearman", Act.None, "Spear", speed: 6); Row("GreekArcher", Act.None, "Bow", speed: 6); break;
+                case 4: Row("GermanSpearman", Act.Fight, "Spear"); Row("GreekSpearman", Act.Fight, "Dory"); Row("GermanChampion", Act.Fight, "Greatsword", scale: 1.45f); Row("GermanChampion", Act.Fight, "Greatsword", blows: 1, scale: 1.45f); Row("GermanChampion", Act.Fight, "Greatsword", blows: 3, scale: 1.45f); break;
+                case 5: Row("GreekArcher", Act.Shoot, "Bow"); Row("GermanArcher", Act.Shoot, "Crossbow"); Row("GermanVillager", Act.Throw, "Spear"); Row("GermanSpearman", Act.None, "Spear", blows: -1); Row("GreekSpearman", Act.None, "Dory", blows: -1); break;
+                default: Row("GermanRider", Act.None, "Lance", speed: 11); Row("GreekRider", Act.Fight, "Spear"); Row("GreekBeast", Act.Fight, "Labrys", scale: 1.8f); Row("GermanBeast", Act.Fight, scale: 1.5f); Row("GreekChampion", Act.None, "Xyston", blows: -1); break;
+            }
+            bool wide = page == 6; float dx = wide ? 6.5f : 2.7f, dy = wide ? 6.4f : 3.7f; var at = game.Map.OnGround(Me.Home.transform.position) + Vector3.up * 70;
+            for (int r = 0; r < rows.Count; r++) for (int i = 0; i < 8; i++)
+            {
+                var (model, scale, weapon, tool, load, act, speed, blows) = rows[r]; var g = new GameObject("Strip"); g.transform.SetParent(game.transform, false); g.transform.position = at + new Vector3((i - 3.5f) * dx, (rows.Count - 1 - r) * dy, 0); g.transform.rotation = Quaternion.Euler(0, 145, 0); g.transform.localScale = Vector3.one * scale; var side = r % 2 == 0 ? Me : Foe; var b = Limbs.For(game.Assets, model, g.transform, side, i * 0 + r + 3, scale); b.Always = true;
+                float k = i / 8f; if (blows < 0) { b.Die(); typeof(Limbs).GetField("dying", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(b, .02f + i * .17f); b.Freeze(); continue; }
+                var m = new Mood { Dt = .5f, Speed = speed, Rate = 1, Act = act, Weapon = weapon, Tool = tool, Load = load, Hurt = 9, Shown = true, Interval = 1.6f, Blows = blows, Blow = 9, Focus = g.transform.position + (act == Act.Haul ? g.transform.forward * 2.2f + Vector3.up * 3.9f : g.transform.forward * 5) }; bool strikes = act is Act.Fight or Act.Shoot or Act.Throw;
+                if (strikes) { m.Blow = new[] { 0, .12f, .2f, .25f, .36f, .55f, .9f, 1.3f }[i]; b.Step(m); } else if (act != Act.None) { float seconds = act switch { Act.Pray => 9, Act.Fish => 7.5f, _ => 1.4f }; m.Dt = .0001f; b.Step(m); m.Dt = .25f; m.Rate = 0; b.Step(m); m.Rate = 1; b.SetRound(k); m.Dt = .0001f; b.Step(m); }
+                else { b.Step(m); b.Step(m); m.Dt = .001f; m.Moved = k * Moves.Stride(Mathf.InverseLerp(2.4f, 4.6f, speed / scale)) * scale; b.Step(m); m.Moved = 0; }
+            }
+            var folder = System.Environment.GetEnvironmentVariable("HD_SHOTS"); if (string.IsNullOrEmpty(folder)) yield break; for (int i = 0; i < 5; i++) { game.Fog.Fade(10); yield return null; } game.enabled = false; var eye = Object.Instantiate(rig.gameObject).GetComponent<Camera>(); Object.Destroy(eye.GetComponent<RtsCamera>()); foreach (var l in eye.GetComponents<AudioListener>()) Object.Destroy(l); eye.fieldOfView = 18; float mid = (rows.Count - 1) * dy * .5f + dy * .4f, far = wide ? 136 : 60; eye.transform.position = at + new Vector3(0, mid + far * .12f, -far); eye.transform.LookAt(at + Vector3.up * mid); eye.clearFlags = CameraClearFlags.SolidColor; eye.backgroundColor = new Color(.42f, .52f, .6f); var rt = new RenderTexture(1920, 1300, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); eye.targetTexture = rt; for (int i = 0; i < 4; i++) yield return null; eye.Render(); RenderTexture.active = rt; var t = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); t.Apply(); System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, "moves-" + page + ".png"), t.EncodeToPNG());
+        }
+
+        /// <summary>People at work in a real town: everybody close by, and a building that is half finished.</summary>
+        [UnityTest]
+        public IEnumerator Work([Values(CivKind.Germans, CivKind.Greeks)] CivKind civ)
+        {
+            yield return Settled(2, civ, civ == CivKind.Germans ? CivKind.Greeks : CivKind.Germans); Find(); Calm(); Me.Reach(Age.Kingdom); string n = "work-" + civ.ToString().ToLowerInvariant(); var well = Put(Me, BuildingKind.Well, 24, true); var farm = Put(Me, BuildingKind.Farm, 34, true); var pier = Put(Me, BuildingKind.FisherHut, 30, true); var site = Put(Me, BuildingKind.Barracks, 40, false); var temple = Put(Me, BuildingKind.Temple, 30, true);
+            Villager New() => Make<Villager>(Me, UnitKind.Villager, Me.Home.Doorstep); for (int i = 0; i < 3; i++) { New().Gather(well.Source); New().Gather(pier.Source); } for (int i = 0; i < 4; i++) New().Gather(farm.Source); for (int i = 0; i < 3; i++) ((Monk)game.SpawnUnit(Me, UnitKind.Monk, Me.Home.Doorstep)).Pray(temple);
+            ResourceNode Near(ResourceKind k) => game.Nodes.Where(x => x.Kind == k && !x.Owner).OrderBy(x => Game.Flat(x.Position, Me.Home.transform.position)).First(); var tree = Near(ResourceKind.Wood); var rock = Near(ResourceKind.Stone); var bush = Near(ResourceKind.Food); for (int i = 0; i < 3; i++) { New().Gather(tree); New().Gather(rock); New().Gather(bush); }
+            controls.Select(); for (int i = 0; i < 260; i++) { game.Tick(.066f); if (i == 170) for (int k = 0; k < 4; k++) New().Build(site); if (i > 200) yield return null; }
+            float Clear(Vector3 at, float dist) { float best = -1, yaw = 0; for (int a = 0; a < 24; a++) { var back = Quaternion.Euler(0, a * 15, 0) * Vector3.back; float free = 99; for (float d = 5; d < dist * .75f; d += 2) { var p = at + back * d; foreach (var b in Me.Buildings) if (Game.Flat(b.transform.position, at) > 9) free = Mathf.Min(free, Game.Flat(b.transform.position, p) - 9); foreach (var t in game.Nodes) if (t.Kind == ResourceKind.Wood) free = Mathf.Min(free, Game.Flat(t.Position, p) - 2 + d * .25f); } free += Vector3.Dot(back, new Vector3(.6f, 0, -.6f)) * 2; if (free > best || a == 0) { best = free; yaw = a * 15; } } return yaw; }
+            foreach (var (name, at, dist) in new[] { ("1-farm", farm.transform.position, 38f), ("2-site", site.transform.position, 44f), ("3-well", well.transform.position, 26f), ("4-pier", pier.Source.transform.position + pier.transform.forward * 7, 32f), ("5-tree", tree ? tree.Position : Me.Villagers.First(v => v.GatheringKind == ResourceKind.Wood).transform.position, 26f), ("6-rock", rock.Position, 26f), ("7-bush", bush ? bush.Position : Me.Home.Doorstep, 26f), ("8-temple", temple.transform.position, 40f) }) { if (name is "6-rock" or "7-bush") { float asked = game.Clock; bool There() => Me.Villagers.Count(v => Game.Flat(v.transform.position, at) < 6 && !v.IsMoving) > 1; Assert.IsTrue(Run(60, There), "people work at " + name); Debug.Log($"PLAYTEST {name}: at work after {game.Clock - asked:0} s"); } for (int i = 0; i < 25; i++) { game.Tick(.033f); yield return null; } yield return Shot(n + "-" + name, rig, at, Clear(at, dist), dist); game.enabled = true; }
+        }
+
+        [UnityTest]
+        public IEnumerator Town([Values(CivKind.Germans, CivKind.Greeks)] CivKind civ)
+        {
+            yield return Settled(2, civ, civ == CivKind.Germans ? CivKind.Greeks : CivKind.Germans); Find(); Calm(); string n = civ.ToString().ToLowerInvariant();
+            foreach (var k in new[] { BuildingKind.Well, BuildingKind.House, BuildingKind.House, BuildingKind.Storehouse, BuildingKind.Workshop, BuildingKind.HunterLodge, BuildingKind.ForesterLodge, BuildingKind.FisherHut, BuildingKind.Lookout }) Put(Me, k, 21, true); for (int i = 0; i < 9; i++) Make<Villager>(Me, UnitKind.Villager, Me.Home.Doorstep); var all = Me.Villagers.ToList(); for (int i = 0; i < 9; i++) { var node = game.FindNode(Me, (ResourceKind)(i % 5), Me.Home.Doorstep, 200); if (node) all[i].Gather(node); }
+            Run(25); controls.Select(all[0]); yield return Shot(n + "-1-first-age", rig, Me.Home.transform.position - Me.Home.transform.forward * 14, Me.Home.transform.eulerAngles.y + 155, 105);
+            Me.Reach(Age.Kingdom); foreach (var k in new[] { BuildingKind.Farm, BuildingKind.Farm, BuildingKind.Barracks, BuildingKind.ArcheryRange, BuildingKind.Stable, BuildingKind.Smithy, BuildingKind.Temple, BuildingKind.Dock, BuildingKind.House, BuildingKind.House, BuildingKind.House, BuildingKind.House }) Put(Me, k, 24, true); Run(5);
+            controls.Select(Me.Buildings.First(b => b.Kind == BuildingKind.Temple)); yield return Shot(n + "-2-kingdom", rig, Me.Home.transform.position - Me.Home.transform.forward * 26, Me.Home.transform.eulerAngles.y + 155, 150); yield return Shot(n + "-3-close", rig, Me.Home.transform.position, Me.Home.transform.eulerAngles.y + 205, 62);
+        }
+
+        [UnityTest]
+        public IEnumerator Landmarks([Values(CivKind.Germans, CivKind.Greeks)] CivKind civ)
+        {
+            yield return Settled(4, civ, civ); Find(); Calm(); var at = Field(Me, 40, 60); int i = 0; foreach (var kind in Me.Civ.Landmarks)
+            {
+                var p = game.Map.OnGround(at + new Vector3((i % 4 - 1.5f) * 30, 0, (i / 4 - .5f) * -32)); foreach (var n in game.Nodes.ToList()) if (Game.Flat(n.transform.position, p) < 19) n.Remove(); var b = (Building)typeof(Game).GetMethod("Construct", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(game, new object[] { Me, kind, p, Quaternion.Euler(0, 200, 0), Mathf.Max(2, p.y) }); if (i != 7) b.Work(1000); else b.Work(120); i++;
+            }
+            Run(3); controls.Select(); yield return Shot(civ.ToString().ToLowerInvariant() + "-4-landmarks", rig, at, 20, 120);
+        }
+
+        List<Unit> Group(Player p, UnitKind k, int n, Vector3 at, Vector3 look) { var side = new Vector3(look.z, 0, -look.x); var l = new List<Unit>(); for (int i = 0; i < n; i++) { var u = game.SpawnUnit(p, k, game.Map.OnGround(at + side * ((i % 8 - 3.5f) * (k is UnitKind.Rider or UnitKind.Champion ? 3 : 2)) - look * (i / 8) * 3)); u.transform.rotation = Quaternion.LookRotation(look); l.Add(u); } return l; }
+
+        [UnityTest]
+        public IEnumerator Battle()
+        {
+            yield return Settled(2, CivKind.Germans, CivKind.Greeks); Find(); Calm(); foreach (var p in game.Players) p.Reach(Age.Dominion); var at = Field(Me, 24); foreach (var n in game.Nodes.ToList()) if (Game.Flat(n.transform.position, at) < 20) n.Remove(); var mine = new List<Unit>(); var theirs = new List<Unit>(); var f = Vector3.forward;
+            // a parade first: everyone side by side
+            var kinds = new[] { UnitKind.Villager, UnitKind.Hunter, UnitKind.Monk, UnitKind.Spearman, UnitKind.Archer, UnitKind.Rider, UnitKind.Champion, UnitKind.Beast }; var parade = new List<Unit>(); for (int i = 0; i < 8; i++) { parade.Add(game.SpawnUnit(Me, kinds[i], game.Map.OnGround(at + new Vector3((i - 3.5f) * 4.2f, 0, 3)))); parade.Add(game.SpawnUnit(Foe, kinds[i], game.Map.OnGround(at + new Vector3((i - 3.5f) * 4.2f, 0, -4)))); } foreach (var u in parade) { u.transform.rotation = Quaternion.Euler(0, 200, 0); if (u is Soldier s) s.Hold(); }
+            controls.Select(parade.Where(u => u.Owner == Me).Cast<Entity>().ToArray()); yield return Shot("battle-1-parade", rig, at, 20, 34); foreach (var u in parade) { u.Owner.Entities.Remove(u); Object.Destroy(u.gameObject); }
+            mine.AddRange(Group(Me, UnitKind.Spearman, 14, at - f * 9, f)); mine.AddRange(Group(Me, UnitKind.Archer, 8, at - f * 16, f)); mine.AddRange(Group(Me, UnitKind.Champion, 6, at - f * 6, f)); mine.AddRange(Group(Me, UnitKind.Beast, 1, at - f * 7 + Vector3.right * 12, f)); theirs.AddRange(Group(Foe, UnitKind.Spearman, 14, at + f * 9, -f)); theirs.AddRange(Group(Foe, UnitKind.Archer, 8, at + f * 16, -f)); theirs.AddRange(Group(Foe, UnitKind.Champion, 6, at + f * 12, -f)); theirs.AddRange(Group(Foe, UnitKind.Beast, 1, at + f * 8 - Vector3.right * 10, -f));
+            foreach (var u in mine) ((Fighter)u).AttackMove(at + f * 10); foreach (var u in theirs) ((Fighter)u).AttackMove(at - f * 10); controls.Select(mine.Cast<Entity>().ToArray()); for (int i = 0; i < 60; i++) { game.Tick(.066f); yield return null; } yield return Shot("battle-2-fight", rig, at, 25, 52);
+        }
+
+        [UnityTest]
+        public IEnumerator Sea()
+        {
+            yield return Settled(1, CivKind.Greeks, CivKind.Germans); Find(); var dock = Put(Me, BuildingKind.HunterLodge, 24, true); Me.Reach(Age.Stronghold); dock = Put(Me, BuildingKind.Dock, 24, true); var land = Field(Me, 10, 30); game.Map.Nav.Nearest(dock.transform.position + dock.transform.forward * 34, true, 40, out var sea); var a = (Ship)game.SpawnUnit(Me, UnitKind.Transport, sea); game.Map.Nav.Nearest(sea + dock.transform.right * 26, true, 40, out var q); var b = (Ship)game.SpawnUnit(Me, UnitKind.Warship, q); game.Map.Nav.Nearest(sea + dock.transform.forward * 34, true, 40, out q); var c = (Ship)game.SpawnUnit(Foe, UnitKind.Warship, q); game.Map.Nav.Nearest(q - dock.transform.right * 26, true, 40, out q); game.SpawnUnit(Foe, UnitKind.Transport, q);
+            foreach (var u in Group(Me, UnitKind.Spearman, 9, land, Vector3.forward)) a.TakeAboard(u); b.Assault(c); controls.Select(a); for (int i = 0; i < 50; i++) { game.Tick(.066f); yield return null; } yield return Shot("sea-1-ships", rig, sea + dock.transform.forward * 12, dock.transform.eulerAngles.y + 160, 84); Assert.IsTrue(a.Land(land)); Run(60, () => a.Passengers.Count < 4); for (int i = 0; i < 12; i++) { game.Tick(.066f); yield return null; } yield return Shot("sea-2-landing", rig, a.transform.position, 30, 60); controls.Select(dock); yield return Shot("sea-3-merchants", rig, dock.transform.position, dock.transform.eulerAngles.y + 160, 60);
+            var deer = game.Herds.Where(h => h.Kind == AnimalKind.Deer).OrderBy(h => Game.Flat(h.Home, Me.Home.transform.position)).First(); var hunters = Group(Me, UnitKind.Hunter, 2, deer.Home + Vector3.back * 16, Vector3.forward); foreach (var h in hunters) ((Villager)h).Hunt(deer.Members[0]); for (int i = 0; i < 45; i++) { game.Tick(.066f); yield return null; } controls.Select(hunters.Cast<Entity>().ToArray()); yield return Shot("wild-1-hunt", rig, deer.Home, 20, 44); var wolf = game.Herds.Where(h => h.Kind == AnimalKind.Wolf).OrderBy(h => game.Map.Nodes.Count(n => Game.Flat(n.Position, h.Home) < 22)).First(); controls.Select(wolf.Members[0]); yield return Shot("wild-2-wolves", rig, wolf.Members[0].transform.position, 20, 40); yield return Shot("wild-3-relic", rig, game.Relics[0].transform.position, 20, 36);
+        }
+
+        [UnityTest]
+        public IEnumerator Interface()
+        {
+            yield return Settled(4, rich: false); Find(); Calm(); var hud = Object.FindAnyObjectByType<Hud>(); foreach (var k in Balance.Gathered) Me.Stock.Add(k, 400); var shop = Put(Me, BuildingKind.Workshop, 24, true); Put(Me, BuildingKind.House, 24, true); for (int i = 0; i < 7; i++) Make<Villager>(Me, UnitKind.Villager, Me.Home.Doorstep); Me.Learn(Upgrade.Boots); Me.Stock.Pay(new Cost(wood: Me.Stock[ResourceKind.Wood] - 130, stone: Me.Stock[ResourceKind.Stone] - 22)); Run(2);
+            controls.Select(Me.Villagers.First()); hud.ShowAge(true); yield return Shot("ui-1-build-and-age", rig, Me.Home.transform.position, 20, 90); hud.ShowAge(false); controls.Select(Me.Hearth); yield return Shot("ui-2-hearth", rig, Me.Home.transform.position, 20, 90); controls.Select(shop); yield return Shot("ui-3-workshop", rig, Me.Home.transform.position, 20, 90);
+            Rich(Me); while (Me.People < 18) Make<Villager>(Me, UnitKind.Villager, Me.Home.Doorstep); Me.Reach(Age.Settlement); var smith = Put(Me, BuildingKind.Smithy, 24, true); Me.Learn(Upgrade.Blades1); hud.ShowAge(true); controls.Select(smith); yield return Shot("ui-4-smithy-ready", rig, Me.Home.transform.position, 20, 90); hud.ShowAge(false); controls.Select(Me.Villagers.First()); yield return Shot("ui-5-build-settlement", rig, Me.Home.transform.position, 20, 90); hud.ToggleMenu(); hud.ShowSettings(true); yield return Shot("ui-6-settings", rig, Me.Home.transform.position, 20, 90); hud.ShowSettings(false); hud.ToggleMenu();
+        }
+
+        [UnityTest]
+        public IEnumerator Bridges()
+        {
+            yield return Settled(1); Find(); Calm(); var b = game.Map.Bridges[0]; var mid = new Vector3(b.Middle.x, 0, b.Middle.y); Vector2 d = b.Line[^1] - b.Line[0]; float yaw = Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg; controls.Select(); yield return Shot("bridge-1-wide", rig, mid, yaw + 60, 205); yield return Shot("bridge-2-close", rig, mid, yaw + 20, 80);
+            var home = Field(Me, 18, 30); var tree = game.FindNode(Me, ResourceKind.Wood, home, 200); var house = Put(Me, BuildingKind.House, 34); var team = Enumerable.Range(0, 3).Select(i => Make<Villager>(Me, UnitKind.Villager, home + Vector3.right * i * 2)).Cast<Entity>().ToArray(); controls.Select(team); controls.Command(null, null, home + Vector3.forward * 16); controls.Command(null, tree, tree.transform.position, false, true); controls.Command(house, null, house.transform.position, false, true); controls.Command(null, null, game.Map.OnGround(home), false, true);
+            for (int i = 0; i < 20; i++) { game.Tick(.066f); yield return null; } yield return Shot("queue-1", rig, (home + house.transform.position) / 2, 20, 90);
+        }
+
+        [UnityTest]
+        public IEnumerator Menus()
+        {
+            yield return UnityEngine.SceneManagement.SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); rig = Object.FindAnyObjectByType<RtsCamera>(); yield return null; yield return Shot("menu-1-start", rig, Vector3.zero, 20, 90);
+            yield return Settled(5); Find(); var hud = Object.FindAnyObjectByType<Hud>(); hud.ToggleMenu(); yield return Shot("menu-2-pause", rig, Me.Home.transform.position, 20, 90); hud.ToggleMenu(); Foe.Hearth.Hurt(1e9f, null); Run(3); yield return Shot("menu-3-victory", rig, Me.Home.transform.position, 20, 90);
+        }
+    }
+}

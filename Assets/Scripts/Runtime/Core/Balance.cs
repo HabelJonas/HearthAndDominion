@@ -1,0 +1,214 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace HearthAndDominion
+{
+    public enum ResourceKind { Wood, Food, Water, Stone, Gold, Faith }
+    public enum Age { Landfall, Settlement, Stronghold, Kingdom, Dominion }
+    public enum BuildingKind
+    {
+        Hearth, House, Well, Storehouse, FisherHut, ForesterLodge, HunterLodge, Workshop, Lookout, Farm, Barracks, ArcheryRange, Dock, Smithy, Stable, Temple,
+        Palatinate, Corvey, Marksburg, Kontor, Armoury, CologneCathedral, AachenCathedral, SwanCastle, Agora, Delphi, LionGate, Pharos, Theatre, Parthenon, Colossus, ZeusOlympia
+    }
+    public enum UnitKind { Villager, Hunter, Monk, Spearman, Archer, Rider, Champion, Beast, Transport, Warship, Hearthbearer }
+    public enum UnitClass { Civilian, Infantry, Ranged, Cavalry, Myth, Ship, Building, Animal }
+    public enum Upgrade
+    {
+        Boots, TownWatch, GreatFire, FamilyRooms, Cellars, DeepShaft, Cisterns, Baskets, Handcarts, Nets, Nursery, HuntingBows, GameKeeping, Axes, Picks, Masonry, SteelTools, Spyglass, ArrowSlits, Plough, CropRotation,
+        ShieldWall, Drill, Fletching, FireArrows, Breeding, Stirrups, Blades1, Blades2, Blades3, Armor1, Armor2, Armor3, Devotion, Herbs, Sermons, StrongHulls, BigSails
+    }
+    public enum Blessing { Harvest, Healing, Wrath, Gift, Thunder, Storm }
+
+    /// <summary>What improvements, landmarks and civilizations change. Stats before InfantryArmor multiply, the others add up.</summary>
+    public enum Stat
+    {
+        Work, Wood, Stone, Food, Water, Farm, Fish, Hunt, Carry, Walk, Build, Training, Recruiting, SoldierCost, ResearchCost, ShipSpeed, ShipCost, ShipHealth, InfantryHealth, RiderHealth, RiderSpeed, SoldierHealth, Attack, BuildingHealth, LookoutSight, MealFood, MealWater, Faith, Healing, Converting, Planting, Breeding, ArcherSiege,
+        InfantryArmor, Armor, ArcherRange, ArcherAttack, HuntRange, HouseRoom, HearthArrows, LookoutArrows
+    }
+    public readonly struct Perk { public readonly Stat Stat; public readonly float Value; public Perk(Stat stat, float value) { Stat = stat; Value = value; } public static bool Adds(Stat s) => s >= Stat.InfantryArmor; }
+
+    public readonly struct Cost
+    {
+        public readonly float Wood, Food, Water, Stone, Gold, Faith;
+        public Cost(float wood = 0, float food = 0, float water = 0, float stone = 0, float gold = 0, float faith = 0) { Wood = wood; Food = food; Water = water; Stone = stone; Gold = gold; Faith = faith; }
+        public float this[ResourceKind k] => k switch { ResourceKind.Wood => Wood, ResourceKind.Food => Food, ResourceKind.Water => Water, ResourceKind.Stone => Stone, ResourceKind.Gold => Gold, _ => Faith };
+        public static Cost operator *(Cost c, float f) => new(Mathf.Round(c.Wood * f), Mathf.Round(c.Food * f), Mathf.Round(c.Water * f), Mathf.Round(c.Stone * f), Mathf.Round(c.Gold * f), c.Faith);
+    }
+
+    public sealed class BuildingInfo
+    {
+        public string Name, Description, Model; public Cost Cost; public float Seconds, Radius, Sight = 32, Health = 600, FootBack; public Vector2 Foot; public int Housing, People, Arrows; public Age Age;
+        public ResourceKind[] Stores = System.Array.Empty<ResourceKind>(); public UnitKind[] Trains = System.Array.Empty<UnitKind>(); public Perk[] Perks = System.Array.Empty<Perk>();
+        public bool Landmark, Prayers, Merchants; public float HealRadius, FaithPerSecond, GoldPerSecond;
+    }
+
+    public sealed class UnitInfo
+    {
+        public string Name, Description, Model; public UnitClass Class; public Cost Cost; public float Seconds, Health, Attack, Interval = 1.5f, Range = 1.8f, Speed = 6.5f, Armor, ArrowArmor, Size = 1.3f, Sight = 34, Bonus = 1, Splash, Charge = 1; public UnitClass BonusAgainst = UnitClass.Building; public Age Age; public int People = 1, Limit, Cargo, Hold;
+        // looks: how many legs, how large, and what is in the hand
+        public string Weapon, Missile = "Arrow"; public int Legs = 2; public float Scale = 1.35f;
+        public bool Shoots => Range > 6;
+    }
+
+    public sealed class UpgradeInfo { public string Name, Description, Icon; public Cost Cost; public float Seconds = 25; public Age Age; public BuildingKind At; public Upgrade? After; public Perk[] Perks; }
+    /// <summary>What merchants buy (for gold) and sell.</summary>
+    public sealed class TradeInfo { public string Name; public ResourceKind Kind; public float Amount, Gold; public bool Sell; }
+    public sealed class BlessingInfo { public string Name, Description, Icon; public float Faith, Radius, Seconds; public bool Aimed; public Perk[] Perks = System.Array.Empty<Perk>(); }
+
+    /// <summary>Every number that decides pace and difficulty lives here.</summary>
+    public static class Balance
+    {
+        public static readonly ResourceKind[] Resources = { ResourceKind.Wood, ResourceKind.Food, ResourceKind.Water, ResourceKind.Stone, ResourceKind.Gold, ResourceKind.Faith };
+        public static readonly ResourceKind[] Gathered = { ResourceKind.Wood, ResourceKind.Food, ResourceKind.Water, ResourceKind.Stone, ResourceKind.Gold };
+        static readonly ResourceKind[] Everything = Gathered, FoodOnly = { ResourceKind.Food }, WoodOnly = { ResourceKind.Wood };
+        public static readonly Cost ShipSupplies = new(320, 260, 240, 120, 40);
+
+        public const float ShipSight = 105, ShipScale = .6f, FoundingRange = 40, PathSpeed = 1.15f;
+        public const int MaxQueue = 5, MaxPeople = 100, MaxShips = 12;
+        // every meal, each person eats 1 food and drinks 3 litres of water
+        public const float MealSeconds = 30, FoodPerMeal = 1, WaterPerMeal = 3, NeedyWorkRate = .5f;
+        public static float Capacity(ResourceKind k) => k == ResourceKind.Water ? 20 : 10; // two buckets
+        /// <summary>Full loads from a source that never runs out before the next order of the queue starts.</summary>
+        public const int QueueRounds = 3;
+        public const float FlotsamSeconds = 45; public const int FlotsamCount = 11;
+        public const float AgeWorkRate = 1.12f; // every age makes all work a little faster
+
+        public static float GatherRate(ResourceKind k) => k switch { ResourceKind.Wood => .9f, ResourceKind.Food => .85f, ResourceKind.Water => 2.5f, ResourceKind.Gold => .65f, _ => .75f };
+        public const float FarmRate = .8f, FishRate = .8f, MeatRate = 1.7f;
+        public const float HerdSeconds = 50, DeerMeat = 90, BoarMeat = 170, WolfMeat = 40;
+
+        // religion
+        public const float PrayerFaith = .22f, RelicFaith = .12f, RelicGold = .35f, HealPerSecond = 4, HealRange = 14, ConvertSeconds = 7, ConvertRange = 15, ConvertPause = 18; public const int PrayerPlaces = 5;
+        // fighting
+        public const float SiegeFactor = .55f, BuildingArmor = 4, BuildingArrowArmor = 5, ArrowDamage = 9, ArrowSeconds = 2.2f, ArrowRange = 34, RepairSeconds = 60, AggroRange = 27, LeashRange = 36;
+
+        public static string Unit(ResourceKind k) => k == ResourceKind.Water ? " L" : "";
+        public static string NameOf(ResourceKind k) => k == ResourceKind.Water ? "litres of water" : k.ToString().ToLowerInvariant();
+        public static string AgeName(Age a) => a + " Age";
+        public static string Roman(Age a) => (int)a switch { 0 => "I", 1 => "II", 2 => "III", 3 => "IV", _ => "V" };
+
+        // ---------- buildings ----------
+        static BuildingInfo Mark(string name, string text, Age age, params Perk[] perks) => new() { Name = name, Description = text, Landmark = true, Age = age, Radius = 11.5f, Foot = new(10, 8.5f), Sight = 60, Health = 3200, Housing = 5, Perks = perks,
+            Cost = age switch { Age.Settlement => new(200, 150, 0, 90), Age.Stronghold => new(350, 350, 0, 260, 60), Age.Kingdom => new(520, 600, 0, 420, 260), _ => new(800, 900, 0, 700, 600) }, Seconds = age switch { Age.Settlement => 60, Age.Stronghold => 110, Age.Kingdom => 180, _ => 280 }, People = age switch { Age.Settlement => 10, Age.Stronghold => 18, Age.Kingdom => 28, _ => 40 } };
+        static BuildingInfo With(this BuildingInfo b, System.Action<BuildingInfo> change) { change(b); return b; }
+        static readonly UnitKind[] Army = { UnitKind.Spearman, UnitKind.Archer, UnitKind.Rider };
+
+        public static readonly Dictionary<BuildingKind, BuildingInfo> Buildings = new()
+        {
+            [BuildingKind.Hearth] = new() { Name = "Hearth", Description = "Harbour and heart of your people. Creates villagers and stores everything. Lose it and all landmarks, and you lose.", Cost = new(120, stone: 40), Seconds = 10, Radius = 13, Foot = new(12.5f, 10.5f), Sight = 105, Housing = 5, Health = 3600, Arrows = 1, Stores = Everything, Trains = new[] { UnitKind.Villager } },
+            [BuildingKind.House] = new() { Name = "House", Description = "Room for 5 more people.", Cost = new(40), Seconds = 14, Radius = 5.5f, Foot = new(4, 3.5f), Housing = 5, Health = 550 },
+            [BuildingKind.Well] = new() { Name = "Well", Description = "Dug down to fresh ground water. Up to 4 villagers draw water here and carry it home.", Cost = new(30, stone: 20), Seconds = 12, Radius = 4, Foot = new(1.25f, 1.25f), Health = 350 },
+            [BuildingKind.Storehouse] = new() { Name = "Storehouse", Description = "Everything can be dropped off here, on any side. Place it near trees, stone, gold or a well.", Cost = new(60), Seconds = 14, Radius = 6.5f, Foot = new(5.5f, 4.5f), Sight = 38, Health = 700, Stores = Everything },
+            [BuildingKind.FisherHut] = new() { Name = "Fisher's Hut", Description = "Stands at the shore. Endless fish for up to 3 villagers, stored right here.", Cost = new(60), Seconds = 14, Radius = 5, Foot = new(3.7f, 3), FootBack = 1.6f, Sight = 40, Stores = FoodOnly },
+            [BuildingKind.ForesterLodge] = new() { Name = "Forester", Description = "Plants new trees around it all the time. Wood can be dropped off here.", Cost = new(50), Seconds = 14, Radius = 5.5f, Foot = new(4, 3.3f), Sight = 36, Stores = WoodOnly },
+            [BuildingKind.HunterLodge] = new() { Name = "Hunter's Lodge", Description = "Trains hunters, who shoot deer and boar from afar and keep wolves away. Meat is stored here.", Cost = new(55), Seconds = 14, Radius = 5.5f, Foot = new(4.2f, 3.5f), Sight = 44, Stores = FoodOnly, Trains = new[] { UnitKind.Hunter } },
+            [BuildingKind.Workshop] = new() { Name = "Workshop", Description = "Makes better tools for all your villagers.", Cost = new(80, stone: 30), Seconds = 18, Radius = 6, Foot = new(4.5f, 3.8f), Health = 700 },
+            [BuildingKind.Lookout] = new() { Name = "Lookout", Description = "A tall tower that sees far across land and sea. Can learn to shoot arrows.", Cost = new(40, stone: 25), Seconds = 14, Radius = 3.8f, Foot = new(2.7f, 2.7f), Sight = 120, Health = 900 },
+            [BuildingKind.Farm] = new() { Name = "Farm", Description = "Endless food for up to 4 villagers.", Cost = new(70, water: 20), Seconds = 16, Radius = 9.5f, Foot = new(8.5f, 7), Age = Age.Settlement, Health = 400 },
+            [BuildingKind.Barracks] = new() { Name = "Barracks", Description = "Trains foot soldiers with spears, who stop riders.", Cost = new(120, stone: 40), Seconds = 26, Radius = 8.5f, Foot = new(7, 5.5f), Age = Age.Settlement, Health = 1300, Trains = new[] { UnitKind.Spearman } },
+            [BuildingKind.ArcheryRange] = new() { Name = "Archery Range", Description = "Trains archers, who beat foot soldiers from afar.", Cost = new(130, stone: 20), Seconds = 26, Radius = 8.5f, Foot = new(7, 5.5f), Age = Age.Settlement, Health = 1100, Trains = new[] { UnitKind.Archer } },
+            [BuildingKind.Dock] = new() { Name = "Dock", Description = "Stands at the shore. Builds transports that carry troops, and warships. Merchants buy and sell here.", Cost = new(130, stone: 30), Seconds = 26, Radius = 7.5f, Foot = new(6, 3.8f), FootBack = 1.8f, Merchants = true, Age = Age.Settlement, Sight = 60, Health = 1200, Trains = new[] { UnitKind.Transport, UnitKind.Warship } },
+            [BuildingKind.Smithy] = new() { Name = "Smithy", Description = "Forges better weapons and armor for all troops.", Cost = new(110, stone: 60), Seconds = 24, Radius = 6.5f, Foot = new(5, 4.2f), Age = Age.Settlement, Health = 1000 },
+            [BuildingKind.Stable] = new() { Name = "Stable", Description = "Trains fast riders, who run down archers.", Cost = new(150, stone: 50), Seconds = 30, Radius = 8.5f, Foot = new(7, 5.5f), Age = Age.Stronghold, Health = 1200, Trains = new[] { UnitKind.Rider } },
+            [BuildingKind.Temple] = new() { Name = "Temple", Description = "Trains monks. Up to 5 monks pray here for faith, which pays for blessings. Relics kept here bring faith and gold.", Cost = new(140, stone: 120, gold: 30), Seconds = 34, Radius = 8.5f, Foot = new(5.5f, 7), Age = Age.Stronghold, Health = 1400, Prayers = true, HealRadius = 16, Trains = new[] { UnitKind.Monk } },
+
+            // Germans
+            [BuildingKind.Palatinate] = Mark("Imperial Palatinate", "A royal hall. Works as a second Hearth: trains villagers, stores everything.", Age.Settlement, new Perk(Stat.Training, 1.25f)).With(b => { b.Stores = Everything; b.Trains = new[] { UnitKind.Villager }; }),
+            [BuildingKind.Corvey] = Mark("Corvey Abbey", "Monks and faith long before others build a temple. Trains monks, brings faith by itself.", Age.Settlement).With(b => { b.Prayers = true; b.FaithPerSecond = .25f; b.HealRadius = 20; b.Trains = new[] { UnitKind.Monk }; b.Foot = new(8, 10); }),
+            [BuildingKind.Marksburg] = Mark("Marksburg", "A rock castle. Shoots 5 arrows and trains every kind of soldier.", Age.Stronghold).With(b => { b.Arrows = 5; b.Health = 4600; b.Trains = Army; b.Foot = new(10.5f, 10.5f); }),
+            [BuildingKind.Kontor] = Mark("Hanseatic Kontor", "Merchants of the Hansa. Brings gold all the time, and ships cost 30% less.", Age.Stronghold, new Perk(Stat.ShipCost, .7f)).With(b => { b.GoldPerSecond = .8f; b.Merchants = true; b.Stores = Everything; b.Foot = new(10, 7.5f); }),
+            [BuildingKind.Armoury] = Mark("Nuremberg Armoury", "Improvements cost 40% less, and all troops hit 10% harder.", Age.Kingdom, new Perk(Stat.ResearchCost, .6f), new Perk(Stat.Attack, 1.1f)),
+            [BuildingKind.CologneCathedral] = Mark("Cologne Cathedral", "Twice the faith from everything. Heals your people far around it.", Age.Kingdom, new Perk(Stat.Faith, 2), new Perk(Stat.Healing, 1.5f)).With(b => { b.Prayers = true; b.HealRadius = 45; b.FaithPerSecond = .3f; b.Trains = new[] { UnitKind.Monk }; b.Foot = new(8.5f, 11.5f); }),
+            [BuildingKind.AachenCathedral] = Mark("Aachen Cathedral", "The emperor's church. All troops have 25% more health and are trained 30% faster.", Age.Dominion, new Perk(Stat.SoldierHealth, 1.25f), new Perk(Stat.Recruiting, 1.3f)).With(b => { b.Prayers = true; b.HealRadius = 30; b.Foot = new(8.5f, 11.5f); }),
+            [BuildingKind.SwanCastle] = Mark("Swan Castle", "A white fortress. Shoots 9 arrows and trains Order Knights. All buildings hold out 30% longer.", Age.Dominion, new Perk(Stat.BuildingHealth, 1.3f)).With(b => { b.Arrows = 9; b.Health = 6500; b.Trains = new[] { UnitKind.Champion, UnitKind.Archer }; b.Foot = new(11, 11); }),
+            // Greeks
+            [BuildingKind.Agora] = Mark("Agora", "The market square. All work goes 12% faster, everything can be stored here, and merchants come to trade.", Age.Settlement, new Perk(Stat.Work, 1.12f)).With(b => { b.Stores = Everything; b.Merchants = true; b.Foot = new(11, 9); }),
+            [BuildingKind.Delphi] = Mark("Oracle of Delphi", "The oracle sees far across the sea and brings faith by itself. Trains priests.", Age.Settlement).With(b => { b.Sight = 260; b.Prayers = true; b.FaithPerSecond = .25f; b.Trains = new[] { UnitKind.Monk }; }),
+            [BuildingKind.LionGate] = Mark("Lion Gate", "Walls built by giants. Shoots 5 arrows and trains every kind of soldier.", Age.Stronghold).With(b => { b.Arrows = 5; b.Health = 4600; b.Trains = Army; b.Foot = new(10, 8); }),
+            [BuildingKind.Pharos] = Mark("Great Lighthouse", "Guides your fleet: ships sail 25% faster and hold out 25% longer. Sees very far.", Age.Stronghold, new Perk(Stat.ShipSpeed, 1.25f), new Perk(Stat.ShipHealth, 1.25f)).With(b => { b.Sight = 220; b.Foot = new(8, 8); }),
+            [BuildingKind.Theatre] = Mark("Theatre of Epidaurus", "Happy people: villagers work 20% faster and eat 20% less.", Age.Kingdom, new Perk(Stat.Work, 1.2f), new Perk(Stat.MealFood, .8f)).With(b => b.Foot = new(11.5f, 9)),
+            [BuildingKind.Parthenon] = Mark("Parthenon", "Twice the faith from everything, and foot soldiers have 20% more health.", Age.Kingdom, new Perk(Stat.Faith, 2), new Perk(Stat.InfantryHealth, 1.2f)).With(b => { b.Prayers = true; b.HealRadius = 30; b.FaithPerSecond = .3f; b.Trains = new[] { UnitKind.Monk }; b.Foot = new(10, 12); }),
+            [BuildingKind.Colossus] = Mark("Colossus of Rhodes", "Throws fire at every enemy near, and all troops hit 20% harder.", Age.Dominion, new Perk(Stat.Attack, 1.2f)).With(b => { b.Arrows = 7; b.Health = 5200; b.Foot = new(9, 9); }),
+            [BuildingKind.ZeusOlympia] = Mark("Throne of Zeus", "Zeus himself watches: a stream of faith, and all troops have 25% more health.", Age.Dominion, new Perk(Stat.SoldierHealth, 1.25f)).With(b => { b.Prayers = true; b.FaithPerSecond = 1; b.HealRadius = 40; b.Foot = new(10, 11); }),
+        };
+        static Balance() { foreach (var (kind, b) in Buildings) b.Model ??= kind.ToString(); }
+        public static readonly BuildingKind[] BuildMenu = { BuildingKind.House, BuildingKind.Well, BuildingKind.Storehouse, BuildingKind.FisherHut, BuildingKind.ForesterLodge, BuildingKind.HunterLodge, BuildingKind.Workshop, BuildingKind.Lookout, BuildingKind.Farm, BuildingKind.Barracks, BuildingKind.ArcheryRange, BuildingKind.Dock, BuildingKind.Smithy, BuildingKind.Stable, BuildingKind.Temple };
+        public static bool AtShore(BuildingKind k) => k is BuildingKind.FisherHut or BuildingKind.Dock;
+
+        // ---------- improvements ----------
+        static UpgradeInfo Better(BuildingKind at, Age age, string name, string text, string icon, Cost cost, params Perk[] perks) => new() { At = at, Age = age, Name = name, Description = text, Icon = "icon-" + icon, Cost = cost, Seconds = 18 + 8 * (int)age, Perks = perks };
+        static UpgradeInfo Then(this UpgradeInfo u, Upgrade before) { u.After = before; return u; }
+        public static readonly Dictionary<Upgrade, UpgradeInfo> Upgrades = new()
+        {
+            [Upgrade.Boots] = Better(BuildingKind.Hearth, Age.Landfall, "Good Boots", "Villagers walk 20% faster.", "boots", new(50, 60), new Perk(Stat.Walk, 1.2f)),
+            [Upgrade.TownWatch] = Better(BuildingKind.Hearth, Age.Settlement, "Town Watch", "The Hearth shoots 3 more arrows at attackers.", "watch", new(80, stone: 60), new Perk(Stat.HearthArrows, 3)),
+            [Upgrade.GreatFire] = Better(BuildingKind.Hearth, Age.Stronghold, "Great Fire", "Villagers are created 40% faster.", "hearthfire", new(200, 150), new Perk(Stat.Training, 1.4f)),
+            [Upgrade.FamilyRooms] = Better(BuildingKind.House, Age.Settlement, "Family Rooms", "Every house has room for 3 more people.", "rooms", new(120, 40), new Perk(Stat.HouseRoom, 3)),
+            [Upgrade.Cellars] = Better(BuildingKind.House, Age.Stronghold, "Cool Cellars", "Food keeps longer: meals need 25% less of it.", "cellar", new(100, stone: 120), new Perk(Stat.MealFood, .75f)),
+            [Upgrade.DeepShaft] = Better(BuildingKind.Well, Age.Landfall, "Deep Shaft", "Water is drawn 40% faster.", "shaft", new(40, stone: 40), new Perk(Stat.Water, 1.4f)),
+            [Upgrade.Cisterns] = Better(BuildingKind.Well, Age.Stronghold, "Cisterns", "No drop is lost: meals need 25% less water.", "cistern", new(80, stone: 140), new Perk(Stat.MealWater, .75f)),
+            [Upgrade.Baskets] = Better(BuildingKind.Storehouse, Age.Landfall, "Big Baskets", "Villagers carry 50% more on every trip.", "baskets", new(80, 40), new Perk(Stat.Carry, 1.5f)),
+            [Upgrade.Handcarts] = Better(BuildingKind.Storehouse, Age.Stronghold, "Handcarts", "Villagers carry another 40% more and walk 10% faster.", "cart", new(220, 120), new Perk(Stat.Carry, 1.4f), new Perk(Stat.Walk, 1.1f)),
+            [Upgrade.Nets] = Better(BuildingKind.FisherHut, Age.Settlement, "Strong Nets", "Fishers catch 40% more.", "nets", new(110), new Perk(Stat.Fish, 1.4f)),
+            [Upgrade.Nursery] = Better(BuildingKind.ForesterLodge, Age.Settlement, "Tree Nursery", "Foresters plant twice as fast.", "nursery", new(90, water: 60), new Perk(Stat.Planting, 2)),
+            [Upgrade.HuntingBows] = Better(BuildingKind.HunterLodge, Age.Landfall, "Hunting Bows", "Hunters shoot 5 m further and hit 30% harder.", "huntingbow", new(70), new Perk(Stat.HuntRange, 5), new Perk(Stat.Hunt, 1.3f)),
+            [Upgrade.GameKeeping] = Better(BuildingKind.HunterLodge, Age.Settlement, "Game Keeping", "Herds on your islands grow back twice as fast.", "gamekeeping", new(60, 80), new Perk(Stat.Breeding, 2)),
+            [Upgrade.Axes] = Better(BuildingKind.Workshop, Age.Landfall, "Sharp Axes", "Wood is cut 30% faster.", "axes", new(60, stone: 30), new Perk(Stat.Wood, 1.3f)),
+            [Upgrade.Picks] = Better(BuildingKind.Workshop, Age.Landfall, "Iron Picks", "Stone and gold are mined 30% faster.", "picks", new(60, stone: 30), new Perk(Stat.Stone, 1.3f)),
+            [Upgrade.Masonry] = Better(BuildingKind.Workshop, Age.Stronghold, "Masonry", "All buildings hold out 35% longer.", "masonry", new(120, stone: 200), new Perk(Stat.BuildingHealth, 1.35f)),
+            [Upgrade.SteelTools] = Better(BuildingKind.Workshop, Age.Kingdom, "Steel Tools", "All work goes 20% faster.", "steeltools", new(260, stone: 160, gold: 160), new Perk(Stat.Work, 1.2f)),
+            [Upgrade.Spyglass] = Better(BuildingKind.Lookout, Age.Landfall, "Sharp Eyes", "Lookouts see 40% further.", "spyglass", new(40, stone: 30), new Perk(Stat.LookoutSight, 1.4f)),
+            [Upgrade.ArrowSlits] = Better(BuildingKind.Lookout, Age.Settlement, "Arrow Slits", "Every lookout shoots 3 arrows at attackers.", "arrowslits", new(120, stone: 90), new Perk(Stat.LookoutArrows, 3)),
+            [Upgrade.Plough] = Better(BuildingKind.Farm, Age.Settlement, "Heavy Plough", "Farms give food 30% faster.", "plough", new(140, stone: 40), new Perk(Stat.Farm, 1.3f)),
+            [Upgrade.CropRotation] = Better(BuildingKind.Farm, Age.Kingdom, "Crop Rotation", "Farms give food another 30% faster.", "rotation", new(240, water: 200), new Perk(Stat.Farm, 1.3f)),
+            [Upgrade.ShieldWall] = Better(BuildingKind.Barracks, Age.Stronghold, "Shield Wall", "Foot soldiers get 2 more armor.", "shieldwall", new(120, 120, gold: 60), new Perk(Stat.InfantryArmor, 2)),
+            [Upgrade.Drill] = Better(BuildingKind.Barracks, Age.Kingdom, "Drill", "Foot soldiers have 20% more health, all troops are trained 20% faster.", "drill", new(food: 300, gold: 150), new Perk(Stat.InfantryHealth, 1.2f), new Perk(Stat.Recruiting, 1.2f)),
+            [Upgrade.Fletching] = Better(BuildingKind.ArcheryRange, Age.Stronghold, "Fletching", "Archers shoot 5 m further.", "fletching", new(160, gold: 60), new Perk(Stat.ArcherRange, 5)),
+            [Upgrade.FireArrows] = Better(BuildingKind.ArcheryRange, Age.Kingdom, "Fire Arrows", "Archers hit harder and do three times the damage to buildings and ships.", "firearrows", new(200, gold: 160), new Perk(Stat.ArcherAttack, 2), new Perk(Stat.ArcherSiege, 3)),
+            [Upgrade.Breeding] = Better(BuildingKind.Stable, Age.Stronghold, "Horse Breeding", "Riders have 25% more health.", "breeding", new(food: 220, gold: 60), new Perk(Stat.RiderHealth, 1.25f)),
+            [Upgrade.Stirrups] = Better(BuildingKind.Stable, Age.Kingdom, "Stirrups", "Riders are 15% faster.", "stirrups", new(120, 180, gold: 140), new Perk(Stat.RiderSpeed, 1.15f)),
+            [Upgrade.Blades1] = Better(BuildingKind.Smithy, Age.Settlement, "Iron Blades", "All troops hit 15% harder.", "blades", new(80, 60, stone: 40), new Perk(Stat.Attack, 1.15f)),
+            [Upgrade.Blades2] = Better(BuildingKind.Smithy, Age.Stronghold, "Steel Blades", "All troops hit another 15% harder.", "blades", new(150, 120, gold: 90), new Perk(Stat.Attack, 1.15f)).Then(Upgrade.Blades1),
+            [Upgrade.Blades3] = Better(BuildingKind.Smithy, Age.Kingdom, "Master Blades", "All troops hit another 20% harder.", "blades", new(250, 250, gold: 260), new Perk(Stat.Attack, 1.2f)).Then(Upgrade.Blades2),
+            [Upgrade.Armor1] = Better(BuildingKind.Smithy, Age.Settlement, "Leather Armor", "All troops get 1 more armor.", "armor", new(food: 120, stone: 40), new Perk(Stat.Armor, 1)),
+            [Upgrade.Armor2] = Better(BuildingKind.Smithy, Age.Stronghold, "Chain Mail", "All troops get 1 more armor.", "armor", new(food: 200, gold: 90), new Perk(Stat.Armor, 1)).Then(Upgrade.Armor1),
+            [Upgrade.Armor3] = Better(BuildingKind.Smithy, Age.Kingdom, "Plate Armor", "All troops get 2 more armor.", "armor", new(food: 350, gold: 260), new Perk(Stat.Armor, 2)).Then(Upgrade.Armor2),
+            [Upgrade.Devotion] = Better(BuildingKind.Temple, Age.Stronghold, "Devotion", "50% more faith from prayers and relics.", "devotion", new(gold: 100, stone: 60), new Perk(Stat.Faith, 1.5f)),
+            [Upgrade.Herbs] = Better(BuildingKind.Temple, Age.Stronghold, "Healing Herbs", "Monks and temples heal 60% faster.", "herbs", new(food: 120, water: 100, gold: 40), new Perk(Stat.Healing, 1.6f)),
+            [Upgrade.Sermons] = Better(BuildingKind.Temple, Age.Kingdom, "Great Sermons", "Monks win over enemies 50% faster.", "sermons", new(gold: 220), new Perk(Stat.Converting, 1.5f)),
+            [Upgrade.StrongHulls] = Better(BuildingKind.Dock, Age.Settlement, "Strong Hulls", "Ships hold out 35% longer.", "hulls", new(180), new Perk(Stat.ShipHealth, 1.35f)),
+            [Upgrade.BigSails] = Better(BuildingKind.Dock, Age.Stronghold, "Big Sails", "Ships are 20% faster.", "sails", new(160, gold: 50), new Perk(Stat.ShipSpeed, 1.2f)),
+        };
+        public static IEnumerable<Upgrade> UpgradesAt(BuildingKind k) => Upgrades.Where(u => u.Value.At == k).Select(u => u.Key);
+
+        // ---------- merchants ----------
+        public static readonly TradeInfo[] Trades = { new() { Name = "Sell food", Kind = ResourceKind.Food, Amount = 200, Gold = 60, Sell = true }, new() { Name = "Sell water", Kind = ResourceKind.Water, Amount = 500, Gold = 40, Sell = true }, new() { Name = "Buy wood", Kind = ResourceKind.Wood, Amount = 100, Gold = 55 }, new() { Name = "Buy stone", Kind = ResourceKind.Stone, Amount = 100, Gold = 65 } };
+        public const float TradeStep = .1f, TradeRecovery = 100; // every deal moves the price by a tenth, which takes 10 seconds to recover
+
+        // ---------- blessings ----------
+        public static readonly Dictionary<Blessing, BlessingInfo> Blessings = new()
+        {
+            [Blessing.Harvest] = new() { Name = "Harvest Prayer", Description = "All work goes 50% faster for 45 seconds.", Icon = "icon-harvest", Faith = 50, Seconds = 45, Perks = new[] { new Perk(Stat.Work, 1.5f) } },
+            [Blessing.Healing] = new() { Name = "Litany of Healing", Description = "All your people and ships regain 60% of their health at once.", Icon = "icon-healing", Faith = 80 },
+            [Blessing.Wrath] = new() { Name = "Holy Wrath", Description = "All troops hit 40% harder and take less damage for 30 seconds.", Icon = "icon-wrath", Faith = 110, Seconds = 30, Perks = new[] { new Perk(Stat.Attack, 1.4f), new Perk(Stat.Armor, 3) } },
+            [Blessing.Gift] = new() { Name = "Demeter's Gift", Description = "Demeter fills your stores: 250 food and 250 litres of water.", Icon = "icon-gift", Faith = 60 },
+            [Blessing.Thunder] = new() { Name = "Thunder of Zeus", Description = "Choose a place. Lightning strikes every enemy there.", Icon = "icon-thunder", Faith = 100, Aimed = true, Radius = 11 },
+            [Blessing.Storm] = new() { Name = "Poseidon's Storm", Description = "Choose a place at sea. The waves crush all enemy ships there.", Icon = "icon-storm", Faith = 90, Aimed = true, Radius = 32 },
+        };
+        public const float ThunderDamage = 170, StormDamage = 320;
+    }
+
+    public sealed class Stockpile
+    {
+        readonly float[] amounts = new float[6];
+        public float this[ResourceKind k] => amounts[(int)k];
+        public Stockpile(Cost start) { foreach (var k in Balance.Resources) amounts[(int)k] = start[k]; }
+        public bool Has(Cost c) { foreach (var k in Balance.Resources) if (amounts[(int)k] < c[k] - .001f) return false; return true; }
+        public bool Pay(Cost c) { if (!Has(c)) return false; foreach (var k in Balance.Resources) amounts[(int)k] -= c[k]; return true; }
+        public void Add(ResourceKind k, float amount) => amounts[(int)k] += amount;
+        public void Refund(Cost c) { foreach (var k in Balance.Resources) amounts[(int)k] += c[k]; }
+        /// <summary>Takes what is there and reports whether it was enough.</summary>
+        public bool Consume(ResourceKind k, float amount) { bool enough = amounts[(int)k] >= amount; amounts[(int)k] = Mathf.Max(0, amounts[(int)k] - amount); return enough; }
+    }
+}

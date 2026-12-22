@@ -1,0 +1,40 @@
+using System;
+using System.Linq;
+
+namespace HearthAndDominion
+{
+    /// <summary>Guides a new player from the first island to the last age, one goal at a time.</summary>
+    public sealed class Objectives
+    {
+        public readonly struct Goal { public readonly string Title, Text; public readonly Func<Game, bool> Done; public Goal(string title, string text, Func<Game, bool> done) { Title = title; Text = text; Done = done; } }
+        static bool SeesIsland(Game g) => g.Map.Islands.Any(i => { for (int k = 0; k < 8; k++) { float a = k * UnityEngine.Mathf.PI / 4, r = i.Radius * .7f; if (g.Fog.IsExplored(new UnityEngine.Vector3(i.Center.x + UnityEngine.Mathf.Cos(a) * r, 0, i.Center.y + UnityEngine.Mathf.Sin(a) * r))) return true; } return false; });
+        static bool Any(Game g, params BuildingKind[] kinds) => g.Human.Buildings.Any(b => b.Complete && kinds.Contains(b.Kind));
+        static readonly Goal[] Goals =
+        {
+            new("Explore the sea", "Right click on the water to sail your ship. Look for an island rising from the mist.", SeesIsland),
+            new("Found your Hearth", "Select your ship, press 1 and choose a shore. Crates adrift at sea are free: sail there to take them on board.", g => g.Human.Home && g.Human.Home.Complete),
+            new("Create 3 villagers", "Select the Hearth and press 1. Your ship unloads its goods there by itself. Every 30 seconds each person eats 1 food and drinks 3 litres of water.", g => g.Human.VillagerCount >= 3),
+            new("Dig a well", "Select a villager and build a Well close to the Hearth. Its builders start drawing water right away.", g => Any(g, BuildingKind.Well)),
+            new("Gather food and wood", "Right click berry bushes and trees. The meal timer at the top shows what the next meal needs.", g => g.Human.Gatherers(ResourceKind.Wood) > 0 && g.Human.Gatherers(ResourceKind.Food) > 0),
+            new("Build a house", "Every house makes room for 5 more people.", g => Any(g, BuildingKind.House)),
+            new("Go hunting", "Build a Hunter's Lodge and train hunters. They find deer and boar on their own. Beware of wolves in the hills.", g => g.Human.Villagers.Any(v => v.IsHunter) && Any(g, BuildingKind.HunterLodge)),
+            new("Shape your island", "Build two of these: Fisher's Hut, Forester, Workshop, Storehouse, Lookout.", g => g.Human.Buildings.Count(b => b.Complete && b.Kind is BuildingKind.FisherHut or BuildingKind.ForesterLodge or BuildingKind.Workshop or BuildingKind.Storehouse or BuildingKind.Lookout) >= 2),
+            new("Improve your work", "Every building has improvements. Click a Workshop, Storehouse, Well or the Hearth to see them.", g => g.Human.Upgrades.Count > 0),
+            new("Build your first landmark", "This is the way to the next age. Point at the age at the top: it shows what is missing. You need 10 people, so build houses. Then click one of the two landmarks.", g => g.Human.Age >= Age.Settlement),
+            new("Grow crops", "Berries run out. Farms give food forever.", g => Any(g, BuildingKind.Farm)),
+            new("Raise an army", "Build a Barracks or an Archery Range and train 6 soldiers. Spears stop riders, archers beat spears, riders beat archers.", g => g.Human.Soldiers.Count() >= 6),
+            new("Forge better weapons", "Build a Smithy. Blades and armor help all your troops.", g => g.Human.Upgrades.Any(u => Balance.Upgrades[u].At == BuildingKind.Smithy)),
+            new("Reach the Stronghold Age", "Mine gold and stone, grow to 18 people and build your second landmark.", g => g.Human.Age >= Age.Stronghold),
+            new("Rule the waves", "Build a Dock and a transport. Select troops, right click the ship to board, then right click land to go ashore.", g => g.Human.Ships.Any(s => s.Kind == UnitKind.Transport)),
+            new("Pray for faith", "Build a temple and train monks. They pray, heal, win over enemies and carry relics home.", g => g.Human.Monks.Any(m => m.IsPraying)),
+            new("Call upon the heavens", "Click the temple and spend faith on a blessing.", g => g.Human.Blessings > 0),
+            new("Reach the Kingdom Age", "28 people and your third landmark. It unlocks the special troops of your people.", g => g.Human.Age >= Age.Kingdom),
+            new("Reach the Dominion Age", "40 people and the last landmark, the pride of your people.", g => g.Human.Age >= Age.Dominion),
+        };
+        public int Index { get; private set; }
+        public int Count => Goals.Length;
+        public Goal? Current => Index < Goals.Length ? Goals[Index] : null;
+        public void Reset() => Index = 0;
+        public bool Update(Game game) { bool moved = false; while (Index < Goals.Length && Goals[Index].Done(game)) { Index++; moved = true; } return moved; }
+    }
+}

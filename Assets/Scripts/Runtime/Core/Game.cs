@@ -1,0 +1,285 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace HearthAndDominion
+{
+    /// <summary>Owns the match: map, players and the simulation step. Humans, computers and tests all use the same commands.</summary>
+    public sealed partial class Game : MonoBehaviour
+    {
+        public GameAssets Assets;
+        public bool AutoStart = true;
+
+        public static Game Current { get; private set; }
+        public MatchSetup Setup { get; private set; }
+        public int Seed => Setup.Seed;
+        public IslandMap Map { get; private set; }
+        public FogOfWar Fog { get; private set; }
+        public WorldView World { get; private set; }
+        public readonly List<Player> Players = new();
+        /// <summary>Owner of all animals. Not one of the players.</summary>
+        public Player Wild { get; private set; }
+        public readonly List<ResourceNode> Nodes = new();
+        public readonly List<Herd> Herds = new();
+        public readonly List<Relic> Relics = new();
+        public Player Human => Players[0];
+        public float Clock { get; private set; }
+        public bool Running { get; private set; }
+        public event Action<string> Message;
+        /// <summary>Small floating numbers: where, text, resource, gain or loss.</summary>
+        public event Action<Vector3, string, ResourceKind, bool> PopupShown;
+        /// <summary>Something of the human is under attack: where and what.</summary>
+        public event Action<Vector3, string> Alarmed;
+        public event Action<Player> AgeUp;
+        public event Action Ended;
+        public Player Winner { get; private set; }
+        public readonly List<Flotsam> Flotsam = new();
+        public Effects Effects { get; private set; }
+        readonly List<ResourceNode> living = new(); // saplings
+        readonly List<Deck> decks = new(); System.Random random; float flotsamTimer;
+        public event Action Started;
+        public readonly List<ComputerPlayer> Computers = new();
+        float fogTimer, fadeTimer, ruleTimer;
+        public int Roll(int max) => random.Next(max);
+        int lastId; public int NextId() => ++lastId;
+
+        void Awake() => Current = this;
+        void OnDestroy() { Fog?.Dispose(); if (Current == this) Current = null; }
+
+        public void Begin(int seed, bool computerControlsHuman = false) => Begin(new MatchSetup { Seed = seed, ComputerControlsHuman = computerControlsHuman });
+        public void Begin(MatchSetup setup)
+        {
+            Setup = setup; if (setup.Seed == 0) setup.Seed = Environment.TickCount & 0xffff | 1; int seed = setup.Seed; Map = new IslandMap(seed); Fog = new FogOfWar();
+            World = new GameObject("World").AddComponent<WorldView>(); World.transform.SetParent(transform, false); World.Build(Map, Assets); random = new System.Random(seed); Effects = new GameObject("Effects").AddComponent<Effects>(); Effects.transform.SetParent(transform, false); Effects.Setup(Assets.Paint, Assets.Cloud); Effects.Glow = Assets.Bars;
+            Players.Add(new Player(this, 0, "You", new Color(.09f, .27f, .58f), true, Civilization.Of(setup.Human))); Players.Add(new Player(this, 1, "Rival", new Color(.66f, .09f, .06f), false, Civilization.Of(setup.Rival))); Wild = new Player(this, 2, "Wild", Color.gray, false, null);
+            nature = new GameObject("Nature").transform; nature.SetParent(transform, false);
+            foreach (var n in Map.Nodes) AddNode(n);
+            foreach (var h in Map.Herds) Herds.Add(new Herd(this, h.Kind, h.Position, h.Count));
+            foreach (var r in Map.Relics) { var relic = new GameObject("Relic").AddComponent<Relic>(); relic.transform.SetParent(transform, false); relic.Setup(this, r); Relics.Add(relic); }
+            foreach (var d in Map.Decor) decor.Add((d.Position, World.Forest.Add(d.Model, d.Position - Vector3.up * (d.Model.StartsWith("Rock") ? .25f : .06f), d.Size, d.Turn, d.Model is "Rock" or "RockLarge" or "Bush" or "BushDry" or "Log")));
+            for (int i = 0; i < 2; i++)
+            {
+                var ship = (Ship)SpawnUnit(Players[i], UnitKind.Hearthbearer, Map.Starts[i]); Players[i].Ship = ship;
+                ship.transform.rotation = Quaternion.LookRotation(-new Vector3(Map.Starts[i].x, 0, Map.Starts[i].z).normalized);
+            }
+            for (int i = 0; i < Balance.FlotsamCount; i++) AddFlotsam(i < 4 ? Map.Starts[i % 2] : null);
+            Computers.Add(new ComputerPlayer(this, Players[1], setup.Difficulty)); if (setup.ComputerControlsHuman) { Players[0].KnowsMap = true; Computers.Add(new ComputerPlayer(this, Players[0], setup.Difficulty)); }
+            Running = true; UpdateFog(); Fog.Fade(10); Started?.Invoke();
+        }
+        readonly List<(Vector3 at, int handle)> decor = new(); Transform nature;
+
+        public ResourceNode AddNode(NodeSpawn spawn, float growth = 1)
+        {
+            var node = new GameObject(spawn.Model).AddComponent<ResourceNode>(); node.transform.SetParent(nature, false); node.Setup(this, spawn, growth); Nodes.Add(node); if (growth < 1) living.Add(node); return node;
+        }
+
+        /// <summary>Something to look at that a building may replace.</summary>
+        public void AddDecor(string model, Vector3 at, float size, float turn) => decor.Add((at, World.Forest.Add(model, at, size, turn)));
+
+        public ResourceNode AddCarcass(Animal a)
+        {
+            var node = new GameObject("Carcass").AddComponent<ResourceNode>(); node.transform.SetParent(nature, false); node.Setup(this, new NodeSpawn(a.Info.Model, ResourceKind.Food, a.transform.position, a.Meat), 1, a); Nodes.Add(node); node.SetShown(Fog.IsExplored(a.transform.position)); return node;
+        }
+
+        void AddFlotsam(Vector3? near = null)
+        {
+            for (int i = 0; i < 200; i++)
+            {
+                float a = (float)random.NextDouble() * Mathf.PI * 2, d = 55 + (float)random.NextDouble() * 70; var p = near is { } n ? n + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d : new Vector3((float)random.NextDouble() - .5f, 0, (float)random.NextDouble() - .5f) * (IslandMap.Size - 120); p.y = 0;
+                if (!Map.Nav.IsSailable(p) || !Map.Nav.SameRegion(p, Map.Starts[0]) || Flotsam.Exists(f => Flat(f.transform.position, p) < 45)) continue;
+                bool seen = false; foreach (var o in Players) foreach (var s in o.Ships) seen |= Flat(s.transform.position, p) < 45; if (seen) continue;
+                var go = new GameObject("Flotsam").AddComponent<Flotsam>(); go.transform.SetParent(transform, false); go.transform.position = p; var kind = Balance.Resources[random.Next(4)]; go.Setup(this, kind, kind == ResourceKind.Wood ? 50 : kind == ResourceKind.Stone ? 30 : 40); Flotsam.Add(go); return;
+            }
+        }
+        public void AddFlotsam(Vector3 at, ResourceKind kind, int amount) { var go = new GameObject("Flotsam").AddComponent<Flotsam>(); go.transform.SetParent(transform, false); go.transform.position = at; go.Setup(this, kind, amount); Flotsam.Add(go); go.SetShown(Fog.IsVisible(at)); }
+
+        /// <summary>Height of the ground or of a pier, whichever is higher.</summary>
+        public float FloorAt(Vector3 p) { float h = Mathf.Max(-1.1f, Map.HeightAt(p)); foreach (var d in decks) if (d.Contains(p)) h = Mathf.Max(h, d.Height); return h; }
+        /// <summary>The land this place belongs to, also for people on a pier or in shallow water.</summary>
+        public Vector3 Footing(Vector3 p) => Map.Nav.OnLand(p) || (OnDeck(p, out p) && Map.Nav.OnLand(p)) ? p : Map.Nav.Nearest(p, false, 50, out var q) ? q : p;
+        public bool SameLand(Vector3 a, Vector3 b) => Map.Nav.SameRegion(Footing(a), Footing(b));
+        public bool OnDeck(Vector3 p, out Vector3 landEnd) { foreach (var d in decks) if (d.Contains(p)) { landEnd = d.LandEnd; return true; } landEnd = p; return false; }
+        public void AddDeck(Deck deck) => decks.Add(deck);
+        public void Popup(Player player, Vector3 at, string text, ResourceKind kind, bool gain) { if (player.IsHuman) PopupShown?.Invoke(at, text, kind, gain); }
+
+        public T Spawn<T>(string name, Player owner, Vector3 position) where T : Entity
+        {
+            var e = new GameObject($"{name} ({owner.Name})").AddComponent<T>(); e.transform.SetParent(transform, false); e.transform.position = position; e.Attach(this, owner); owner.Entities.Add(e); return e;
+        }
+
+        /// <summary>One place that knows which class each kind of unit is.</summary>
+        public Unit SpawnUnit(Player owner, UnitKind kind, Vector3 at)
+        {
+            var info = owner.Info(kind); Unit u = kind switch { UnitKind.Villager or UnitKind.Hunter => Spawn<Villager>(info.Name, owner, at), UnitKind.Monk => Spawn<Monk>(info.Name, owner, at), UnitKind.Transport or UnitKind.Warship or UnitKind.Hearthbearer => Spawn<Ship>(info.Name, owner, at), _ => Spawn<Soldier>(info.Name, owner, at) }; u.Setup(kind, info); return u;
+        }
+
+        readonly System.Diagnostics.Stopwatch watch = new();
+        /// <summary>How long the rules of the last frame took to work out.</summary>
+        public double TickMilliseconds { get; private set; }
+        void Update()
+        {
+            if (!Running) return;
+            watch.Restart(); Tick(Mathf.Min(Time.deltaTime, .1f)); TickMilliseconds = watch.Elapsed.TotalMilliseconds;
+            if ((fadeTimer += Time.deltaTime) > .04f) { Fog.Fade(fadeTimer); fadeTimer = 0; }
+        }
+
+        public void Tick(float dt)
+        {
+            Clock += dt;
+            foreach (var p in Players) { p.Tick(dt); for (int i = 0; i < p.Entities.Count; i++) if (p.Entities[i].Present) p.Entities[i].Tick(dt); }
+            for (int i = 0; i < Wild.Entities.Count; i++) if (Wild.Entities[i].Alive) Wild.Entities[i].Tick(dt); foreach (var h in Herds) h.Tick(dt);
+            for (int i = living.Count - 1; i >= 0; i--) if (!living[i] || living[i].Amount <= 0) living.RemoveAt(i); else if (living[i].Live(dt)) living.RemoveAt(i);
+            if (Flotsam.Count < Balance.FlotsamCount && (flotsamTimer += dt) > Balance.FlotsamSeconds) { flotsamTimer = 0; AddFlotsam(); }
+            TickShots(dt); KeepApart(dt); Bury();
+            foreach (var c in Computers) if (!c.Me.Defeated && Winner == null) c.Tick(dt);
+            if ((fogTimer += dt) > .2f) { fogTimer = 0; UpdateFog(); }
+            if ((ruleTimer += dt) > 1) { ruleTimer = 0; CheckEnd(); }
+        }
+
+        /// <summary>A people is beaten when its Hearth and all its landmarks are gone.</summary>
+        void CheckEnd()
+        {
+            foreach (var p in Players)
+            {
+                if (p.Defeated || Winner != null) continue; if (p.Home) p.Founded = true; bool alive = p.Home || p.Buildings.Any(b => b.Kind == BuildingKind.Hearth || b.Info.Landmark) || (!p.Founded && p.Ships.Any(s => s.Kind == UnitKind.Hearthbearer)); if (alive) continue;
+                p.Defeated = true; Winner = Players.First(o => o != p); Notify(Human, p.IsHuman ? "Your last fire has gone out." : "The rival's last fire has gone out. The sea is yours!"); Ended?.Invoke();
+            }
+        }
+
+        void UpdateFog()
+        {
+            Fog.Recalculate(Human);
+            foreach (var n in Nodes) n.SetShown(Fog.IsExplored(n.Position));
+            foreach (var f in Flotsam) f.SetShown(Fog.IsVisible(f.transform.position));
+            foreach (var r in Relics) r.SetShown(Fog.IsExplored(r.transform.position), Fog.IsVisible(r.transform.position));
+            foreach (var p in Players) if (!p.IsHuman) foreach (var e in p.Entities) e.UpdateSeen(Fog.IsVisible(e.transform.position)); foreach (var e in Wild.Entities) e.UpdateSeen(Fog.IsVisible(e.transform.position));
+        }
+
+        public void Notify(Player player, string text) { if (player is { IsHuman: true }) Message?.Invoke(text); }
+        public void AgeReached(Player p) { Notify(p, $"You reached the {Balance.AgeName(p.Age)}!"); if (!p.IsHuman) Notify(Human, $"Your rival has reached the {Balance.AgeName(p.Age)}."); AgeUp?.Invoke(p); }
+        public void Finished(Building b)
+        {
+            if (b.Kind == BuildingKind.Hearth) Notify(b.Owner, "Your Hearth is lit. Create villagers to start your settlement!"); else Notify(b.Owner, $"{b.Title} finished.");
+            if (b.Info.Landmark) { if (!b.Owner.IsHuman) Notify(Human, $"Your rival has completed the {b.Title}."); b.Owner.Reach(b.Info.Age); }
+        }
+        public void Trained(Building at, Unit u) { if (u is not Villager) Notify(at.Owner, $"{u.Title} ready."); }
+
+        // ---------- rules ----------
+        public bool IsHearthNear(Vector3 p) { foreach (var o in Players) if (o.Hearth && Flat(o.Hearth.transform.position, p) < IslandMap.MinHearthDistance) return true; return false; }
+        public static float Flat(Vector3 a, Vector3 b) => new Vector2(a.x - b.x, a.z - b.z).magnitude;
+
+        public Building FoundHearth(Player player, HearthSite site)
+        {
+            var info = Balance.Buildings[BuildingKind.Hearth];
+            if (player.Hearth || IsHearthNear(site.Position) || !player.Stock.Pay(info.Cost)) return null;
+            player.Hearth = Construct(player, BuildingKind.Hearth, site.Position, site.Rotation, IslandMap.HearthLevel);
+            Notify(player, "Your crew is building the Hearth."); return player.Hearth;
+        }
+
+        public bool CanPlace(Player player, BuildingKind kind, Vector3 p, out string reason) => CanPlace(player, kind, p, Quaternion.identity, out reason);
+        /// <summary>With clear, resources in the way do not matter: they are lost when the building is placed.</summary>
+        public bool CanPlace(Player player, BuildingKind kind, Vector3 p, Quaternion turn, out string reason, bool clear = false)
+        {
+            var info = Balance.Buildings[kind]; reason = WhyNot(player, kind); if (reason != null) return false;
+            if (!player.Stock.Has(info.Cost)) reason = "Not enough resources";
+            else if (!player.KnowsMap && !Fog.IsExplored(p)) reason = "Unexplored";
+            else if (!Settled(player, p)) reason = "Bring villagers to this island first";
+            if (reason != null) return false;
+            if (Map.OnBridge(p, Mathf.Max(info.Foot.x, info.Foot.y))) { reason = "The land bridge must stay free"; return false; }
+            if (Balance.AtShore(kind)) { if (!Map.TryShoreSite(p, out var sea)) { reason = "Must stand right at the shore"; return false; } if (kind == BuildingKind.Dock && !(Map.Nav.Nearest(p + sea * Vector3.forward * 30, true, 30, out var w) && Map.Nav.SameRegion(w, Map.Starts[player.Index % 2]))) { reason = "Ships cannot reach this shore"; return false; } }
+            else if (!FlatEnough(p, Mathf.Max(info.Foot.x, info.Foot.y) + .8f, out reason)) return false;
+            foreach (var o in Players) foreach (var b in o.Buildings) if (Flat(b.transform.position, p) < b.Info.Radius + info.Radius + 1.5f || (b.Kind == BuildingKind.Hearth && Flat(b.transform.position + b.transform.forward * 24, p) < 11 + info.Radius)) { reason = "Too close to another building"; return false; }
+            if (!clear && InTheWay(kind, p, turn) > 0) { reason = "Resources are in the way"; return false; }
+            foreach (var r in Relics) if (!r.Home && !r.Carrier && Flat(r.transform.position, p) < info.Radius + 3) { reason = "A holy place is in the way"; return false; }
+            if (Map.Nav.Seals(new Footprint(p, turn, info, true))) { reason = "This would block the only way through"; return false; }
+            return true;
+        }
+
+        /// <summary>How many bushes and deposits stand where this building would be.</summary>
+        public int InTheWay(BuildingKind kind, Vector3 p, Quaternion turn) { var info = Balance.Buildings[kind]; var foot = new Footprint(p, turn, info, true); int count = 0; foreach (var n in Nodes) if (n.Kind != ResourceKind.Wood && !n.IsCarcass && !n.Owner && Flat(n.Position, p) < info.Radius + 6 && foot.Distance(n.Position) < n.Radius + 1.4f) count++; return count; }
+
+        /// <summary>Rules that do not depend on the place. Null when the building is allowed.</summary>
+        public string WhyNot(Player player, BuildingKind kind)
+        {
+            var info = Balance.Buildings[kind]; if (!player.Home || !player.Home.Complete) return "Found your Hearth first";
+            if (!info.Landmark) return info.Age > player.Age ? $"Needs the {Balance.AgeName(info.Age)}" : null;
+            if (Array.IndexOf(player.Civ.Landmarks, kind) < 0) return "Belongs to another people"; if (info.Age != player.Age + 1) return info.Age <= player.Age ? "You already reached this age" : $"Reach the {Balance.AgeName(info.Age - 1)} first";
+            if (player.LandmarkInWork) return "Another landmark is being built"; if (player.People < info.People) return $"Needs {info.People} people, you have {player.People}"; return null;
+        }
+        bool Settled(Player player, Vector3 p) { if (player.Home && SameLand(p, player.Home.Doorstep)) return true; foreach (var v in player.Villagers) if (v.Present && SameLand(v.transform.position, p)) return true; return false; }
+
+        bool FlatEnough(Vector3 p, float radius, out string reason)
+        {
+            float min = float.MaxValue, max = float.MinValue; reason = null;
+            for (int i = 0; i < 9; i++)
+            {
+                float a = i * Mathf.PI / 4; var q = i == 8 ? p : p + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * radius; float h = Map.HeightAt(q); min = Mathf.Min(min, h); max = Mathf.Max(max, h);
+            }
+            if (min < 1f) { reason = "Too close to the sea"; return false; }
+            if (max - min > 2 + radius * .42f) { reason = "Too steep"; return false; }
+            return true;
+        }
+
+        public Building PlaceBuilding(Player player, BuildingKind kind, Vector3 p, Quaternion rotation, bool clear = false)
+        {
+            if (kind == BuildingKind.Hearth || !CanPlace(player, kind, p, rotation, out _, clear) || !player.Stock.Pay(Balance.Buildings[kind].Cost)) return null;
+            var b = Construct(player, kind, p, rotation, Balance.AtShore(kind) ? 1.6f : Mathf.Max(1.6f, Map.HeightAt(p))); if (b.Info.Landmark && !player.IsHuman) Notify(Human, $"Your rival has started to build the {b.Title}."); return b;
+        }
+
+        Building Construct(Player player, BuildingKind kind, Vector3 p, Quaternion rotation, float level)
+        {
+            var info = Balance.Buildings[kind]; bool hearth = kind == BuildingKind.Hearth; float pad = hearth ? 15 : kind == BuildingKind.FisherHut ? 3.6f : kind == BuildingKind.Dock ? 5.5f : Mathf.Max(info.Foot.x, info.Foot.y) + 1.6f, room = hearth ? 18 : info.Radius + 1.5f; p.y = level; var foot = new Footprint(p, rotation, info, true);
+            for (int i = Nodes.Count - 1; i >= 0; i--) if (Nodes[i] is { } n && !n.Owner && (Flat(n.Position, p) < room && (hearth || n.Kind == ResourceKind.Wood || n.IsCarcass) || !Balance.AtShore(kind) && foot.Distance(n.Position) < n.Radius + 1.4f)) n.Remove();
+            for (int i = decor.Count - 1; i >= 0; i--) if (Flat(decor[i].at, p) < room + 1) { World.Forest.Remove(decor[i].handle); decor.RemoveAt(i); }
+            Map.Flatten(p, pad, level); World.Rebuild(p, pad * 1.5f); World.Paths.Yard(p, hearth ? 13 : info.Radius * .95f);
+            foreach (var n in Nodes) if (!n.Owner && Flat(n.Position, p) < pad * 1.6f) n.Settle();
+            var b = Spawn<Building>(info.Name, player, p); b.transform.rotation = rotation; b.Setup(kind); Map.Nav.Block(b.Foot);
+            foreach (var side in Sides) foreach (var e in side.Entities) if (e is Unit { Present: true } u && u is not Ship && b.Foot.Solid && b.Foot.Contains(u.transform.position, .4f)) u.transform.position = Map.OnGround(b.Foot.Edge(u.transform.position, .6f)); // nobody gets walled in
+            return b;
+        }
+
+        public void RemoveBuilding(Building b) { Map.Nav.Unblock(b.Foot); decks.RemoveAll(d => d.Owner == b); if (b.Owner.Hearth == b) b.Owner.Hearth = null; }
+
+        public ResourceNode FindNode(Player player, ResourceKind kind, Vector3 near, float range, ResourceNode except = null, bool meatOnly = false)
+        {
+            ResourceNode best = null; float bd = range;
+            foreach (var n in Nodes)
+            {
+                if (n.Kind != kind || n == except || (meatOnly && !n.IsCarcass)) continue; float d = Flat(n.Position, near); if (d >= bd || !n.HasRoom || (n.Owner && n.Owner.Owner != player)) continue;
+                if (!SameLand(n.Owner ? n.Owner.transform.position : n.Position, near) || (!player.KnowsMap && !Fog.IsExplored(n.Position))) continue;
+                bd = d; best = n;
+            }
+            return best;
+        }
+
+        /// <summary>The next animal worth hunting. Villagers without a bow leave wolves and boars alone.</summary>
+        public Animal FindPrey(Player player, Vector3 near, float range, bool hunter)
+        {
+            Animal best = null; float bd = range;
+            foreach (var e in Wild.Entities) { if (e is not Animal { Alive: true } a || (!hunter && a.Animal_ != AnimalKind.Deer)) continue; float d = Flat(a.transform.position, near) + (a.Animal_ == AnimalKind.Wolf ? 25 : 0) + (a.Herd.Members.Count < 3 ? 20 : 0); if (d < bd && SameLand(a.transform.position, near) && (player.KnowsMap || Fog.IsExplored(a.transform.position))) { bd = d; best = a; } }
+            return best;
+        }
+
+        public Building NearestDropOff(Player player, Vector3 near, ResourceKind kind)
+        {
+            Building best = null; float bd = float.MaxValue;
+            foreach (var b in player.Buildings) { if (!b.Accepts(kind)) continue; float d = b.Foot.Distance(near); if (d < bd && SameLand(b.transform.position, near)) { bd = d; best = b; } }
+            return best;
+        }
+        public Building NearestTemple(Player player, Vector3 near) { Building best = null; float bd = float.MaxValue; foreach (var b in player.Buildings) { float d = b.Foot.Distance(near); if (b.Complete && b.Info.Prayers && d < bd && SameLand(b.transform.position, near)) { bd = d; best = b; } } return best; }
+    }
+}
+
+namespace HearthAndDominion
+{
+    /// <summary>A pier people can walk on.</summary>
+    public readonly struct Deck
+    {
+        readonly Vector3 origin, forward; readonly float half, length; public readonly float Height;
+        public Vector3 LandEnd => origin;
+        public readonly Building Owner;
+        public Deck(Building owner, Vector3 origin, Vector3 forward, float width, float length, float height) { Owner = owner; this.origin = origin; this.forward = forward; half = width / 2; this.length = length; Height = height; }
+        public bool Contains(Vector3 p) { p -= origin; p.y = 0; float along = Vector3.Dot(p, forward); return along > -.5f && along < length && (p - forward * along).magnitude < half; }
+    }
+}
