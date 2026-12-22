@@ -25,7 +25,7 @@ namespace HearthAndDominion
 
         void Start()
         {
-            var doc = GetComponent<UIDocument>().rootVisualElement; doc.pickingMode = PickingMode.Ignore; doc.styleSheets.Add(Resources.Load<StyleSheet>("Hud")); root = Box(doc, "root"); game = Box(root, "root"); BuildLayout(); BuildScreens(); BuildSettings(); BuildSaves(); RefreshMenus(); if (!Benchmark.On) { MusicPlayer.Begin(); Application.targetFrameRate = Mathf.Max(120, Mathf.CeilToInt((float)Screen.currentResolution.refreshRateRatio.value)); } // more pictures than the screen can show only make heat
+            var doc = GetComponent<UIDocument>().rootVisualElement; doc.pickingMode = PickingMode.Ignore; doc.styleSheets.Add(Resources.Load<StyleSheet>("Hud")); root = Box(doc, "root"); game = Box(root, "root"); BuildLayout(); BuildScreens(); BuildSettings(); BuildFriends(); BuildSaves(); RefreshMenus(); if (!Benchmark.On) { MusicPlayer.Begin(); Application.targetFrameRate = Mathf.Max(120, Mathf.CeilToInt((float)Screen.currentResolution.refreshRateRatio.value)); } // more pictures than the screen can show only make heat
             Game.Message += Toast; Game.PopupShown += Popup; Game.Alarmed += Alarm; Game.Ended += ShowEnd; Game.Noting += Note; if (Game.Running) Begin(); else Game.Started += Begin;
             if (Game.LoadProblem != null) { ShowSaves(true, false, Game.LoadProblem); Game.LoadProblem = null; }
         }
@@ -51,7 +51,7 @@ namespace HearthAndDominion
         void Begin()
         {
             CloseScreens(); Show(game, true); objectives.Reset(Game.Outlook?.Goal ?? 0); shownAge = announced = null; popIcon.style.backgroundImage = Icon(IconOf(UnitKind.Villager, Game.Human)); shown = null;
-            int n = FogOfWar.N; if (map) Destroy(map); map = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp }; mapPixels = new Color32[n * n]; PaintMapBase(); mapImage.style.backgroundImage = map; Refresh(); DrawMap(); Toast(Game.Outlook != null ? "Welcome back. Your people carry on where you left them." : "The sea is wide. Find an island to call home.");
+            int n = FogOfWar.N; if (map) Destroy(map); map = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp }; mapPixels = new Color32[n * n]; PaintMapBase(); mapImage.style.backgroundImage = map; Refresh(); DrawMap(); Toast(Game.IsReplica && !Game.Setup.Versus ? $"You lead this people together with {Session.Current?.FriendName ?? "your friend"}." : Game.Outlook != null || Game.IsReplica && Game.Human.Founded ? "Welcome back. Your people carry on where you left them." : "The sea is wide. Find an island to call home.");
         }
         static string IconOf(UnitKind k, Player p) => k == UnitKind.Hearthbearer ? "icon-hearthbearer" : $"icon-{p.Civ.Prefix}{k}".ToLowerInvariant();
         static string IconOf(BuildingKind k, Player p) => "icon-" + Building.ModelOf(k, p.Civ, p.Age).ToLowerInvariant();
@@ -93,7 +93,7 @@ namespace HearthAndDominion
         void Alarm(Vector3 at, string text) { pings.Add((at, Time.unscaledTime)); Toast(text + " Z shows you where."); if (toasts.childCount > 0) toasts[toasts.childCount - 1].AddToClassList("alarm"); }
         readonly List<(Vector3 at, float since)> pings = new();
 
-        public void TogglePause() { if (Blocking) return; bool on = Time.timeScale > 0; Time.timeScale = on ? 0 : 1; Show(paused, on); }
+        public void TogglePause() { if (Blocking) return; if (Shares) { Session.Current.TogglePause(); return; } bool on = Time.timeScale > 0; Time.timeScale = on ? 0 : 1; Show(paused, on); }
         public void Trigger(int i) { RefreshSelection(); if (i < actions.Count) Run(actions[i]); }
         void Run(ActionItem a)
         {
@@ -104,7 +104,7 @@ namespace HearthAndDominion
         // ---------- refresh ----------
         void Update()
         {
-            SettingKeys(); TickSaves(); if (!Game.Running) return; Measure(); Rig.Free = Blocking;
+            SettingKeys(); TickSaves(); TickFriends(); if (!Game.Running) return; Measure(); Rig.Free = Blocking;
             if (Controls.DragBox is { } r) { var a = Panel(new Vector2(r.xMin, r.yMax)); var b = Panel(new Vector2(r.xMax, r.yMin)); box.style.left = a.x; box.style.top = a.y; box.style.width = b.x - a.x; box.style.height = b.y - a.y; Show(box, true); } else Show(box, false);
             var hint = Controls.PlacementHint ?? Controls.HoverText; Show(hover, hint != null); if (hint != null && UnityEngine.InputSystem.Mouse.current is { } mouse) { hover.text = hint; var p = Panel(mouse.position.ReadValue()); hover.style.left = p.x + 20; hover.style.top = p.y + 16; }
             MoveFloats();
@@ -127,8 +127,8 @@ namespace HearthAndDominion
                 mealText.text = food && water ? "Food and water are missing!" : food ? "Not enough food!" : water ? "Not enough water!" : $"uses {me.MealNeed(ResourceKind.Food):0} food, {me.MealNeed(ResourceKind.Water):0} L water"; mealText.EnableInClassList("low", food || water);
             }
             int resting = me.Villagers.Count(v => v.IsIdle && !v.IsHunter); population.text = $"{people}/{me.Housing}"; idle.text = resting > 0 ? $"{resting} idle" : "people"; idle.EnableInClassList("low", resting > 0); RefreshAge();
-            if (objectives.Update(Game) && objectives.Index > 0) Toast(objectives.Current == null ? "Your realm stands in full bloom. Now bring down the rival." : "Well done!");
-            if (objectives.Current is { } g) { goalTitle.text = g.Title; goalText.text = g.Text; goalCount.text = $"{objectives.Index} of {objectives.Count} done"; } else { goalTitle.text = "Dominion"; goalText.text = "Destroy the rival's Hearth and all landmarks to win."; goalCount.text = ""; }
+            if (objectives.Update(Game) && objectives.Index > 0) Toast(objectives.Current == null ? $"Your realm stands in full bloom. Now bring down {Rival}." : "Well done!");
+            if (objectives.Current is { } g) { goalTitle.text = g.Title; goalText.text = g.Text; goalCount.text = $"{objectives.Index} of {objectives.Count} done"; } else { goalTitle.text = "Dominion"; goalText.text = $"Destroy {Rival}'s Hearth and all landmarks to win."; goalCount.text = ""; }
             RefreshSelection();
         }
 
@@ -144,7 +144,7 @@ namespace HearthAndDominion
             else if (many) { var first = list[0]; bool same = list.All(e => e.Title == first.Title); icon = first is Unit u ? IconOf(u.Kind, u.Owner) : first is Building b ? IconOf(b.Kind, b.Owner) : "icon-wolf"; name = same ? $"{list.Count} x {first.Title}" : $"{list.Count} selected"; text = same && first is Fighter { Info: var i } ? i.Description : list.All(e => e is Villager) ? "Right click a resource to gather it" : ""; key = "many" + string.Join(",", list.Select(e => e is Unit x ? (int)x.Kind : 50 + (int)((Building)e).Kind).Distinct()) + me.Age + me.Upgrades.Count + (me.LandmarkInWork ? 1 : 0); }
             else switch (list[0])
             {
-                case Ship s: icon = IconOf(s.Kind, s.Owner); name = s.Title; text = !mine ? "Your rival's ship" : s.Kind == UnitKind.Hearthbearer && !me.Home && !s.IsFounding ? "Carries everything needed to start a settlement" : s.Status; if (mine) { numbers = StatsOf(s) + $"\nPeople on board: {s.Info.Cargo - s.Room}/{s.Info.Cargo}\nGoods in the hold: {s.Loaded:0}/{s.Info.Hold}"; } key = "ship" + mine + (bool)me.Home + (s.Passengers.Count > 0) + s.Kind; break;
+                case Ship s: icon = IconOf(s.Kind, s.Owner); name = s.Title; text = !mine ? s.Owner.Called + "'s ship" : s.Kind == UnitKind.Hearthbearer && !me.Home && !s.IsFounding ? "Carries everything needed to start a settlement" : s.Status; if (mine) { numbers = StatsOf(s) + $"\nPeople on board: {s.Info.Cargo - s.Room}/{s.Info.Cargo}\nGoods in the hold: {s.Loaded:0}/{s.Info.Hold}"; } key = "ship" + mine + (bool)me.Home + (s.Passengers.Count > 0) + s.Kind; break;
                 case Villager v: icon = IconOf(v.Kind, v.Owner); name = v.Title; text = v.Status; numbers = StatsOf(v); key = "villager" + v.Kind + mine + me.Age + (me.LandmarkInWork ? 1 : 0); break;
                 case Monk m: icon = IconOf(m.Kind, m.Owner); name = m.Title; text = m.Status; numbers = StatsOf(m); key = "monk" + mine; progress = m.Converting ? m.Conversion : -1; break;
                 case Soldier s: icon = IconOf(s.Kind, s.Owner); name = s.Title; text = (mine ? s.Status + (s.ShieldWall > 0 ? $", shield wall +{s.ShieldWall}" : "") + "\n" : "") + s.Info.Description; numbers = StatsOf(s); key = "soldier" + mine; break;
@@ -186,16 +186,16 @@ namespace HearthAndDominion
             if (first is Ship && c.Selection.Count == 1 && !me.Hearth && ((Ship)first).Kind == UnitKind.Hearthbearer) Action("Found Hearth", "Choose a shore. Your ship sails there and the crew builds your harbour.", IconOf(BuildingKind.Hearth, me), Balance.Buildings[BuildingKind.Hearth].Cost, () => me.Hearth ? "You already have a Hearth" : null, () => c.StartPlacing(BuildingKind.Hearth));
             if (first is Building { Complete: true } b && c.Selection.Count == 1)
             {
-                void Troops(UnitKind k, Age? need) { var u = me.Info(k); Action(u.Name, u.Description + (u.People > 1 ? $" Takes the place of {u.People} people." : ""), IconOf(k, me), me.CostOf(k), () => b.WhyNot(k), () => b.Train(k), "", need); }
-                void Better(Upgrade u, Age? need, bool done = false) { var i = Balance.Upgrades[u]; Action(i.Name, i.Description, i.Icon, me.CostOf(u), () => b.WhyNot(u), () => b.Make(u), "better", need, () => me.Buildings.Any(o => o.Making == u) ? "In work" : i.After is { } a && !me.Upgrades.Contains(a) ? "Later" : null, done); }
+                void Troops(UnitKind k, Age? need) { var u = me.Info(k); Action(u.Name, u.Description + (u.People > 1 ? $" Takes the place of {u.People} people." : ""), IconOf(k, me), me.CostOf(k), () => b.WhyNot(k), () => Game.Orders.Train(b, k), "", need); }
+                void Better(Upgrade u, Age? need, bool done = false) { var i = Balance.Upgrades[u]; Action(i.Name, i.Description, i.Icon, me.CostOf(u), () => b.WhyNot(u), () => Game.Orders.Make(b, u), "better", need, () => me.Buildings.Any(o => o.Making == u) ? "In work" : i.After is { } a && !me.Upgrades.Contains(a) ? "Later" : null, done); }
                 bool Early(UnitKind k) => me.Info(k).Age > me.Age && !(k == UnitKind.Monk && b.Info.Landmark); var better = Balance.UpgradesAt(b.Kind).ToList(); var known = better.Where(me.Upgrades.Contains).ToList();
-                Group("Train"); foreach (var k in b.Trains) if (!Early(k)) Troops(k, null); if (b.Queued > 0) Action("Cancel", "Takes the last one out of the queue. You get everything back.", "icon-stop", default, () => null, b.Cancel);
+                Group("Train"); foreach (var k in b.Trains) if (!Early(k)) Troops(k, null); if (b.Queued > 0) Action("Cancel", "Takes the last one out of the queue. You get everything back.", "icon-stop", default, () => null, () => Game.Orders.Cancel(b));
                 Group("Improvements you can make now"); foreach (var u in better.Except(known).Where(u => Balance.Upgrades[u].Age <= me.Age)) Better(u, null);
                 for (var later = me.Age + 1; later <= Age.Dominion; later++) { var need = later; GroupFor(need); foreach (var k in b.Trains) if (Early(k) && me.Info(k).Age == need) Troops(k, need); foreach (var u in better) if (Balance.Upgrades[u].Age == need) Better(u, need); }
                 Group("Done"); foreach (var u in known) Better(u, null, true);
                 Group(b.Info.Prayers ? "Blessings" : "Merchants");
-                if (b.Info.Prayers) foreach (var x in me.Civ.Blessings) { var i = Balance.Blessings[x]; Action(i.Name, i.Description, i.Icon, new Cost(faith: i.Faith), () => Game.WhyNot(me, x), () => { if (i.Aimed) c.StartAiming(Aim.Blessing, x); else Game.Cast(me, x); }, "blessing"); }
-                if (b.Info.Merchants) for (int i = 0; i < Balance.Trades.Length; i++) { int deal = i; var t = Balance.Trades[i]; Action(t.Name, t.Sell ? $"The merchants pay {me.PriceOf(i):0} gold for {t.Amount:0} {Balance.NameOf(t.Kind)}. The price falls with every deal and recovers after a while." : $"You get {t.Amount:0} {Balance.NameOf(t.Kind)}. The price rises with every deal and recovers after a while.", "icon-" + t.Kind.ToString().ToLowerInvariant(), me.TradeCost(i), () => me.WhyNotTrade(), () => me.Trade(deal), "trade"); }
+                if (b.Info.Prayers) foreach (var x in me.Civ.Blessings) { var i = Balance.Blessings[x]; Action(i.Name, i.Description, i.Icon, new Cost(faith: i.Faith), () => Game.WhyNot(me, x), () => { if (i.Aimed) c.StartAiming(Aim.Blessing, x); else Game.Orders.Cast(x); }, "blessing"); }
+                if (b.Info.Merchants) for (int i = 0; i < Balance.Trades.Length; i++) { int deal = i; var t = Balance.Trades[i]; Action(t.Name, t.Sell ? $"The merchants pay {me.PriceOf(i):0} gold for {t.Amount:0} {Balance.NameOf(t.Kind)}. The price falls with every deal and recovers after a while." : $"You get {t.Amount:0} {Balance.NameOf(t.Kind)}. The price rises with every deal and recovers after a while.", "icon-" + t.Kind.ToString().ToLowerInvariant(), me.TradeCost(i), () => me.WhyNotTrade(), () => Game.Orders.Trade(deal), "trade"); }
             }
             if (c.SelectedVillagers.Any(v => !v.IsHunter) && c.Selection.All(e => e is Villager))
             {
@@ -252,7 +252,7 @@ namespace HearthAndDominion
             void Dot(Vector3 p, int r, Color32 c) { int x = (int)((p.x + IslandMap.Half) / FogOfWar.Cell), z = (int)((p.z + IslandMap.Half) / FogOfWar.Cell); for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) if (x + i >= 0 && z + j >= 0 && x + i < n && z + j < n) mapPixels[(z + j) * n + x + i] = c; }
             foreach (var f in Game.Flotsam) if (f.Shown) { Dot(f.transform.position, 2, new Color32(30, 24, 12, 255)); Dot(f.transform.position, 1, new Color32(255, 214, 110, 255)); }
             foreach (var g in Game.Relics) if (!g.Carrier && !g.Home && fog.IsExplored(g.transform.position)) { Dot(g.transform.position, 2, new Color32(60, 40, 0, 255)); Dot(g.transform.position, 1, new Color32(255, 240, 170, 255)); }
-            foreach (var p in Game.Players) foreach (var e in p.Entities) if (e.Present && (p.IsHuman || e.Shown)) { int r = e is Ship ? 3 : e is Building b ? b.Kind == BuildingKind.Hearth ? 4 : b.Info.Landmark ? 3 : 2 : 1; Dot(e.transform.position, r + 1, new Color32(12, 18, 24, 255)); Dot(e.transform.position, r, Color.Lerp(p.Color, Color.white, .3f)); }
+            foreach (var p in Game.Players) foreach (var e in p.Entities) if (e.Present && (p == Game.Human || e.Shown)) { int r = e is Ship ? 3 : e is Building b ? b.Kind == BuildingKind.Hearth ? 4 : b.Info.Landmark ? 3 : 2 : 1; Dot(e.transform.position, r + 1, new Color32(12, 18, 24, 255)); Dot(e.transform.position, r, Color.Lerp(p.Color, Color.white, .3f)); }
             var eye = Rig.Pivot; float w = Rig.Distance * .55f; var turn = Quaternion.Euler(0, Rig.Yaw, 0); var q = new[] { new Vector3(-w, 0, -w * .6f), new(w, 0, -w * .6f), new(w * 1.4f, 0, w * .9f), new(-w * 1.4f, 0, w * .9f) };
             for (int k = 0; k < 4; k++) { Vector3 a = eye + turn * q[k], b = eye + turn * q[(k + 1) % 4]; for (float t = 0; t < 1; t += .015f) Dot(Vector3.Lerp(a, b, t), 0, new Color32(246, 236, 214, 255)); }
             pings.RemoveAll(p => Time.unscaledTime - p.since > 9); foreach (var (at, since) in pings) if ((Time.unscaledTime - since) % .8f < .5f) for (int a = 0; a < 40; a++) { float s = a * Mathf.PI / 20; Dot(at + new Vector3(Mathf.Cos(s), 0, Mathf.Sin(s)) * 34, 1, new Color32(255, 70, 50, 255)); }

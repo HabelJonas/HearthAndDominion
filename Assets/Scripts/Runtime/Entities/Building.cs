@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    public sealed class Building : Entity
+    public sealed partial class Building : Entity
     {
         [field: Unsaved] public BuildingKind Kind { get; private set; }
         [field: Unsaved] public BuildingInfo Info { get; private set; }
@@ -186,7 +186,7 @@ namespace HearthAndDominion
         }
         public override void Fall()
         {
-            foreach (var u in Queue) Owner.Stock.Refund(Owner.CostOf(u)); Queue.Clear(); foreach (var r in Relics) r.Drop(Game.Map.OnGround(Foot.Edge(transform.position + UnityEngine.Random.insideUnitSphere, 2))); Relics.Clear(); if (Source) Source.Remove(); Game.RemoveBuilding(this);
+            if (!Game.IsReplica) foreach (var u in Queue) Owner.Stock.Refund(Owner.CostOf(u)); Queue.Clear(); foreach (var r in Relics) r.Drop(Game.Map.OnGround(Foot.Edge(transform.position + UnityEngine.Random.insideUnitSphere, 2))); Relics.Clear(); if (Source) Source.Remove(); Game.RemoveBuilding(this);
         }
 
         // ---------- forester ----------
@@ -223,5 +223,7 @@ namespace HearthAndDominion
         bool AnyAtWork() { foreach (var e in Owner.Entities) if (e is Villager v && v.IsWorkingAt(Source)) return true; return false; }
 
         public override void UpdateSeen(bool visibleNow) { seen |= visibleNow; SetShown(seen); }
+        /// <summary>Has the other side ever seen this building?</summary>
+        public bool Seen => seen; public void Noticed(bool visibleNow) => seen |= visibleNow;
     }
 }

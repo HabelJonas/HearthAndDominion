@@ -24,7 +24,7 @@ namespace HearthAndDominion
             {
                 foreach (var e in p.Entities)
                 {
-                    if (!e.Present || !e.Shown) continue; var b = e as Building; bool chosen = Controls.Selection.Contains(e); float extra = b ? !b.Complete ? b.Progress : p.IsHuman && b.Making != null ? b.MakeProgress : p.IsHuman && b.Queued > 0 ? b.TrainProgress : -1 : e is Monk { Converting: not null } m ? m.Conversion : -1;
+                    if (!e.Present || !e.Shown) continue; var b = e as Building; bool chosen = Controls.Selection.Contains(e); float extra = b ? !b.Complete ? b.Progress : p == Game.Human && b.Making != null ? b.MakeProgress : p == Game.Human && b.Queued > 0 ? b.TrainProgress : -1 : e is Monk { Converting: not null } m ? m.Conversion : -1;
                     if (e.Life > .995f && !chosen && extra < 0 || b && !b.Complete && extra < 0) continue;
                     float w = (b ? Mathf.Clamp(b.Info.Foot.x * .9f, 3.4f, 9) : e is Ship ? 5.5f : 1.05f * Mathf.Max(1, e.Size / 1.4f)) * zoom, h = (b || e is Ship ? .4f : .2f) * zoom; var at = e.transform.position + Vector3.up * (b ? e.Height * 1.15f + 1.5f : e is Ship ? 13 : e.Height + .9f); Count++;
                     if (!b || b.Complete || e.Life < b.Progress * .85f) { Quad(at, w + h * .5f, h * 1.6f, 0, 1, Dark); Quad(at, w, h, 0, e.Life, e.Life > .6f ? Good : e.Life > .3f ? Fair : Bad); at += up * h * 1.9f; }

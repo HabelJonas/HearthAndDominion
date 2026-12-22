@@ -17,8 +17,11 @@ namespace HearthAndDominion
         readonly BinaryReader from; readonly Stream stream; readonly string[] words; readonly Dictionary<int, object> numbers = new(); readonly Dictionary<(Type, string), object> names = new(); readonly Game game; int actors;
         public SaveReader(byte[] data, Game game)
         {
-            this.game = game; from = new BinaryReader(stream = new MemoryStream(data), Encoding.UTF8); words = new string[from.ReadInt32()]; for (int i = 0; i < words.Length; i++) words[i] = from.ReadString();
+            this.game = game; from = new BinaryReader(stream = new MemoryStream(data), Encoding.UTF8); words = new string[Fits(from.ReadInt32())]; for (int i = 0; i < words.Length; i++) words[i] = from.ReadString();
         }
+
+        /// <summary>No list can have more entries than there is data left.</summary>
+        int Fits(int n) => n >= 0 && n <= stream.Length - stream.Position ? n : throw new InvalidDataException("bad count");
 
         /// <summary>The same things in the same order as when the game was saved.</summary>
         public void Introduce(object actor) => numbers[++actors * 2] = actor;
@@ -46,7 +49,7 @@ namespace HearthAndDominion
                 case Form.Maybe: return from.ReadBoolean() ? Get(Nullable.GetUnderlyingType(t), null) : null;
                 case Form.Array:
                     {
-                        int n = Number() - 1; if (n < 0) return null; var item = t.GetElementType(); if (item == typeof(byte)) return from.ReadBytes(n); if (item == typeof(float)) { var floats = new float[n]; Buffer.BlockCopy(from.ReadBytes(n * 4), 0, floats, 0, n * 4); return floats; }
+                        int n = Number() - 1; if (n < 0) return null; var item = t.GetElementType(); if (item == typeof(byte)) return from.ReadBytes(Fits(n)); if (item == typeof(float)) { var floats = new float[Fits(n * 4) / 4]; Buffer.BlockCopy(from.ReadBytes(n * 4), 0, floats, 0, n * 4); return floats; }
                         var read = Many(item, n); var a = Array.CreateInstance(item, n); for (int i = 0; i < n; i++) a.SetValue(read[i], i); return a;
                     }
                 case Form.List: { int n = Number() - 1; if (n < 0) return null; var list = (IList)(now ?? Activator.CreateInstance(t)); list.Clear(); foreach (var v in Many(t.GetGenericArguments()[0], n)) list.Add(v); return list; }

@@ -31,7 +31,7 @@ namespace HearthAndDominion
             ageText.text = work ? $"Age {Balance.Roman(work.Info.Age)}: {work.Title} {work.Progress * 100:0}%" : last ? "V of V, the last age" : !lit ? $"I of V, {me.Civ.Name}" : ready ? $"Ready for age {next}! Point here" : $"For age {next}: {string.Join(", ", missing.Take(2))}{(missing.Count > 2 ? " ..." : "")}"; ageBox.EnableInClassList("ready", ready);
             if (ready && announced != me.NextAge) { announced = me.NextAge; Toast($"You can reach the {Balance.AgeName(me.NextAge)}! Point at the age at the top and choose a landmark."); }
             if (!Visible(agePanel)) return; if (shownAge != me.Age) { shownAge = me.Age; BuildNeeds(me, last); }
-            if (last) { ageNext.text = "Dominion Age (V of V)"; ageHow.text = "You have reached the last age. Destroy the rival's Hearth and all landmarks to win."; return; }
+            if (last) { ageNext.text = "Dominion Age (V of V)"; ageHow.text = $"You have reached the last age. Destroy {Rival}'s Hearth and all landmarks to win."; return; }
             ageNext.text = $"Next: {Balance.AgeName(me.NextAge)} ({next} of V)";
             ageHow.text = work ? $"{work.Title} is {work.Progress * 100:0}% done, with {work.Builders} villager{(work.Builders == 1 ? "" : "s")} at work. {(work.Builders == 0 ? "Select villagers and right click it to go on." : "More villagers build faster.")}" : !lit ? "First found your Hearth. Then one landmark brings you to the next age." : ready ? "Everything is there. Click one of the two landmarks, then choose a flat place near your Hearth." : "Build one landmark to get there. It needs:";
             foreach (var (text, row, kind) in needRows)

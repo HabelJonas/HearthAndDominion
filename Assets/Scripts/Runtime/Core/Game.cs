@@ -15,7 +15,11 @@ namespace HearthAndDominion
         [field: Unsaved] public MatchSetup Setup { get; private set; }
         public int Seed => Setup.Seed;
         [field: Unsaved] public IslandMap Map { get; private set; }
-        [field: Unsaved] public FogOfWar Fog { get; private set; }
+        /// <summary>What the person at this screen sees. On the computer of a host there is another one for a friend who plays against them.</summary>
+        public FogOfWar Fog => eyes[Seat]; [Unsaved] readonly FogOfWar[] eyes = new FogOfWar[2];
+        /// <summary>Which people the person at this screen leads. Set before the match begins.</summary>
+        [Unsaved] public int Seat;
+        public bool Knows(Player p, Vector3 at) => p.KnowsMap || (eyes[p.Index] ?? Fog).IsExplored(at);
         public WorldView World { get; private set; }
         public readonly List<Player> Players = new();
         /// <summary>Owner of all animals. Not one of the players.</summary>
@@ -23,7 +27,8 @@ namespace HearthAndDominion
         public readonly List<ResourceNode> Nodes = new();
         public readonly List<Herd> Herds = new();
         public readonly List<Relic> Relics = new();
-        public Player Human => Players[0];
+        /// <summary>The people of the person at this screen.</summary>
+        public Player Human => Players[Seat];
         public float Clock { get; private set; }
         [field: Unsaved] public bool Running { get; private set; }
         public event Action<string> Message;
@@ -42,10 +47,18 @@ namespace HearthAndDominion
         public readonly List<ComputerPlayer> Computers = new();
         float fogTimer, fadeTimer, ruleTimer;
         public int Roll(int max) => random.Next(max);
-        int lastId; public int NextId() => ++lastId;
+        int lastId, lastThing; public int NextId() => ++lastId;
+        /// <summary>Numbers for sources and crates, so that two computers can speak about the same one.</summary>
+        public int NextThing() => ++lastThing;
+        [Unsaved] readonly Dictionary<int, Entity> everyone = new();
+        /// <summary>Null when nobody has this number any more.</summary>
+        public Entity Find(int id) => everyone.TryGetValue(id, out var e) && e ? e : null;
+        [Unsaved] readonly Dictionary<int, ResourceNode> sources = new();
+        public ResourceNode FindSource(int id) => sources.TryGetValue(id, out var n) && n ? n : null;
+        public void Used(ResourceNode n) { Nodes.Remove(n); if (!n.Owner) { sources.Remove(n.Id); Echo?.Used(n); } }
 
         void Awake() => Current = this;
-        void OnDestroy() { Fog?.Dispose(); if (Current == this) Current = null; }
+        void OnDestroy() { foreach (var e in eyes) e?.Dispose(); if (Current == this) Current = null; }
 
         public void Begin(int seed, bool computerControlsHuman = false) => Begin(new MatchSetup { Seed = seed, ComputerControlsHuman = computerControlsHuman });
         public void Begin(MatchSetup setup)
@@ -61,30 +74,36 @@ namespace HearthAndDominion
                 ship.transform.rotation = Quaternion.LookRotation(-new Vector3(Map.Starts[i].x, 0, Map.Starts[i].z).normalized);
             }
             for (int i = 0; i < Balance.FlotsamCount; i++) AddFlotsam(i < 4 ? Map.Starts[i % 2] : null);
-            Computers.Add(new ComputerPlayer(this, Players[1], setup.Difficulty)); if (setup.ComputerControlsHuman) { Players[0].KnowsMap = true; Computers.Add(new ComputerPlayer(this, Players[0], setup.Difficulty)); }
+            if (!setup.Versus) Computers.Add(new ComputerPlayer(this, Players[1], setup.Difficulty)); if (setup.ComputerControlsHuman) { Players[0].KnowsMap = true; Computers.Add(new ComputerPlayer(this, Players[0], setup.Difficulty)); }
             Open();
         }
         /// <summary>The land, the sea and the peoples, still without anything that lives.</summary>
         void Build()
         {
-            Fog = new FogOfWar(); World = new GameObject("World").AddComponent<WorldView>(); World.transform.SetParent(transform, false); World.Build(Map, Assets); Effects = new GameObject("Effects").AddComponent<Effects>(); Effects.transform.SetParent(transform, false); Effects.Setup(Assets.Paint, Assets.Cloud); Effects.Glow = Assets.Bars;
-            Players.Add(new Player(this, 0, "You", new Color(.09f, .27f, .58f), true, Civilization.Of(Setup.Human))); Players.Add(new Player(this, 1, "Rival", new Color(.66f, .09f, .06f), false, Civilization.Of(Setup.Rival))); Wild = new Player(this, 2, "Wild", Color.gray, false, null);
-            nature = new GameObject("Nature").transform; nature.SetParent(transform, false);
+            eyes[0] = new FogOfWar(Seat == 0); if (Setup.Versus || Seat == 1) eyes[1] = new FogOfWar(Seat == 1); World = new GameObject("World").AddComponent<WorldView>(); World.transform.SetParent(transform, false); World.Build(Map, Assets); Effects = new GameObject("Effects").AddComponent<Effects>(); Effects.transform.SetParent(transform, false); Effects.Setup(Assets.Paint, Assets.Cloud); Effects.Glow = Assets.Bars;
+            Players.Add(new Player(this, 0, "You", new Color(.09f, .27f, .58f), true, Civilization.Of(Setup.Human))); Players.Add(new Player(this, 1, "Rival", new Color(.66f, .09f, .06f), Setup.Versus, Civilization.Of(Setup.Rival))); Wild = new Player(this, 2, "Wild", Color.gray, false, null);
+            nature = new GameObject("Nature").transform; nature.SetParent(transform, false); if (Session.Current) Session.Current.Introduce(this);
         }
         void Open() { Running = true; UpdateFog(); Fog.Fade(10); Started?.Invoke(); }
+        /// <summary>A person takes over this people, or leaves it to the computer.</summary>
+        public void Occupy(int side, bool person)
+        {
+            var p = Players[side]; if (p.IsHuman == person || side == 0) return; p.IsHuman = Setup.Versus = person; p.KnowsMap = !person; Computers.RemoveAll(c => c.Me == p);
+            if (person) { p.Handicap = 1; eyes[side] ??= new FogOfWar(side == Seat); eyes[side].Recalculate(p); } else Computers.Add(new ComputerPlayer(this, p, Setup.Difficulty));
+        }
         [Unsaved] readonly List<(DecorSpawn what, int handle)> decor = new(); Transform nature;
 
         public ResourceNode AddNode(NodeSpawn spawn, float growth = 1)
         {
-            var node = new GameObject(spawn.Model).AddComponent<ResourceNode>(); node.transform.SetParent(nature, false); node.Setup(this, spawn, growth); Nodes.Add(node); if (growth < 1) living.Add(node); return node;
+            var node = new GameObject(spawn.Model).AddComponent<ResourceNode>(); node.transform.SetParent(nature, false); node.Setup(this, spawn, growth); Nodes.Add(node); sources[node.Id] = node; if (growth < 1) living.Add(node); Echo?.Born(node); return node;
         }
 
         /// <summary>Something to look at that a building may replace.</summary>
-        public void AddDecor(DecorSpawn d) => decor.Add((d, World.Forest.Add(d.Model, d.Position, d.Size, d.Turn, d.Model is "Rock" or "RockLarge" or "Bush" or "BushDry" or "Log" or "Stump")));
+        public void AddDecor(DecorSpawn d) { Echo?.Born(d); decor.Add((d, World.Forest.Add(d.Model, d.Position, d.Size, d.Turn, d.Model is "Rock" or "RockLarge" or "Bush" or "BushDry" or "Log" or "Stump"))); }
         Relic AddRelic(Vector3 at) { var relic = new GameObject("Relic").AddComponent<Relic>(); relic.transform.SetParent(transform, false); relic.Setup(this, at); Relics.Add(relic); return relic; }
 
         public ResourceNode AddCarcass(Animal a) { var node = AddCarcass(new NodeSpawn(a.Info.Model, ResourceKind.Food, a.transform.position, a.Meat), (a.Info.Scale, a.transform.eulerAngles.y), a.GiveBody()); node.SetShown(Fog.IsExplored(a.transform.position)); return node; }
-        ResourceNode AddCarcass(NodeSpawn spawn, (float, float) lying, Limbs body) { var node = new GameObject("Carcass").AddComponent<ResourceNode>(); node.transform.SetParent(nature, false); node.Setup(this, spawn, 1, lying, body); Nodes.Add(node); return node; }
+        ResourceNode AddCarcass(NodeSpawn spawn, (float, float) lying, Limbs body) { var node = new GameObject("Carcass").AddComponent<ResourceNode>(); node.transform.SetParent(nature, false); node.Setup(this, spawn, 1, lying, body); Nodes.Add(node); sources[node.Id] = node; Echo?.Know(node); return node; }
 
         void AddFlotsam(Vector3? near = null)
         {
@@ -93,10 +112,10 @@ namespace HearthAndDominion
                 float a = (float)random.NextDouble() * Mathf.PI * 2, d = 55 + (float)random.NextDouble() * 70; var p = near is { } n ? n + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d : new Vector3((float)random.NextDouble() - .5f, 0, (float)random.NextDouble() - .5f) * (IslandMap.Size - 120); p.y = 0;
                 if (!Map.Nav.IsSailable(p) || !Map.Nav.SameRegion(p, Map.Starts[0]) || Flotsam.Exists(f => Flat(f.transform.position, p) < 45)) continue;
                 bool seen = false; foreach (var o in Players) foreach (var s in o.Ships) seen |= Flat(s.transform.position, p) < 45; if (seen) continue;
-                var go = new GameObject("Flotsam").AddComponent<Flotsam>(); go.transform.SetParent(transform, false); go.transform.position = p; var kind = Balance.Resources[random.Next(4)]; go.Setup(this, kind, kind == ResourceKind.Wood ? 50 : kind == ResourceKind.Stone ? 30 : 40); Flotsam.Add(go); return;
+                var go = new GameObject("Flotsam").AddComponent<Flotsam>(); go.transform.SetParent(transform, false); go.transform.position = p; var kind = Balance.Resources[random.Next(4)]; go.Setup(this, kind, kind == ResourceKind.Wood ? 50 : kind == ResourceKind.Stone ? 30 : 40); Flotsam.Add(go); Echo?.Born(go); return;
             }
         }
-        public Flotsam AddFlotsam(Vector3 at, ResourceKind kind, int amount) { var go = new GameObject("Flotsam").AddComponent<Flotsam>(); go.transform.SetParent(transform, false); go.transform.position = at; go.Setup(this, kind, amount); Flotsam.Add(go); go.SetShown(Fog.IsVisible(at)); return go; }
+        public Flotsam AddFlotsam(Vector3 at, ResourceKind kind, int amount) { var go = new GameObject("Flotsam").AddComponent<Flotsam>(); go.transform.SetParent(transform, false); go.transform.position = at; go.Setup(this, kind, amount); Flotsam.Add(go); go.SetShown(Fog.IsVisible(at)); Echo?.Born(go); return go; }
 
         /// <summary>Height of the ground or of a pier, whichever is higher.</summary>
         public float FloorAt(Vector3 p) { float h = Mathf.Max(-1.1f, Map.HeightAt(p)); foreach (var d in decks) if (d.Contains(p)) h = Mathf.Max(h, d.Height); return h; }
@@ -105,18 +124,18 @@ namespace HearthAndDominion
         public bool SameLand(Vector3 a, Vector3 b) => Map.Nav.SameRegion(Footing(a), Footing(b));
         public bool OnDeck(Vector3 p, out Vector3 landEnd) { foreach (var d in decks) if (d.Contains(p)) { landEnd = d.LandEnd; return true; } landEnd = p; return false; }
         public void AddDeck(Deck deck) => decks.Add(deck);
-        public void Popup(Player player, Vector3 at, string text, ResourceKind kind, bool gain) { if (player.IsHuman) PopupShown?.Invoke(at, text, kind, gain); }
+        public void Popup(Player player, Vector3 at, string text, ResourceKind kind, bool gain) { if (IsReplica) return; if (player == Human) PopupShown?.Invoke(at, text, kind, gain); if (player.IsHuman) Echo?.Popup(player, at, text, kind, gain); }
 
         public T Spawn<T>(string name, Player owner, Vector3 position) where T : Entity
         {
-            var e = new GameObject($"{name} ({owner.Name})").AddComponent<T>(); e.transform.SetParent(transform, false); e.transform.position = position; e.Attach(this, owner); owner.Entities.Add(e); return e;
+            var e = new GameObject($"{name} ({owner.Name})").AddComponent<T>(); e.transform.SetParent(transform, false); e.transform.position = position; e.Attach(this, owner); owner.Entities.Add(e); everyone[e.Id] = e; return e;
         }
 
         /// <summary>One place that knows which class each kind of unit is.</summary>
         public Unit SpawnUnit(Player owner, UnitKind kind, Vector3 at) => SpawnUnit(owner, kind, at, owner.Info(kind));
         Unit SpawnUnit(Player owner, UnitKind kind, Vector3 at, UnitInfo info)
         {
-            Unit u = kind switch { UnitKind.Villager or UnitKind.Hunter => Spawn<Villager>(info.Name, owner, at), UnitKind.Monk => Spawn<Monk>(info.Name, owner, at), UnitKind.Transport or UnitKind.Warship or UnitKind.Hearthbearer => Spawn<Ship>(info.Name, owner, at), _ => Spawn<Soldier>(info.Name, owner, at) }; u.Setup(kind, info); return u;
+            Unit u = kind switch { UnitKind.Villager or UnitKind.Hunter => Spawn<Villager>(info.Name, owner, at), UnitKind.Monk => Spawn<Monk>(info.Name, owner, at), UnitKind.Transport or UnitKind.Warship or UnitKind.Hearthbearer => Spawn<Ship>(info.Name, owner, at), _ => Spawn<Soldier>(info.Name, owner, at) }; u.Setup(kind, info); Echo?.Born(u); return u;
         }
 
         [Unsaved] readonly System.Diagnostics.Stopwatch watch = new();
@@ -125,7 +144,7 @@ namespace HearthAndDominion
         void Update()
         {
             if (!Running) return;
-            watch.Restart(); Tick(Mathf.Min(Time.deltaTime, .1f)); TickMilliseconds = watch.Elapsed.TotalMilliseconds;
+            watch.Restart(); if (IsReplica) Replica.Step(Time.unscaledDeltaTime); else Tick(Mathf.Min(Time.deltaTime, .1f)); TickMilliseconds = watch.Elapsed.TotalMilliseconds;
             if ((fadeTimer += Time.deltaTime) > .04f) { Fog.Fade(fadeTimer); fadeTimer = 0; }
         }
 
@@ -134,7 +153,7 @@ namespace HearthAndDominion
             Clock += dt;
             foreach (var p in Players) { p.Tick(dt); for (int i = 0; i < p.Entities.Count; i++) if (p.Entities[i].Present) p.Entities[i].Tick(dt); }
             for (int i = 0; i < Wild.Entities.Count; i++) if (Wild.Entities[i].Alive) Wild.Entities[i].Tick(dt); foreach (var h in Herds) h.Tick(dt);
-            for (int i = living.Count - 1; i >= 0; i--) if (!living[i] || living[i].Amount <= 0) living.RemoveAt(i); else if (living[i].Live(dt)) living.RemoveAt(i);
+            GrowTrees(dt);
             if (Flotsam.Count < Balance.FlotsamCount && (flotsamTimer += dt) > Balance.FlotsamSeconds) { flotsamTimer = 0; AddFlotsam(); }
             TickShots(dt); KeepApart(dt); Bury();
             foreach (var c in Computers) if (!c.Me.Defeated && Winner == null) c.Tick(dt);
@@ -142,31 +161,36 @@ namespace HearthAndDominion
             if ((ruleTimer += dt) > 1) { ruleTimer = 0; CheckEnd(); }
         }
 
+        void GrowTrees(float dt) { for (int i = living.Count - 1; i >= 0; i--) if (!living[i] || living[i].Amount <= 0) living.RemoveAt(i); else if (living[i].Live(dt)) living.RemoveAt(i); }
+
         /// <summary>A people is beaten when its Hearth and all its landmarks are gone.</summary>
         void CheckEnd()
         {
             foreach (var p in Players)
             {
                 if (p.Defeated || Winner != null) continue; if (p.Home) p.Founded = true; bool alive = p.Home || p.Buildings.Any(b => b.Kind == BuildingKind.Hearth || b.Info.Landmark) || (!p.Founded && p.Ships.Any(s => s.Kind == UnitKind.Hearthbearer)); if (alive) continue;
-                p.Defeated = true; Winner = Players.First(o => o != p); Notify(Human, p.IsHuman ? "Your last fire has gone out." : "The rival's last fire has gone out. The sea is yours!"); Ended?.Invoke();
+                p.Defeated = true; Winner = Players.First(o => o != p); foreach (var o in Players) Notify(o, o == p ? "Your last fire has gone out." : $"{p.Person ?? "The rival"}'s last fire has gone out. The sea is yours!"); Echo?.End(Winner); Ended?.Invoke();
             }
         }
 
         void UpdateFog()
         {
-            Fog.Recalculate(Human);
+            for (int i = 0; i < 2; i++) if (i == Seat || !IsReplica && Players[i].IsHuman) eyes[i]?.Recalculate(Players[i]);
             foreach (var n in Nodes) n.SetShown(Fog.IsExplored(n.Position));
             foreach (var f in Flotsam) f.SetShown(Fog.IsVisible(f.transform.position));
             foreach (var r in Relics) r.SetShown(Fog.IsExplored(r.transform.position), Fog.IsVisible(r.transform.position));
-            foreach (var p in Players) if (!p.IsHuman) foreach (var e in p.Entities) e.UpdateSeen(Fog.IsVisible(e.transform.position)); foreach (var e in Wild.Entities) e.UpdateSeen(Fog.IsVisible(e.transform.position));
+            foreach (var p in Players) if (p != Human) foreach (var e in p.Entities) e.UpdateSeen(Fog.IsVisible(e.transform.position)); else if (!IsReplica && eyes[1 - Seat] is { } theirs) foreach (var e in p.Entities) if (e is Building b) b.Noticed(theirs.IsVisible(b.transform.position)); foreach (var e in Wild.Entities) e.UpdateSeen(Fog.IsVisible(e.transform.position));
         }
 
-        public void Notify(Player player, string text) { if (player is { IsHuman: true }) Message?.Invoke(text); }
-        public void AgeReached(Player p) { Notify(p, $"You reached the {Balance.AgeName(p.Age)}!"); if (!p.IsHuman) Notify(Human, $"Your rival has reached the {Balance.AgeName(p.Age)}."); AgeUp?.Invoke(p); }
+        /// <summary>A message for the person who leads this people, wherever they sit.</summary>
+        public void Notify(Player player, string text) { if (player is not { IsHuman: true } || IsReplica) return; if (player == Human) Message?.Invoke(text); Echo?.Say(player, text); }
+        /// <summary>Lets the other side know what this people does.</summary>
+        public void Spread(Player about, string what) { foreach (var p in Players) if (p != about) Notify(p, about.Called + what); }
+        public void AgeReached(Player p) { Notify(p, $"You reached the {Balance.AgeName(p.Age)}!"); Spread(p, $" has reached the {Balance.AgeName(p.Age)}."); AgeUp?.Invoke(p); }
         public void Finished(Building b)
         {
             if (b.Kind == BuildingKind.Hearth) Notify(b.Owner, "Your Hearth is lit. Create villagers to start your settlement!"); else Notify(b.Owner, $"{b.Title} finished.");
-            if (b.Info.Landmark) { if (!b.Owner.IsHuman) Notify(Human, $"Your rival has completed the {b.Title}."); b.Owner.Reach(b.Info.Age); }
+            if (b.Info.Landmark) { Spread(b.Owner, $" has completed the {b.Title}."); b.Owner.Reach(b.Info.Age); }
         }
         public void Trained(Building at, Unit u) { if (u is not Villager) Notify(at.Owner, $"{u.Title} ready."); }
 
@@ -188,7 +212,7 @@ namespace HearthAndDominion
         {
             var info = Balance.Buildings[kind]; reason = WhyNot(player, kind); if (reason != null) return false;
             if (!player.Stock.Has(info.Cost)) reason = "Not enough resources";
-            else if (!player.KnowsMap && !Fog.IsExplored(p)) reason = "Unexplored";
+            else if (!Knows(player, p)) reason = "Unexplored";
             else if (!Settled(player, p)) reason = "Bring villagers to this island first";
             if (reason != null) return false;
             if (Map.OnBridge(p, Mathf.Max(info.Foot.x, info.Foot.y))) { reason = "The land bridge must stay free"; return false; }
@@ -229,7 +253,7 @@ namespace HearthAndDominion
         public Building PlaceBuilding(Player player, BuildingKind kind, Vector3 p, Quaternion rotation, bool clear = false)
         {
             if (kind == BuildingKind.Hearth || !CanPlace(player, kind, p, rotation, out _, clear) || !player.Stock.Pay(Balance.Buildings[kind].Cost)) return null;
-            var b = Construct(player, kind, p, rotation, Balance.AtShore(kind) ? 1.6f : Mathf.Max(1.6f, Map.HeightAt(p))); if (b.Info.Landmark && !player.IsHuman) Notify(Human, $"Your rival has started to build the {b.Title}."); return b;
+            var b = Construct(player, kind, p, rotation, Balance.AtShore(kind) ? 1.6f : Mathf.Max(1.6f, Map.HeightAt(p))); if (b.Info.Landmark) Spread(player, $" has started to build the {b.Title}."); return b;
         }
 
         Building Construct(Player player, BuildingKind kind, Vector3 p, Quaternion rotation, float level)
@@ -241,7 +265,7 @@ namespace HearthAndDominion
             foreach (var n in Nodes) if (!n.Owner && Flat(n.Position, p) < pad * 1.6f) n.Settle();
             var b = Spawn<Building>(info.Name, player, p); b.transform.rotation = rotation; b.Setup(kind); Map.Nav.Block(b.Foot);
             foreach (var side in Sides) foreach (var e in side.Entities) if (e is Unit { Present: true } u && u is not Ship && b.Foot.Solid && b.Foot.Contains(u.transform.position, .4f)) u.transform.position = Map.OnGround(b.Foot.Edge(u.transform.position, .6f)); // nobody gets walled in
-            return b;
+            Echo?.Born(b, level); return b;
         }
 
         public void RemoveBuilding(Building b) { Map.Nav.Unblock(b.Foot); decks.RemoveAll(d => d.Owner == b); if (b.Owner.Hearth == b) b.Owner.Hearth = null; }
@@ -252,7 +276,7 @@ namespace HearthAndDominion
             foreach (var n in Nodes)
             {
                 if (n.Kind != kind || n == except || (meatOnly && !n.IsCarcass)) continue; float d = Flat(n.Position, near); if (d >= bd || !n.HasRoom || (n.Owner && n.Owner.Owner != player)) continue;
-                if (!SameLand(n.Owner ? n.Owner.transform.position : n.Position, near) || (!player.KnowsMap && !Fog.IsExplored(n.Position))) continue;
+                if (!SameLand(n.Owner ? n.Owner.transform.position : n.Position, near) || !Knows(player, n.Position)) continue;
                 bd = d; best = n;
             }
             return best;
@@ -262,7 +286,7 @@ namespace HearthAndDominion
         public Animal FindPrey(Player player, Vector3 near, float range, bool hunter)
         {
             Animal best = null; float bd = range;
-            foreach (var e in Wild.Entities) { if (e is not Animal { Alive: true } a || (!hunter && a.Animal_ != AnimalKind.Deer)) continue; float d = Flat(a.transform.position, near) + (a.Animal_ == AnimalKind.Wolf ? 25 : 0) + (a.Herd.Members.Count < 3 ? 20 : 0); if (d < bd && SameLand(a.transform.position, near) && (player.KnowsMap || Fog.IsExplored(a.transform.position))) { bd = d; best = a; } }
+            foreach (var e in Wild.Entities) { if (e is not Animal { Alive: true } a || (!hunter && a.Animal_ != AnimalKind.Deer)) continue; float d = Flat(a.transform.position, near) + (a.Animal_ == AnimalKind.Wolf ? 25 : 0) + (a.Herd.Members.Count < 3 ? 20 : 0); if (d < bd && SameLand(a.transform.position, near) && Knows(player, a.transform.position)) { bd = d; best = a; } }
             return best;
         }
 

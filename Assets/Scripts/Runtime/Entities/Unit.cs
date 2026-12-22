@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HearthAndDominion
 {
     /// <summary>Everything that moves: people, animals and ships. Walking, fighting and boarding ships are shared.</summary>
-    public abstract class Unit : Entity
+    public abstract partial class Unit : Entity
     {
         [field: Unsaved] public UnitKind Kind { get; private set; }
         [field: Unsaved] public UnitInfo Info { get; private set; }
@@ -100,8 +100,8 @@ namespace HearthAndDominion
         protected void Cool(float dt) { cooldown -= dt; if (windup >= 0 && (windup -= dt) < 0) Strike(struck); }
         void Strike(Entity t)
         {
-            if (!t.Here()) return; float power = Power(t); if (Info.Charge > 1 && Run > 9) { power *= Info.Charge; Game.Effects.Burst(t.transform.position + Vector3.up * 1.5f, new Color(1, .9f, .6f), 8, 6); }
-            Run = 0; if (Reach > 6) Game.Shoot(this, transform.position + Vector3.up * Height * .55f, t, power, Info.Missile); else Game.Blow(this, t, power, Info.Splash);
+            if (!t.Here()) return; float power = Power(t); bool charge = Info.Charge > 1 && Run > 9; if (charge) power *= Info.Charge;
+            Run = 0; if (Reach > 6) Game.Shoot(this, transform.position + Vector3.up * Height * .55f, t, power, Info.Missile); else Game.Blow(this, t, power, Info.Splash, charge);
         }
 
         /// <summary>Walks into range and fights. False when the target is gone or cannot be reached.</summary>

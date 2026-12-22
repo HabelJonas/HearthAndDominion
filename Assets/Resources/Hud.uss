@@ -182,3 +182,23 @@
 .save-list .unity-base-slider__dragger:hover { background-color: var(--gold); }
 .saves .buttons { margin-top: 4px; }
 .big:disabled { opacity: 0.4; }
+.start .big { padding-left: 25px; padding-right: 25px; }
+.setting-name.wide { width: 120px; }
+.ways { flex-direction: row; justify-content: space-between; margin: 18px 0 6px 0; }
+.way { width: 405px; margin: 0; padding: 20px 22px 22px 22px; background-color: rgba(255, 255, 255, 0.06); border-width: 2px; border-color: rgba(255, 255, 255, 0.14); border-radius: 10px; color: var(--cream); align-items: stretch; -unity-text-align: middle-left; }
+.way:hover { background-color: rgba(240, 196, 104, 0.2); border-color: var(--gold); }
+.way .title { font-size: 26px; }
+.way .status { font-size: 17px; }
+.invite { margin-top: 4px; padding: 6px 16px 13px 16px; background-color: rgba(240, 196, 104, 0.1); border-radius: 9px; }
+.code { font-size: 29px; margin-right: 18px; letter-spacing: 1px; -unity-font-definition: resource("Fonts/HudBold"); }
+.friend { font-size: 20px; white-space: normal; margin: 12px 0 4px 0; color: var(--muted); }
+.friend.here { color: #8fe088; }
+.join-go { margin: 0 0 0 12px; }
+.nearby { height: 230px; margin: 2px 0 6px 0; }
+.nearby .save { padding: 11px 16px; }
+.option:disabled { opacity: 0.4; }
+.save-note.bad { color: #ff9a80; }
+.notice { position: absolute; top: 240px; left: 50%; translate: -50% 0; max-width: 760px; padding: 14px 22px; align-items: center; background-color: rgba(16, 25, 34, 0.96); }
+.notice-text { font-size: 21px; white-space: normal; -unity-text-align: middle-center; -unity-font-definition: resource("Fonts/HudBold"); }
+.notice .option { margin: 11px 6px 0 6px; }
+.saves .choice { margin-right: 24px; }

@@ -4,9 +4,13 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    public sealed class Player
+    public sealed partial class Player
     {
-        [Unsaved] public readonly int Index; [Unsaved] public readonly string Name; [Unsaved] public readonly Color Color; [Unsaved] public readonly bool IsHuman; [Unsaved] public readonly Civilization Civ;
+        [Unsaved] public readonly int Index; [Unsaved] public string Name; [Unsaved] public readonly Color Color; [Unsaved] public bool IsHuman; [Unsaved] public readonly Civilization Civ;
+        /// <summary>The name of the person who leads this people, when two people play.</summary>
+        [Unsaved] public string Person;
+        /// <summary>For sentences to the other side: "Your rival has ...", or the name of a friend.</summary>
+        public string Called => Person ?? "Your rival";
         /// <summary>The owner of all animals has no people of its own.</summary>
         public bool IsWild => Civ == null;
         public readonly Stockpile Stock = new(Balance.ShipSupplies);
@@ -23,7 +27,7 @@ namespace HearthAndDominion
         {
             var t = Balance.Trades[trade]; float gold = PriceOf(trade); if (WhyNotTrade() != null || !Stock.Pay(TradeCost(trade))) return false; Stock.Add(t.Sell ? ResourceKind.Gold : t.Kind, t.Sell ? gold : t.Amount); prices[trade] = Mathf.Clamp(prices[trade] * (t.Sell ? 1 - Balance.TradeStep : 1 + Balance.TradeStep), .2f, 4); return true;
         }
-        /// <summary>Only the human is limited to resources they have discovered.</summary>
+        /// <summary>Only people are limited to resources they have discovered.</summary>
         public bool KnowsMap;
         readonly Game game; readonly Dictionary<Material, Material> teamMaterials = new();
 

@@ -40,7 +40,7 @@ namespace HearthAndDominion
 
         void SettingKeys()
         {
-            var k = Keyboard.current; if (k == null) return; if (k.escapeKey.wasPressedThisFrame && !Game.Running) { if (Visible(saves)) ShowSaves(false); else if (Visible(settings)) ShowSettings(false); } if (Typing) return;
+            var k = Keyboard.current; if (k == null) return; if (k.escapeKey.wasPressedThisFrame && !Game.Running) { if (Visible(saves)) ShowSaves(false); else if (Visible(settings)) ShowSettings(false); else FriendsBack(); } if (Typing) return;
             if (k.mKey.wasPressedThisFrame) { Settings.Music = !Settings.Music; Settings.Save(); if (Game.Running && !Blocking) Toast(Settings.Music ? "Music on" : "Music off"); }
         }
     }

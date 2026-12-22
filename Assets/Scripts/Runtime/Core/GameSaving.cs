@@ -36,16 +36,17 @@ namespace HearthAndDominion
         /// <summary>Everything other things can point at, always in the same order.</summary>
         IEnumerable<object> Actors()
         {
-            yield return this; foreach (var p in Sides) yield return p; yield return Fog; yield return World.Paths;
+            yield return this; foreach (var p in Sides) yield return p; yield return eyes[0]; if (Setup.Versus) yield return eyes[1]; yield return World.Paths;
             foreach (var b in Houses) { yield return b; yield return b.Foot; if (b.Source) yield return b.Source; if (b.Field) yield return b.Field; }
             foreach (var u in Units) yield return u; foreach (var n in Nodes) if (!n.Owner) yield return n; foreach (var r in Relics) yield return r; foreach (var f in Flotsam) yield return f;
         }
         static IEnumerable<(Type type, List<object> rows)> Tables(IEnumerable<object> actors) => actors.Where(a => a is not Footprint).GroupBy(a => a.GetType()).Select(g => (g.Key, g.ToList()));
 
+        public Outlook Note() { var o = new Outlook(); Noting?.Invoke(o); return o; }
         /// <summary>Call this between two steps of the game, never inside of one.</summary>
         public byte[] Save()
         {
-            var outlook = new Outlook(); Noting?.Invoke(outlook); int Side(Entity e) => e.Owner.Index;
+            var outlook = Note(); int Side(Entity e) => e.Owner.Index;
             var bones = new Skeleton
             {
                 Setup = Setup, Land = Map.Sample, Works = Map.Works, Ages = Players.ConvertAll(p => p.Age), Decor = decor.ConvertAll(d => d.what),
@@ -71,7 +72,7 @@ namespace HearthAndDominion
             foreach (var r in bones.Relics) AddRelic(r.Shrine).transform.localPosition = r.At; foreach (var c in bones.Crates) AddFlotsam(c.At, c.Kind, c.Amount); foreach (var d in bones.Decor) AddDecor(d);
 
             var actors = Actors().ToList(); foreach (var a in actors) from.Introduce(a); var tables = Tables(actors).ToList(); if (from.Get<int>() != tables.Count) throw new System.IO.InvalidDataException("Something is missing in this match."); foreach (var (type, rows) in tables) from.Rows(type, rows); Outlook = from.Get<Outlook>();
-            foreach (var p in Sides) p.Recount(); World.Paths.Restored(); foreach (var a in actors) if (a is Entity e) e.Restored(); else if (a is ResourceNode n) n.Restored(); foreach (var s in shots) s.Body = Missile(s.Model, s.Owner); Open();
+            foreach (var p in Sides) p.Recount(); World.Paths.Restored(); foreach (var a in actors) if (a is Entity e) e.Restored(); else if (a is ResourceNode n) n.Restored(); foreach (var s in shots) s.Body = Missile(s.Model, s.Owner); sources.Clear(); foreach (var n in Nodes) if (!n.Owner) sources[n.Id] = n; if (IsReplica) Outlook = Replica.Begin(this); Open();
         }
 
         /// <summary>A match to go on with as soon as the scene is loaded again.</summary>
@@ -80,8 +81,8 @@ namespace HearthAndDominion
         public static string LoadProblem;
         void Start()
         {
-            if (Pending is not { } match) return; Pending = null; try { Resume(match); MatchSetup.Next = new MatchSetup { Human = Setup.Human, Rival = Setup.Rival, Difficulty = Setup.Difficulty }; }
-            catch (Exception e) { Debug.LogWarning("Loading failed: " + e); LoadProblem = e is InvalidOperationException ? e.Message : "This game cannot be loaded."; UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex); }
+            if (Pending is not { } match) return; Pending = null; try { if (Session.Current) Session.Current.Prepare(this); Resume(match); if (!IsReplica && Setup.Versus && !(Session.Current && Session.Current.IsHost)) Occupy(1, false); if (!IsReplica) MatchSetup.Next = new MatchSetup { Human = Setup.Human, Rival = Setup.Rival, Difficulty = Setup.Difficulty }; }
+            catch (Exception e) { Debug.LogWarning("Loading failed: " + e); LoadProblem = e is InvalidOperationException ? e.Message : "This game cannot be loaded."; if (IsReplica && Session.Current) { LoadProblem = null; Session.Current.Fail("The match of your friend cannot be shown here. Do you both have the same version of the game?"); } UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex); }
         }
 
         /// <summary>For the test that nobody forgets a field.</summary>

@@ -3,7 +3,7 @@ using UnityEngine;
 namespace HearthAndDominion
 {
     /// <summary>Orders for everyone who fights: march, attack on the way, attack one target or hold the ground.</summary>
-    public abstract class Fighter : Unit
+    public abstract partial class Fighter : Unit
     {
         protected enum Order { None, March, AttackMove, Attack }
         protected Order order; protected Vector3 post; Entity target, foe; Vector3 goal; float look; public bool Holds { get; private set; }
@@ -46,7 +46,7 @@ namespace HearthAndDominion
         }
     }
 
-    public sealed class Soldier : Fighter
+    public sealed partial class Soldier : Fighter
     {
         float ranks; int neighbours;
         /// <summary>Hoplites stand shield to shield: up to 3 more armor.</summary>

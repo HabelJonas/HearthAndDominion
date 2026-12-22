@@ -15,7 +15,7 @@ namespace HearthAndDominion
         const float AutosaveSeconds = 300;
         VisualElement saves, saveRow, below; ScrollView saveList; Label saveTitle, saveNote, pauseNote, loading; TextField saveName; Button saveGo, saveDelete, resume; readonly List<(SavedGame game, Button row)> savedGames = new(); readonly List<Texture2D> photos = new(); SavedGame chosen; bool toSave, sure; float sinceAutosave;
         /// <summary>Letters go into the name of the saved game, not to the game.</summary>
-        bool Typing => Visible(saves) && toSave && saveName.focusController?.focusedElement is VisualElement e && (e == saveName || saveName.Contains(e));
+        bool Typing => Visible(saves) && toSave && Focused(saveName) || Visible(friends) && (Focused(myName) || Focused(codeField));
 
         void BuildSaves()
         {
@@ -27,7 +27,7 @@ namespace HearthAndDominion
         /// <summary>Opens the list, either to save or to load, or goes back to where it was opened.</summary>
         public void ShowSaves(bool on, bool save = false, string note = "")
         {
-            if (on) { below = Visible(pauseMenu) ? pauseMenu : Visible(end) ? end : null; toSave = save; saveTitle.text = save ? "Save game" : "Load game"; Show(saveRow, save); ListSaves(); chosen = null; sure = false; saveName.SetValueWithoutNotify(save ? DefaultName() : ""); if (!save) chosen = savedGames.Select(s => s.game).FirstOrDefault(s => s.Problem == null); }
+            if (on) { below = Visible(friends) ? friends : Visible(pauseMenu) ? pauseMenu : Visible(end) ? end : null; toSave = save; saveTitle.text = save ? "Save game" : "Load game"; Show(saveRow, save); ListSaves(); chosen = null; sure = false; saveName.SetValueWithoutNotify(save ? DefaultName() : ""); if (!save) chosen = savedGames.Select(s => s.game).FirstOrDefault(s => s.Problem == null); }
             if (below != null) Show(below, !on); Show(saves, on); if (!on) { ClearSaves(); RefreshMenus(); return; } RefreshSaves(); saveNote.text = note != "" ? note : savedGames.Count == 0 && !save ? "There are no saved games yet." : ""; if (save) saveName.schedule.Execute(() => { saveName.Focus(); saveName.SelectAll(); });
         }
         /// <summary>Only offers what is possible.</summary>
@@ -66,7 +66,7 @@ namespace HearthAndDominion
         // ---------- saving ----------
         IEnumerator Store(string name)
         {
-            yield return null; if (!Game.Running) yield break; var me = Game.Human; // by now every tree and blade of this frame is ready for the photo
+            yield return null; if (!Game.Running || Game.IsReplica) yield break; var me = Game.Human; // by now every tree and blade of this frame is ready for the photo
             Saves.Write(new SavedGame { Name = name, Clock = Game.Clock, Human = me.Civ.Kind, Rival = Game.Players[1].Civ.Kind, Difficulty = Game.Setup.Difficulty, Age = me.Age, People = me.People, Picture = Photo() }, Game.Save());
         }
         /// <summary>A small picture of what the camera sees, without the HUD.</summary>
@@ -81,8 +81,8 @@ namespace HearthAndDominion
             {
                 string text = problem != null ? $"The game could not be saved: {problem}" : $"Game saved: {s.Name}"; if (Visible(pauseMenu)) pauseNote.text = text; else if (problem != null || !s.Name.StartsWith("Autosave")) Toast(text);
             }
-            if (Settings.Autosave && !Benchmark.On && Game.Running && Game.enabled && Game.Winner == null && (sinceAutosave += Time.deltaTime) > AutosaveSeconds) { sinceAutosave = 0; StartCoroutine(Store(Saves.NextAutosave())); }
-            var k = Keyboard.current; if (k == null || Typing || Visible(saves)) return; if (k.f5Key.wasPressedThisFrame && Game.Running && !Blocking) StartCoroutine(Store(Saves.QuickName));
+            if (Settings.Autosave && !Game.IsReplica && !Benchmark.On && Game.Running && Game.enabled && Game.Winner == null && (sinceAutosave += Time.deltaTime) > AutosaveSeconds) { sinceAutosave = 0; StartCoroutine(Store(Saves.NextAutosave())); }
+            var k = Keyboard.current; if (k == null || Typing || Visible(saves) || Game.IsReplica || Session.Current && !Session.Current.IsHost) return; if (k.f5Key.wasPressedThisFrame && Game.Running && !Blocking) StartCoroutine(Store(Saves.QuickName));
             if (k.f9Key.wasPressedThisFrame && !Visible(settings)) { var quick = Saves.All().Find(s => s.Name == Saves.QuickName); if (quick != null) Load(quick); else if (Game.Running && !Blocking) Toast("There is no quick save yet. F5 makes one."); }
         }
 
