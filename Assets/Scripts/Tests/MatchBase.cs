@@ -74,6 +74,6 @@ namespace HearthAndDominion.Tests
             var probe = new Texture2D(1, 1); var clock = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 40; i++) { cam.Render(); RenderTexture.active = world; probe.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); } Debug.Log($"PLAYTEST speed {name}: {clock.Elapsed.TotalMilliseconds / 40:0.0} ms per picture at 1920x1080"); Object.Destroy(probe);
             Save(world, Path.Combine(folder, name + "-world.png"), false); Save(ui, Path.Combine(folder, name + "-ui.png"), true); panel.targetTexture = null; panel.clearColor = false; cam.targetTexture = null; Object.Destroy(world); Object.Destroy(ui);
         }
-        static void Save(RenderTexture rt, string path, bool alpha) { RenderTexture.active = rt; var t = new Texture2D(rt.width, rt.height, alpha ? TextureFormat.RGBA32 : TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); t.Apply(); File.WriteAllBytes(path, t.EncodeToPNG()); RenderTexture.active = null; Object.Destroy(t); }
+        internal static void Save(RenderTexture rt, string path, bool alpha) { RenderTexture.active = rt; var t = new Texture2D(rt.width, rt.height, alpha ? TextureFormat.RGBA32 : TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); t.Apply(); File.WriteAllBytes(path, t.EncodeToPNG()); RenderTexture.active = null; Object.Destroy(t); }
     }
 }

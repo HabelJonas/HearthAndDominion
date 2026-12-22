@@ -1,0 +1,112 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UIElements;
+using Debug = UnityEngine.Debug;
+
+namespace HearthAndDominion.Tests
+{
+    /// <summary>What a friend sees is what happens at the host, down to every worker, arrow and tree.</summary>
+    public sealed class ReplicaTests : MatchBase
+    {
+        readonly List<byte[]> frames = new(); int seat;
+        static Wire Open(byte[] frame) { var r = new Wire(frame); Assert.AreEqual('F', r.Byte()); return r; }
+        void Tell(int seat) { this.seat = seat; frames.Clear(); game.Echo = new MatchEcho(game, seat, w => frames.Add(w.ToArray())); }
+        IEnumerator Follow(byte[] match, System.Action<Wire> orders = null)
+        {
+            yield return SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); game.enabled = false; game.Seat = seat; game.Replica = new MatchReplica(orders ?? (_ => { })); game.Resume(match); Assert.IsTrue(game.Running && game.IsReplica); Assert.AreEqual(seat, game.Human.Index);
+        }
+
+        /// <summary>Everything that both sides must agree on, by name.</summary>
+        Dictionary<string, byte[]> Picture()
+        {
+            var all = new Dictionary<string, byte[]>(); var w = new Wire(4096); var viewer = game.Players[seat]; byte[] Take() { var b = w.ToArray(); w.Clear(); return b; }
+            foreach (var p in game.Players.Append(game.Wild)) foreach (var e in p.Entities) if (e) { e.Write(w, viewer); all[$"{e.GetType().Name} {e.Id}"] = Take(); if (e is Unit { Present: true }) { w.Spot(e.transform.position); all[$"Place {e.Id}"] = Take(); } if (e is Building b) { w.Number(b.Source ? b.Source.Workers : 0); w.Number(b.Builders); all[$"Crew {b.Kind} {b.Id}"] = Take(); } }
+            foreach (var p in game.Players) { p.Write(w); all["Player " + p.Index] = Take(); w.Number(p.People); w.Number(p.Housing); w.Number(p.Buildings.Count()); w.Number(p.Entities.Count); all["People " + p.Index] = Take(); }
+            foreach (var n in game.Nodes) if (!n.Owner) { w.Number(n.Rounded); w.Number(n.Workers); w.Bool(seat == 0 && n.Felled); all["Source " + n.Id] = Take(); } foreach (var r in game.Relics) { r.Write(w); all["Relic " + game.Relics.IndexOf(r)] = Take(); } foreach (var f in game.Flotsam) { w.Number(f.Amount); all["Crate " + f.Id] = Take(); } return all;
+        }
+        static void Same(Dictionary<string, byte[]> host, Dictionary<string, byte[]> friend, int allowed)
+        {
+            var missing = host.Keys.Except(friend.Keys).Concat(friend.Keys.Except(host.Keys)).ToList(); Assert.IsEmpty(missing, "only on one side: " + string.Join(", ", missing.Take(20))); var wrong = host.Where(h => !h.Value.SequenceEqual(friend[h.Key])).ToList();
+            foreach (var g in wrong.GroupBy(k => k.Key.Split(' ')[0])) Debug.Log($"PLAYTEST differs: {g.Key} x{g.Count()}, {string.Join(" | ", g.Take(3).Select(k => $"{k.Key}: {System.BitConverter.ToString(k.Value)} / {System.BitConverter.ToString(friend[k.Key])}"))}"); Assert.LessOrEqual(wrong.Count, allowed, "of " + host.Count);
+        }
+
+        [UnityTest]
+        public IEnumerator AFriendSeesTheSameMatch([Values(3, 5)] int seed)
+        {
+            bool versus = seed == 5; yield return Load(seed, true, Civs[seed % 2], Civs[(seed + 1) % 2], Difficulty.Hard); if (versus) { game.Occupy(1, true); game.Players[1].KnowsMap = true; game.Computers.Add(new ComputerPlayer(game, game.Players[1], Difficulty.Hard)); }
+            while (game.Clock < 60 * 13) { for (int i = 0; i < 300; i++) game.Tick(.1f); yield return null; }
+            var match = game.Save(); Tell(versus ? 1 : 0); var watch = new Stopwatch(); float from = game.Clock; int people = game.Players.Sum(p => p.Entities.Count);
+            for (int round = 0; round < 12; round++) { for (int i = 0; i < 300; i++) { game.Tick(.1f); watch.Start(); game.Echo.Step(.1f, false); watch.Stop(); } yield return null; } for (int i = 0; i < 4; i++) game.Echo.Flush();
+            var host = Picture(); float clock = game.Clock; int born = game.Players.Sum(p => p.Entities.Count) - people, lost = game.Players.Sum(p => p.Losses), decor = game.World.Forest.Count; Debug.Log($"PLAYTEST {clock - from:0} s with {people} people and buildings: {game.Echo.Sent / (clock - from) / 1024:0.0} KB/s at 10 reports a second, {frames.Max(f => f.Length)} bytes at most, {watch.Elapsed.TotalMilliseconds / frames.Count:0.00} ms each; {born:+0;-0} people, {lost} lost, match {match.Length / 1024} KB");
+
+            yield return Follow(match); watch.Restart(); foreach (var f in frames) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); watch.Stop(); Assert.IsNull(game.Replica.Trouble); Debug.Log($"PLAYTEST played {game.Replica.Played} reports, {watch.Elapsed.TotalMilliseconds / frames.Count:0.00} ms each"); Assert.AreEqual(clock, game.Clock, .01f);
+            Same(host, Picture(), 0); Assert.AreEqual(decor, game.World.Forest.Count, 3, "plants and stumps"); yield return null; yield return null;
+        }
+    
+        /// <summary>Reports come late and unevenly, as over a real line. The people must still walk, not jump.</summary>
+        [UnityTest]
+        public IEnumerator PeopleWalkSmoothly()
+        {
+            yield return Load(3, true); while (game.Clock < 60 * 9) { for (int i = 0; i < 300; i++) game.Tick(.1f); yield return null; } var match = game.Save(); Tell(0); var due = new List<float>(); float from = game.Clock; var dice = new System.Random(4); float last = 0;
+            for (int i = 0; i < 60 * 40; i++) { game.Tick(1 / 60f); game.Echo.Step(1 / 60f, false); while (due.Count < frames.Count) { last = Mathf.Max(last, game.Clock - from + .02f + (float)dice.NextDouble() * .05f + (dice.Next(40) == 0 ? .15f : 0)); due.Add(last); } if (i % 200 == 0) yield return null; }
+            yield return Follow(match); int next = 0, steps = 0, jumps = 0, stops = 0, still = 0; float worst = 0; var before = new Dictionary<int, (Vector3 at, float went)>();
+            for (int i = 0; i < 60 * 40; i++)
+            {
+                float now = i / 60f; while (next < due.Count && due[next] <= now) game.Replica.Receive(Open(frames[next++])); game.Replica.Step(1 / 60f); foreach (var p in game.Players.Append(game.Wild)) foreach (var e in p.Entities) if (e is Unit { Present: true, Aboard: null } u)
+                {
+                    float went = before.TryGetValue(u.Id, out var b) ? Game.Flat(b.at, u.transform.position) : 0; float fair = Mathf.Max(3, u.Info.Speed) * 1.9f / 60; if (i > 60 && before.ContainsKey(u.Id)) { steps++; if (went > fair * 1.6f) { jumps++; worst = Mathf.Max(worst, went); } if (b.went > fair * .3f && went < .001f && u.IsMoving) stops++; if (went == 0) still++; } before[u.Id] = (u.transform.position, went);
+                }
+                if (i % 200 == 0) yield return null;
+            }
+            Debug.Log($"PLAYTEST {steps} steps: {jumps} jumps, the worst {worst:0.00} m, {stops} sudden stops, {still} without moving; {game.Replica.Gaps} gaps, {game.Replica.Late * 1000:0} ms late at the end"); Assert.IsNull(game.Replica.Trouble); Assert.Less(jumps, steps / 1000); Assert.Less(stops, steps / 200); Assert.Less(game.Replica.Late, .35f);
+        }
+
+        /// <summary>Whatever comes over the line: a report that makes no sense ends in a question to the host, never in a crash.</summary>
+        [UnityTest]
+        public IEnumerator BrokenReportsDoNoHarm()
+        {
+            yield return Load(3, true); while (game.Clock < 60 * 6) { for (int i = 0; i < 300; i++) game.Tick(.1f); yield return null; } var match = game.Save(); Tell(0); for (int i = 0; i < 300; i++) { game.Tick(.1f); game.Echo.Step(.1f, false); } LogAssert.ignoreFailingMessages = true; var dice = new System.Random(9); int noticed = 0; yield return Follow(match);
+            for (int i = 0; i < 400; i++)
+            {
+                var bad = (byte[])frames[dice.Next(frames.Count)].Clone(); for (int k = dice.Next(1, 5); k > 0; k--) bad[dice.Next(6, bad.Length)] = (byte)dice.Next(256); if (dice.Next(4) == 0) System.Array.Resize(ref bad, dice.Next(6, bad.Length)); var r = new MatchReplica(_ => { }); game.Replica = r; r.Begin(game); r.Receive(Open(bad)); r.Step(.2f); r.Step(.2f); r.Step(.2f); if (r.Trouble != null) noticed++; if (i % 100 == 0) yield return null;
+            }
+            Debug.Log($"PLAYTEST {noticed} of 400 broken reports were noticed"); Assert.Greater(noticed, 100); yield return null;
+        }
+
+        /// <summary>The last fire of the host goes out: the friend has won, and reads so.</summary>
+        [UnityTest]
+        public IEnumerator AFriendSeesTheEnd()
+        {
+            yield return Settled(3); game.Occupy(1, true); game.Players[0].Person = "Anna"; game.Players[1].Person = "Ben"; Run(1); var match = game.Save(); Tell(1); Me.Hearth.Hurt(1e6f, game.Players[1].Hearth); for (int i = 0; i < 40; i++) { game.Tick(.1f); game.Echo.Step(.1f, false); } Assert.AreSame(game.Players[1], game.Winner);
+            yield return Follow(match); yield return null; yield return null; Assert.IsNull(game.Winner); Assert.IsTrue(game.Players[0].Hearth); foreach (var f in frames) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); Assert.IsNull(game.Replica.Trouble); Assert.AreSame(game.Human, game.Winner); Assert.IsTrue(!game.Players[0].Hearth && game.Players[0].Defeated); yield return null; yield return null;
+            var labels = Object.FindAnyObjectByType<UIDocument>().rootVisualElement.Query<Label>().ToList(); Assert.IsTrue(labels.Any(l => l.text == "Victory")); Assert.IsFalse(labels.Any(l => l.text.StartsWith("Your fires have gone out")));
+        }
+
+        /// <summary>Everything a friend can order arrives at the host and is carried out there, but only for their own people.</summary>
+        [UnityTest]
+        public IEnumerator OrdersOfAFriend()
+        {
+            yield return Settled(3); game.Occupy(1, true); var her = game.Players[1]; foreach (var p in game.Players) p.Reach(Age.Kingdom); var barracks = Put(her, BuildingKind.Barracks, 28, true); var temple = Put(her, BuildingKind.Temple, 28, true); var smithy = Put(her, BuildingKind.Smithy, 28, true); var dock = Put(her, BuildingKind.Dock, 30, true); her.Stock.Add(ResourceKind.Faith, 500); var door = her.Home.Doorstep;
+            var sent = new List<byte[]>(); void Order(System.Action<Orders> what, Player by = null) { sent.Clear(); game.Seat = by == null ? 1 : by.Index; game.Replica = new MatchReplica(w => sent.Add(w.ToArray())); try { what(game.Orders); } finally { game.Replica = null; game.Seat = 0; } Assert.Greater(sent.Count, 0, "something was sent"); foreach (var m in sent) { var r = new Wire(m); Assert.AreEqual('O', r.Byte()); r.Byte(); game.Orders.Obey(her, r); } }
+            var man = Make<Villager>(her, UnitKind.Villager, door); var guard = Make<Soldier>(her, UnitKind.Spearman, door); var monk = Make<Monk>(her, UnitKind.Monk, door); var tree = game.FindNode(her, ResourceKind.Wood, door, 300); game.Map.Nav.Nearest(dock.transform.position + dock.transform.forward * 40, true, 60, out var water); var boat = Make<Ship>(her, UnitKind.Transport, water);
+            Order(o => o.Give(man, new Errand { Deed = Deed.Gather, Node = tree, At = tree.transform.position, Text = "gather wood" }, false)); Assert.AreEqual(VillagerTask.Gathering, man.Task); Assert.AreEqual(1, tree.Workers); Order(o => o.Give(man, new Errand { Deed = Deed.Walk, At = door, Text = "walk" }, true)); Assert.AreEqual(1, man.Errands.Count);
+            Order(o => o.Stop(new List<Unit> { man })); Assert.AreEqual(0, man.Errands.Count); Assert.AreEqual(VillagerTask.Idle, man.Task); Order(o => o.Hold(new List<Soldier> { guard })); Assert.IsTrue(guard.Holds); Order(o => o.Give(guard, new Errand { Deed = Deed.Walk, At = door + her.Home.transform.forward * 12, Text = "walk" }, false)); Assert.IsTrue(guard.IsMoving);
+            Order(o => o.Train(barracks, UnitKind.Spearman)); Assert.AreEqual(1, barracks.Queued); Order(o => o.Cancel(barracks)); Assert.AreEqual(0, barracks.Queued); Order(o => o.Make(smithy, Upgrade.Blades1)); Assert.AreEqual(Upgrade.Blades1, smithy.Making); Order(o => o.Rally(barracks, null, door)); Assert.Less(Game.Flat(barracks.RallyPoint.Value, door), .1f);
+            float wood = her.Stock[ResourceKind.Wood], gold = her.Stock[ResourceKind.Gold]; Order(o => o.Trade(0)); Assert.IsTrue(her.Stock[ResourceKind.Wood] != wood || her.Stock[ResourceKind.Gold] != gold, "traded"); Order(o => o.Give(monk, new Errand { Deed = Deed.Pray, Who = temple, At = temple.transform.position, Text = "pray" }, false)); Assert.AreSame(temple, monk.Temple); float faith = her.Stock[ResourceKind.Faith]; Order(o => o.Cast(Blessing.Gift)); Assert.Less(her.Stock[ResourceKind.Faith], faith); Assert.AreEqual(1, her.Blessings);
+            Order(o => o.Give(man, new Errand { Deed = Deed.Board, Who = boat, At = boat.transform.position, Text = "go on board" }, false)); Order(o => o.Approach(boat, door)); Assert.IsTrue(Run(90, () => man.Aboard == boat), "comes on board: " + man.Status); boat.Stow(ResourceKind.Gold, 40); Order(o => o.Unload(boat)); Assert.IsTrue(Run(120, () => boat.Hold[ResourceKind.Gold] <= 0), "goods ashore"); Order(o => o.Give(boat, new Errand { Deed = Deed.Land, At = door, Text = "land" }, false)); Assert.IsTrue(Run(120, () => !man.Aboard), "lands");
+            // a new house, at a place that is free and one that is not
+            Building house = null; for (int i = 0; i < 900 && !house; i++) { var q = game.Map.OnGround(her.Home.transform.position + Quaternion.Euler(0, i * 37, 0) * Vector3.forward * (24 + i * .05f)); if (!game.CanPlace(her, BuildingKind.House, q, Quaternion.identity, out _)) continue; Order(o => o.Place(BuildingKind.House, q, Quaternion.identity, false, new List<Villager> { man }, false)); house = her.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.House); } Assert.IsTrue(house && man.Site == house, "builds a house: " + man.Status);
+            int count = her.Buildings.Count(); Order(o => o.Place(BuildingKind.House, house.transform.position, Quaternion.identity, false, new List<Villager> { man }, false)); Assert.AreEqual(count, her.Buildings.Count(), "not twice in one place");
+            // the people of somebody else do not listen
+            var mine = Make<Villager>(Me, UnitKind.Villager, Me.Home.Doorstep); Order(o => o.Give(mine, new Errand { Deed = Deed.Walk, At = door, Text = "walk" }, false), Me); Assert.IsFalse(mine.IsMoving); Order(o => o.Train(Me.Hearth, UnitKind.Villager), Me); Assert.AreEqual(0, Me.Hearth.Queued); Order(o => o.Give(guard, new Errand { Deed = Deed.Attack, Who = man, At = door, Text = "attack" }, false)); Assert.IsNull(guard.Foe, "nobody attacks their own people");
+            // and nonsense is refused
+            var dice = new System.Random(2); int refused = 0; var good = sent.ToList(); for (int i = 0; i < 4000; i++) { var bad = i % 2 == 0 ? new byte[dice.Next(3, 60)] : (byte[])good[0].Clone(); if (i % 2 == 0) { dice.NextBytes(bad); bad[2] = (byte)dice.Next(14); } else bad[dice.Next(2, bad.Length)] = (byte)dice.Next(256); try { game.Orders.Obey(her, new Wire(bad, 2, bad.Length - 2)); } catch (System.IO.InvalidDataException) { refused++; } } Debug.Log($"PLAYTEST {refused} of 4000 senseless orders refused"); Run(20); Assert.Less(her.Entities.Count, 200);
+        }
+    }
+}

@@ -13,36 +13,9 @@ using MouseButton = UnityEngine.InputSystem.LowLevel.MouseButton;
 namespace HearthAndDominion.Tests
 {
     /// <summary>Plays the opening with a virtual mouse and keyboard, the way a person does.</summary>
-    public sealed class InputTests
+    public sealed class InputTests : InputBase
     {
-        Game game; Controls controls; RtsCamera rig; Camera cam; Mouse mouse; Keyboard keys; InputSettings.BackgroundBehavior background; InputSettings.EditorInputBehaviorInPlayMode editor;
-
-        [UnitySetUp]
-        public IEnumerator Setup()
-        {
-            background = InputSystem.settings.backgroundBehavior; editor = InputSystem.settings.editorInputBehaviorInPlayMode;
-            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus; InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-            focus = Focus(() => true); SceneManager.sceneLoaded += Hold; yield return SceneManager.LoadSceneAsync("Game"); SceneManager.sceneLoaded -= Hold;
-            mouse = InputSystem.AddDevice<Mouse>("Test Mouse"); keys = InputSystem.AddDevice<Keyboard>("Test Keyboard"); mouse.MakeCurrent(); keys.MakeCurrent();
-            Find(); rig.EdgeScroll = false; yield return null; if (TestContext.CurrentContext.Test.MethodName != nameof(MenuStartsAMatch)) { game.Begin(3); game.Computers.Clear(); } yield return null; yield return null;
-        }
-        [TearDown] public void TearDown() { Focus(focus); InputSystem.RemoveDevice(mouse); InputSystem.RemoveDevice(keys); InputSystem.settings.backgroundBehavior = background; InputSystem.settings.editorInputBehaviorInPlayMode = editor; }
-        static void Hold(Scene s, LoadSceneMode m) => Object.FindAnyObjectByType<Game>().AutoStart = false;
-        // UI Toolkit drops input while the window has no focus, and a batch run never has a focused window. The remote flag is its own way around that.
-        System.Func<bool> focus;
-        static System.Func<bool> Focus(System.Func<bool> value)
-        {
-            var f = typeof(VisualElement).Assembly.GetType("UnityEngine.UIElements.DefaultEventSystem").GetField("IsEditorRemoteConnected", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
-            Assert.IsNotNull(f, "UI Toolkit changed: find another way to test without focus"); var old = (System.Func<bool>)f.GetValue(null); f.SetValue(null, value); return old;
-        }
-        void Find() { game = Object.FindAnyObjectByType<Game>(); controls = Object.FindAnyObjectByType<Controls>(); rig = Object.FindAnyObjectByType<RtsCamera>(); cam = rig.GetComponent<Camera>(); }
-
-        IEnumerator Point(Vector2 at, MouseButton? button = null) { var s = new MouseState { position = at }; if (button is { } b) s = s.WithButton(b); InputSystem.QueueStateEvent(mouse, s); yield return null; yield return null; }
-        IEnumerator Click(Vector2 at, MouseButton button = MouseButton.Left) { yield return Point(at); yield return Point(at, button); yield return Point(at); }
-        IEnumerator Press(Key key) { InputSystem.QueueStateEvent(keys, new KeyboardState(key)); yield return null; yield return null; InputSystem.QueueStateEvent(keys, new KeyboardState()); yield return null; }
-        IEnumerator Show(Vector3 p, float distance = 70) { rig.Look(20, distance); rig.Focus(p, true); yield return null; yield return null; }
-        Vector2 At(Vector3 p) => cam.WorldToScreenPoint(p);
-        void Run(float seconds) { for (float t = 0; t < seconds; t += .1f) game.Tick(.1f); }
+        protected override bool StartsAtOnce => TestContext.CurrentContext.Test.MethodName != nameof(MenuStartsAMatch);
 
         [UnityTest]
         public IEnumerator OpeningWithMouseAndKeyboard()
@@ -64,16 +37,6 @@ namespace HearthAndDominion.Tests
 
             float before = Vector3.Distance(cam.transform.position, rig.Pivot); InputSystem.QueueStateEvent(mouse, new MouseState { position = new Vector2(Screen.width / 2f, Screen.height / 2f), scroll = new Vector2(0, -120) }); for (int i = 0; i < 20; i++) yield return null; Assert.AreNotEqual(before, Vector3.Distance(cam.transform.position, rig.Pivot), "the wheel zooms");
         }
-
-        VisualElement Root => Object.FindAnyObjectByType<UIDocument>().rootVisualElement;
-        Vector2 Middle(VisualElement e) { var p = e.worldBound.center; var s = Root.panel.visualTree.worldBound.size; return new Vector2(p.x / s.x * Screen.width, (1 - p.y / s.y) * Screen.height); }
-        Button Find(string text) => Root.Query<Button>().Where(b => b.text == text && b.worldBound.width > 0).First();
-
-        IEnumerator Until(System.Func<bool> done, string what) { for (float t = 0; t < 40; t += Time.unscaledDeltaTime) { yield return null; if (done()) yield break; } Assert.Fail("nothing happened: " + what); }
-        /// <summary>Waits for the scene of the loaded match.</summary>
-        IEnumerator Loaded() { var old = game; yield return Until(() => !old && Object.FindAnyObjectByType<Game>() is { Running: true }, "loading"); Find(); rig.EdgeScroll = false; game.Computers.Clear(); for (int i = 0; i < 4; i++) yield return null; }
-        IEnumerator Written(string name) { yield return Until(() => Saves.All().Exists(s => s.Name == name), "saving " + name); for (int i = 0; i < 3; i++) yield return null; }
-        IEnumerator Type(string text) { foreach (char c in text) { InputSystem.QueueTextEvent(keys, c); yield return null; } }
 
         [UnityTest]
         public IEnumerator SavesAndLoadsWithKeysAndMenus()
