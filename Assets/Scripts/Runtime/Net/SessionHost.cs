@@ -69,7 +69,7 @@ namespace HearthAndDominion
         void Admit(Visitor v)
         {
             visitors.Remove(v); link = v.Link; FriendName = v.Name == MyName ? v.Name + " 2" : v.Name; port.Welcoming = false; token = Seal.Random(16); Stage = Stage.Lobby; meeting?.Dispose(); meeting = null; var w = Say('Y'); w.Raw(token); w.Text(FriendName); Send(w); TellLobby(); PutUpSign();
-            if (game && game.Running) { bool waited = missing; Seat(); Share(waited); } Heard($"{FriendName} has joined.");
+            if (game && game.Running) { bool waited = missing; missing = false; Seat(); Share(waited); } Heard($"{FriendName} has joined.");
         }
         void Heard(string text) { if (game && game.Running) game.Heard(text); }
 
@@ -78,14 +78,14 @@ namespace HearthAndDominion
         void Match()
         {
             var now = Game.Current; bool runs = now && now.Running; if (now == game && runs == Running) return; bool other = now != game; game = now; if (other) { playing = false; paused = 0; missing = held = false; }
-            if (runs) { Running = true; Versus = game.Setup.Versus || Versus && game.Outlook != null; HostCiv = game.Setup.Human; FriendCiv = game.Setup.Rival; Difficulty = game.Setup.Difficulty; if (Versus && link == null) missing = true; Seat(); TellLobby(); if (link != null) Share(true); } else if (Running) { Running = false; packing = null; later.Clear(); Stage = link != null ? Stage.Lobby : Stage; Send(Say('X')); TellLobby(); }
+            if (runs) { Running = true; Versus = game.Setup.Versus || Versus && game.Outlook != null; HostCiv = game.Setup.Human; FriendCiv = game.Setup.Rival; Difficulty = game.Setup.Difficulty; if (Versus && link == null) missing = true; Seat(); TellLobby(); if (link != null) Share(true, true); } else if (Running) { Running = false; packing = null; later.Clear(); Stage = link != null ? Stage.Lobby : Stage; Send(Say('X')); TellLobby(); }
         }
         /// <summary>Puts the friend, or the computer, in the place of the second people.</summary>
         void Seat() { if (!missing) game.Occupy(1, Versus); Introduce(game); }
-        /// <summary>Sends the whole match. When both start together, the clock waits until the friend has it.</summary>
-        void Share(bool wait)
+        /// <summary>Sends the whole match. When both start together, the clock waits until the friend has it. In a fresh match, the friend starts by looking at their own people.</summary>
+        void Share(bool wait, bool fresh = false)
         {
-            match++; missing = false; held = wait; heldSince = Time.unscaledTime; playing = false; int seat = Versus ? 1 : 0; var data = game.Save(); var w = Say('M', 256); w.Int(match); w.Byte(seat); w.Text(MyName); w.Int(data.Length); w.Byte(paused); var head = w.ToArray(); packing = Task.Run(() => Pack(head, data)); later.Clear(); game.Echo = new MatchEcho(game, seat, Send); playing = true; Stage = Stage.Loading; Tell();
+            match++; missing = false; held = wait; heldSince = Time.unscaledTime; playing = false; int seat = Versus ? 1 : 0; var data = game.Save(); var w = Say('M', 256); w.Int(match); w.Byte(seat); w.Text(MyName); w.Int(data.Length); w.Byte(paused); w.Bool(fresh); var head = w.ToArray(); packing = Task.Run(() => Pack(head, data)); later.Clear(); game.Echo = new MatchEcho(game, seat, Send); playing = true; Stage = Stage.Loading; Tell();
         }
 
         void Hear()

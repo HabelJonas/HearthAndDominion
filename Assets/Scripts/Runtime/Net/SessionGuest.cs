@@ -12,7 +12,7 @@ namespace HearthAndDominion
     /// <summary>The side of the friend: finding the host, showing their match, and coming back when the line breaks.</summary>
     public sealed partial class Session
     {
-        MatchReplica replica; Task<byte[]> unpacking; Task<IPEndPoint[]> asking; int seat, startPaused; float since, nextTry, nextAsk; bool loading; string hint; readonly HashSet<string> rung = new(); Outlook memory; int[] chosen = Array.Empty<int>(); int[][] groups; NetLink before; List<IPEndPoint> back = new();
+        MatchReplica replica; Task<byte[]> unpacking; Task<IPEndPoint[]> asking; int seat, startPaused; float since, nextTry, nextAsk; bool loading, fresh; string hint; readonly HashSet<string> rung = new(); Outlook memory; int[] chosen = Array.Empty<int>(); int[][] groups; NetLink before; List<IPEndPoint> back = new();
         public MatchReplica Replica => replica;
         /// <summary>What is happening while the friend is being called.</summary>
         public string Hint => hint;
@@ -38,7 +38,7 @@ namespace HearthAndDominion
         void TickGuest()
         {
             var now = Game.Current; if (now != game) game = now;
-            if (loading) { if (unpacking is { IsCompleted: true } u) { unpacking = null; if (u.IsFaulted) { Fail("The match did not arrive in one piece. Try it again."); return; } if (game && game.IsReplica && game.Running) Remember(); Game.Pending = u.Result; Menu(); } else if (unpacking == null && game && game.IsReplica && game.Replica == replica && game.Running) Arrived(); if (link is { State: LinkState.Open }) { Advise2(); return; } }
+            if (loading) { if (unpacking is { IsCompleted: true } u) { unpacking = null; if (u.IsFaulted) { Fail("The match did not arrive in one piece. Try it again."); return; } if (fresh) memory = null; else if (game && game.IsReplica && game.Running) Remember(); Game.Pending = u.Result; Menu(); } else if (unpacking == null && game && game.IsReplica && game.Replica == replica && game.Running) Arrived(); if (link is { State: LinkState.Open }) { Advise2(); return; } }
             if (asking is { IsCompleted: true } a) { asking = null; if (a.IsFaulted || a.Result.Length == 0) { Fail("There is no computer with this name or address."); return; } Call(null, a.Result, 15); hint = "Calling this address..."; }
             if (Stage == Stage.Calling && link != null) Ringing(); else if (Stage == Stage.Broken) Again(); else if (link != null) if (link.State == LinkState.Open) Heed(); else Broken();
             if (game && game.IsReplica && Shares) { float want = paused != 0 || held || Stage == Stage.Broken ? 0 : 1; if (Time.timeScale != want) Time.timeScale = want; }
@@ -71,7 +71,7 @@ namespace HearthAndDominion
                     case 'N': Fail(Shared.Plain(r.Text(200), 200)); return;
                     case 'Y': token = r.Raw(16); r.Text(60); Stage = Stage.Lobby; hint = null; break;
                     case 'L': FriendName = Clean(r.Text(60), "Host"); Versus = r.Bool(); HostCiv = r.Pick<CivKind>(); FriendCiv = r.Pick<CivKind>(); Difficulty = r.Pick<Difficulty>(); Running = r.Bool(); break;
-                    case 'M': { match = r.Int(); seat = r.Byte() & 1; Versus = seat == 1; FriendName = Clean(r.Text(60), "Host"); int size = r.Int(); paused = r.Byte(); int at = r.At; loading = true; Stage = Stage.Loading; replica = new MatchReplica(Send, match); unpacking = Task.Run(() => Unpack(m, at, size)); break; }
+                    case 'M': { match = r.Int(); seat = r.Byte() & 1; Versus = seat == 1; FriendName = Clean(r.Text(60), "Host"); int size = r.Int(); paused = r.Byte(); fresh = r.Bool(); int at = r.At; loading = true; Stage = Stage.Loading; replica = new MatchReplica(Send, match); unpacking = Task.Run(() => Unpack(m, at, size)); break; }
                     case 'F': replica?.Receive(r); break;
                     case 'Z': paused = r.Byte(); held = r.Bool(); break;
                     case 'X': Running = false; paused = 0; held = false; Stage = Stage.Lobby; replica = null; memory = null; if (game && game.IsReplica) Menu(); break;

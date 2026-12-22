@@ -56,7 +56,7 @@ namespace HearthAndDominion
         void OnDestroy() { Close(); if (Current == this) Current = null; }
         void Close()
         {
-            if (vsync >= 0) { QualitySettings.vSyncCount = vsync; vsync = -1; } if (game) { game.Echo = null; if (Shares || missing) Time.timeScale = 1; } missing = false; var p = port; var m = meeting; var r = router; port = null; meeting = null; router = null; link = null; if (p == null) return; m?.Dispose();
+            SeeAgain(); if (game) { game.Echo = null; if (Shares || missing) Time.timeScale = 1; } missing = false; var p = port; var m = meeting; var r = router; port = null; meeting = null; router = null; link = null; if (p == null) return; m?.Dispose();
             if (r != null) Task.Run(r.Dispose).Wait(1600); p.Dispose();
         }
 
@@ -71,8 +71,10 @@ namespace HearthAndDominion
         /// <summary>A window nobody sees may not hold up the match: without this, the screen decides when the next picture is due.</summary>
         void KeepAwake()
         {
-            bool blind = !Application.isFocused && Shares && !Application.isBatchMode; if (blind && vsync < 0) { vsync = QualitySettings.vSyncCount; QualitySettings.vSyncCount = 0; } else if (!blind && vsync >= 0) { QualitySettings.vSyncCount = vsync; vsync = -1; }
+            bool blind = !Application.isFocused && Shares && !Application.isBatchMode; if (blind && vsync < 0) { vsync = QualitySettings.vSyncCount; QualitySettings.vSyncCount = 0; Application.targetFrameRate = 60; } else if (!blind) SeeAgain();
         }
+
+        void SeeAgain() { if (vsync < 0) return; QualitySettings.vSyncCount = vsync; Application.targetFrameRate = -1; vsync = -1; }
 
         // ---------- sending ----------
         static Wire Say(char what, int room = 64) { var w = new Wire(room); w.Byte(what); return w; }

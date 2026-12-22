@@ -56,7 +56,7 @@ namespace HearthAndDominion.Tests
             var old = New(Actor.Guest(s, true, "Ben", 12345)); yield return Until(() => old.Count('N') > 0, "the wrong version is refused"); Assert.IsFalse(s.FriendHere); old.Dispose();
             var ben = New(Actor.Guest(s, true, "Ben")); yield return Until(() => ben.Count('Y') > 0, "is let in"); yield return Says("Ben is here"); yield return Push("Against each other"); yield return Until(() => { ben.Listen(); var l = ben.Last('L'); l.Text(60); return l.Bool(); }, "the friend hears about it"); ben.Say('C', w => w.Byte((int)CivKind.Germans)); yield return Until(() => s.FriendCiv == CivKind.Germans, "the friend chooses their people"); yield return Shot("mp-lobby-host");
             yield return PushNamed("lobby sail"); Assert.IsTrue(game.Running && game.Setup.Versus); Assert.AreEqual(0, game.Computers.Count, "nobody plays by itself"); Assert.AreEqual(CivKind.Germans, game.Players[1].Civ.Kind); yield return Until(() => ben.Count('M') > 0, "the match is sent"); Assert.AreEqual(0, Time.timeScale, "waits for the friend"); Assert.IsTrue(Shown("Ben is loading"));
-            { var m = ben.Last('M'); int number = m.Int(); Assert.AreEqual(1, m.Byte(), "leads the second people"); m.Text(60); int size = m.Int(); m.Byte(); var match = Session.Unpack(m.Data, m.At, size); Assert.AreEqual(size, match.Length); ben.Say('R', w => w.Int(number)); }
+            { var m = ben.Last('M'); int number = m.Int(); Assert.AreEqual(1, m.Byte(), "leads the second people"); m.Text(60); int size = m.Int(); m.Byte(); Assert.IsTrue(m.Bool(), "a fresh match"); var match = Session.Unpack(m.Data, m.At, size); Assert.AreEqual(size, match.Length); ben.Say('R', w => w.Int(number)); }
             yield return Until(() => Time.timeScale == 1, "both start together"); yield return Until(() => ben.Count('F') > 8, "reports arrive");
 
             // orders of the friend, for their own ship and for a foreign one
@@ -73,12 +73,41 @@ namespace HearthAndDominion.Tests
             yield return Press(Key.Escape); yield return Wait(); yield return Push("New game"); yield return Until(() => cleo.Count('X') > 0, "the friend goes back as well"); Find(); yield return Says("Cleo b is here"); Assert.IsFalse(game.Running); yield return PushNamed("lobby close"); Assert.IsFalse(Session.Current); yield return Until(() => { cleo.Listen(); return cleo.Link.State == LinkState.Closed; }, "says goodbye"); yield return Push("Back"); Assert.IsNotNull(Find("Set sail"), "the start menu"); LogAssert.NoUnexpectedReceived();
         }
 
+        /// <summary>The host loads a saved game, from the lobby and in the middle of a match. The friend comes along, and each leads the right people.</summary>
+        [UnityTest]
+        public IEnumerator TheFriendComesAlongWhenLoading()
+        {
+            foreach (var x in Saves.All()) Saves.Delete(x); yield return Wait(); game.Begin(new MatchSetup { Seed = 5, Human = CivKind.Greeks, Rival = CivKind.Germans }); yield return Wait(); Run(30); yield return Press(Key.F5); yield return Written(Saves.QuickName);
+            game.Occupy(1, true); game.Players[1].Stock.Add(ResourceKind.Gold, 777); Saves.Write(new SavedGame { Name = "Duel", Clock = game.Clock, Human = CivKind.Greeks, Rival = CivKind.Germans }, game.Save()); yield return Written("Duel"); float duel = game.Clock, gold = game.Players[1].Stock[ResourceKind.Gold]; yield return SceneManager.LoadSceneAsync("Game"); Find();
+
+            // what the friend gets has to be the match that now stands still here
+            (int number, int seat, byte[] match) Sent(Actor a) { var m = a.Last('M'); int number = m.Int(), seat = m.Byte(); m.Text(60); int size = m.Int(); m.Byte(); Assert.IsTrue(m.Bool(), "a fresh match"); return (number, seat, Session.Unpack(m.Data, m.At, size)); }
+            IEnumerator Choose(string name) { yield return Wait(); yield return PushNamed("saved " + name); yield return PushNamed("save go"); }
+            IEnumerator Comes(Actor a, int matches, int seat, bool versus)
+            {
+                var old = game; yield return Until(() => !old && Object.FindAnyObjectByType<Game>() is { Running: true }, "loading"); Find(); yield return Until(() => a.Count('M') > matches, "the friend gets the saved match"); Assert.AreEqual(0, Time.timeScale, "waits for the friend"); var got = Sent(a); Assert.AreEqual(seat, got.seat, "leads the right people"); Assert.AreEqual(versus, game.Setup.Versus); Assert.AreEqual(versus ? 0 : 1, game.Computers.Count, "computers"); Assert.AreEqual(versus ? "Ben" : "Rival", game.Players[1].Name);
+                Assert.AreEqual(game.Save().Length, got.match.Length, 200, "the same match"); int reports = a.Count('F'); a.Say('R', w => w.Int(got.number)); yield return Until(() => Time.timeScale == 1, "goes on together"); yield return Until(() => a.Count('F') > reports + 5, "reports arrive"); Assert.IsFalse(Object.FindAnyObjectByType<Hud>().Blocking); Assert.IsNull(Session.Current.Notice?.Text);
+            }
+
+            // from the lobby, side by side
+            yield return Push("Multiplayer"); yield return PushNamed("host"); var s = Session.Current; var ben = New(Actor.Guest(s, true, "Ben")); yield return Says("Ben is here"); yield return Push("Load game"); yield return Shot("mp-load"); yield return Choose(Saves.QuickName); yield return Comes(ben, 0, 0, false); Assert.IsFalse(s.Versus);
+            // in the middle of the match, with the quick key
+            Run(20); float later = game.Clock; yield return Press(Key.F9); yield return Comes(ben, 1, 0, false); Assert.Less(game.Clock, later - 10);
+            // a match against each other, from the menu of the running one: the friend gets their own people back
+            yield return Press(Key.Escape); if (!Object.FindAnyObjectByType<Hud>().Blocking) yield return Press(Key.Escape); yield return Push("Load game"); yield return Choose("Duel"); yield return Comes(ben, 2, 1, true); Assert.IsTrue(s.Versus); Assert.AreEqual(duel, game.Clock, 5); Assert.AreEqual(gold, game.Players[1].Stock[ResourceKind.Gold], 5);
+            // against each other, with a match that was once played alone: the friend takes the place of the computer
+            yield return Press(Key.Escape); if (!Object.FindAnyObjectByType<Hud>().Blocking) yield return Press(Key.Escape); yield return Push("New game"); Find(); yield return Says("Ben is here"); yield return Push("Against each other"); yield return Push("Load game"); yield return Choose(Saves.QuickName); yield return Comes(ben, 3, 1, true);
+            // without the friend the match waits for them, and alone the computer plays
+            ben.Link.Close(); yield return Says("Waiting for Ben"); yield return Press(Key.F9); { var old = game; yield return Until(() => !old && Object.FindAnyObjectByType<Game>() is { Running: true }, "loading"); Find(); } yield return Says("Waiting for Ben"); Assert.AreEqual(0, Time.timeScale, "the loaded match waits"); var back = New(Actor.Guest(s, true, "Ben")); yield return Until(() => back.Count('M') > 0, "gets the match after coming back"); Assert.AreEqual(0, game.Computers.Count, "the computer makes room"); Assert.IsTrue(game.Players[1].IsHuman && game.Setup.Versus); Session.End(); Time.timeScale = 1; Game.Pending = Read("Duel"); yield return SceneManager.LoadSceneAsync("Game"); yield return Wait(); Find(); Assert.IsTrue(game.Running); Assert.IsFalse(game.Setup.Versus); Assert.AreEqual(1, game.Computers.Count, "without a friend the computer plays"); Assert.AreEqual(1, Time.timeScale);
+            foreach (var x in Saves.All()) Saves.Delete(x); LogAssert.NoUnexpectedReceived(); byte[] Read(string name) { Assert.IsTrue(Saves.Read(Saves.All().Single(x => x.Name == name), out var data, out _)); return data; }
+        }
+
         [UnityTest]
         public IEnumerator JoinsAMatch()
         {
             // a match of the host, with half a minute of reports
             game.Begin(new MatchSetup { Seed = 5, Versus = true, Human = CivKind.Greeks, Rival = CivKind.Germans }); Run(20); var match = game.Save(); var reports = new List<byte[]>(); game.Echo = new MatchEcho(game, 1, w => reports.Add(w.ToArray())); foreach (var p in game.Players) p.Ship.SailTo(p.Ship.transform.position + p.Ship.transform.forward * 80); for (int i = 0; i < 300; i++) { game.Tick(.1f); game.Echo.Step(.1f, false); } float clock = game.Clock; var goal = game.Players[1].Ship.transform.position; yield return SceneManager.LoadSceneAsync("Game"); Find(); yield return Wait();
-            var invite = Invite.New(); var dora = New(new Actor { Port = NetPort.Host(invite, 27460) }); dora.Port.Announce("Dora", "in the lobby", Session.Build); void Lobby(bool running) => dora.Say('L', w => { w.Text("Dora"); w.Bool(true); w.Byte(1); w.Byte(0); w.Byte(1); w.Bool(running); }); void Send(int number) { var w = Actor.Line('M', x => { x.Int(number); x.Byte(1); x.Text("Dora"); x.Int(match.Length); x.Byte(0); }); var all = Session.Pack(w.ToArray(), match); dora.Link.Send(all, all.Length); dora.Say('Z', x => { x.Byte(0); x.Bool(false); }); }
+            var invite = Invite.New(); var dora = New(new Actor { Port = NetPort.Host(invite, 27460) }); dora.Port.Announce("Dora", "in the lobby", Session.Build); void Lobby(bool running) => dora.Say('L', w => { w.Text("Dora"); w.Bool(true); w.Byte(1); w.Byte(0); w.Byte(1); w.Bool(running); }); void Send(int number, bool fresh = false) { var w = Actor.Line('M', x => { x.Int(number); x.Byte(1); x.Text("Dora"); x.Int(match.Length); x.Byte(0); x.Bool(fresh); }); var all = Session.Pack(w.ToArray(), match); dora.Link.Send(all, all.Length); dora.Say('Z', x => { x.Byte(0); x.Bool(false); }); }
 
             yield return Push("Multiplayer"); yield return PushNamed("join"); var s = Session.Current; Assert.IsTrue(s && !s.IsHost); yield return Until(() => Root.Q("game Dora") != null, "the game of a neighbour is in the list"); yield return Shot("mp-join");
             // a code with a mistake, then the right one, and out again
@@ -96,6 +125,8 @@ namespace HearthAndDominion.Tests
             // a broken line: comes back by itself, and looks at the same place as before
             dora.Port.Weather = (_, _, _) => false; yield return Says("is lost. Trying to get back"); yield return Shot("mp-lost-guest"); var pivot = rig.Pivot; dora.Port.Weather = null; int greeted = dora.Count('H'); yield return Until(() => dora.Count('H') > greeted, "knocks again"); { var h = dora.Last('H'); h.Int(); h.Text(60); Assert.AreEqual(5, h.Bytes(16)[4], "shows the pass"); } dora.Say('Y', w => { w.Raw(new byte[16]); w.Text("Anna"); }); Lobby(true); int ready = dora.Count('R'); Send(2); yield return Until(() => dora.Count('R') > ready, "has the match again"); Find(); yield return Wait(); Assert.Less(Game.Flat(pivot, rig.Pivot), 3); Assert.IsFalse(Shown("Trying to get back"));
             foreach (var r in reports) dora.Link.Send(r, r.Length); yield return Until(() => { dora.Listen(); return game.Clock > clock - 1; }, "catches up at once"); Assert.IsNull(game.Replica.Trouble); Assert.Less(Game.Flat(goal, game.Human.Ship.transform.position), 2, "the ship is where it is at the host");
+            // the host loads another match: nobody may be left looking at a place from the old one
+            rig.Focus(game.Human.Ship.transform.position + new Vector3(150, 0, 90), true); yield return Wait(); ready = dora.Count('R'); { var old = game; Send(3, true); yield return Until(() => dora.Count('R') > ready && !old, "has the other match"); } Find(); yield return Wait(); Assert.Less(Game.Flat(rig.Pivot, game.Human.Ship.transform.position), 40, "looks at the own ship");
             // the host goes back to the lobby, and then leaves
             dora.Say('X'); Lobby(false); yield return Until(() => { var g = Object.FindAnyObjectByType<Game>(); return g && !g.Running && Shown("Dora starts the match"); }, "back in the lobby"); Find(); dora.Link.Close(); yield return Says("Dora has closed the game"); yield return PushNamed("join back"); yield return Push("Back"); Assert.IsNotNull(Find("Set sail")); LogAssert.NoUnexpectedReceived();
         }

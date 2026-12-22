@@ -10,10 +10,11 @@ namespace HearthAndDominion
     /// <summary>
     /// Two real games on one computer play with each other and write down what they see. Started with "-rehearse host -note FILE" and "-rehearse guest -note FILE"; the file carries the invite code.
     /// Silent, and the settings of the player stay as they are. "-way near" goes through the list of games in the network, "-way far" only over the internet.
+    /// "-loss 2 -delay 40" makes the line between them a bad one: 2 of 100 packets get lost, and each is on its way for 40 ms and more.
     /// </summary>
     public sealed class Rehearsal : MonoBehaviour
     {
-        static string role; string way, note; float loss, frames, worst, since; int seen = -1, jumps; bool stop, heard, outside; int boards; readonly Dictionary<int, Vector3> last = new();
+        static string role; string way, note; float loss, delay, frames, worst, since; int seen = -1, jumps; bool stop, heard, outside; int boards; readonly Dictionary<int, Vector3> last = new();
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Look()
         {
@@ -25,14 +26,22 @@ namespace HearthAndDominion
 
         IEnumerator Start()
         {
-            way = Option("-way") ?? "both"; note = Option("-note"); float.TryParse(Option("-loss") ?? "0", out loss); Session.Online = way != "near"; Session.Near = way is not ("far" or "alone"); if (way == "alone") Meeting.Boards = Array.Empty<string>(); Settings.PlayerName = role == "host" ? "Anna" : "Ben"; yield return null; yield return null; StartCoroutine(role == "host" ? Host() : Guest());
+            way = Option("-way") ?? "both"; note = Option("-note"); float.TryParse(Option("-loss") ?? "0", out loss); float.TryParse(Option("-delay") ?? "0", out delay); Session.Online = way != "near"; Session.Near = way is not ("far" or "alone"); if (way == "alone") Meeting.Boards = Array.Empty<string>(); Settings.PlayerName = role == "host" ? "Anna" : "Ben"; yield return null; yield return null; StartCoroutine(role == "host" ? Host() : Guest());
         }
         IEnumerator Until(Func<bool> done, string what, float patience = 60)
         {
             float from = Time.unscaledTime; while (!done()) { if (Time.unscaledTime - from > patience) { Say($"FAILED: waited for {what}; {(S ? $"{S.Stage}, {S.Hint}, {S.Problem}, {Way}, {S.Meeting?.Trouble}" : "no session")}"); stop = true; Application.Quit(); yield break; } yield return null; } Say($"{what} after {Time.unscaledTime - from:0.0} s");
         }
         IEnumerator Wait(float seconds) { for (float t = Time.unscaledTime; Time.unscaledTime - t < seconds && !stop;) yield return null; }
-        void Rain() { if (loss <= 0 || S?.Port == null) return; var dice = new System.Random(5); S.Port.Weather = (_, _, _) => { lock (dice) return dice.NextDouble() * 100 >= loss; }; }
+        readonly List<(double due, Action go)> road = new();
+        void Rain()
+        {
+            if (loss <= 0 && delay <= 0 || S?.Port == null) return; var dice = new System.Random(5); var port = S.Port; port.Weather = (d, n, to) =>
+            {
+                lock (road) { if (dice.NextDouble() * 100 < loss) return false; if (delay <= 0) return true; var copy = new byte[n]; Buffer.BlockCopy(d, 0, copy, 0, n); road.Add((NetPort.Now + delay * (1 + dice.NextDouble() * .4 + (dice.Next(60) == 0 ? 1.5 : 0)), () => port.Throw(copy, n, to))); return false; }
+            };
+            if (delay > 0) new System.Threading.Thread(() => { while (!stop) { List<Action> now; lock (road) { double t = NetPort.Now; now = road.Where(x => x.due <= t).OrderBy(x => x.due).Select(x => x.go).ToList(); road.RemoveAll(x => x.due <= t); } foreach (var go in now) try { go(); } catch (Exception) { } System.Threading.Thread.Sleep(1); } }) { IsBackground = true }.Start();
+        }
 
         string Way => $"boards reached: {boards}, letters from the other side: {heard}, own address seen from outside: {outside}";
 
@@ -40,7 +49,7 @@ namespace HearthAndDominion
         {
             G.Begin(new MatchSetup { Seed = 5, Human = CivKind.Greeks, Rival = CivKind.Germans, ComputerControlsHuman = true }); G.enabled = false; while (G.Clock < 60 * 14) { for (int i = 0; i < 200; i++) G.Tick(.1f); yield return null; } G.enabled = true; G.Players[0].KnowsMap = false; Say($"a town of {G.Human.People} people is ready");
             var s = Session.Host(out var problem); if (!s) { Say("FAILED: " + problem); Application.Quit(); yield break; } Rain(); File.WriteAllText(note + ".new", s.Code); File.Move(note + ".new", note); StartCoroutine(Welcome()); yield return Until(() => S.Stage == Stage.Playing, "the friend plays along", 90); Say($"connected: {(S.Link.IsLocal ? "private" : "public")} address, {S.Ping} ms, {Way}"); yield return Wait(50);
-            Time.timeScale = 1; UnityEngine.SceneManagement.SceneManager.LoadScene("Game"); yield return Until(() => !G.Running && S.FriendHere, "both are in the lobby"); yield return Wait(1); S.Choose(versus: true); yield return Wait(1); var setup = S.Setup(); setup.Seed = 3; G.Begin(setup); yield return Until(() => S.Stage == Stage.Playing, "the second match, against each other"); yield return Wait(35); Say($"the friend has {G.Players[1].People} people and {G.Players[1].Buildings.Count()} buildings"); Session.End(); yield return Wait(1); Application.Quit();
+            Time.timeScale = 1; UnityEngine.SceneManagement.SceneManager.LoadScene("Game"); yield return Until(() => !G.Running && S.FriendHere, "both are in the lobby"); yield return Wait(1); S.Choose(versus: true); yield return Wait(1); var setup = S.Setup(); setup.Seed = 3; G.Begin(setup); yield return Until(() => S.Stage == Stage.Playing, "the second match, against each other"); yield return Wait(30); Say($"the friend has {G.Players[1].People} people and {G.Players[1].Buildings.Count()} buildings"); var saved = G.Save(); float then = G.Clock; yield return Wait(6); Say($"loads the match again, from {G.Clock:0.0} back to {then:0.0} s"); Game.Pending = saved; var old = G; UnityEngine.SceneManagement.SceneManager.LoadScene("Game"); yield return Until(() => !old && G && G.Running && S.Stage == Stage.Playing, "the saved match, with the friend"); Say($"goes on at {G.Clock:0.0} s, against each other: {G.Setup.Versus}, computers: {G.Computers.Count}"); yield return Wait(9); if (S.Port != null) S.Port.Weather = null; Session.End(); yield return Wait(1); Application.Quit();
         }
         IEnumerator Welcome() { while (!stop) { if (S && S.Stranger != null) { Say($"{S.Stranger} asks to come in"); S.Answer(true); } yield return null; } }
 
@@ -52,9 +61,9 @@ namespace HearthAndDominion
             {
                 if (!v.Here() || v.Aboard) continue; var to = G.Map.OnGround(v.transform.position + v.transform.forward * 9); if (!G.Map.Nav.IsWalkable(to)) continue; float at = Time.unscaledTime; G.Orders.Give(v, new Errand { Deed = Deed.Walk, At = to, Text = "walk" }, false); while (v.Here() && Time.unscaledTime - at < 2 && !(v.IsMoving && Game.Flat(v.Destination, to) < 2)) yield return null; delays.Add(Time.unscaledTime - at); yield return Wait(.2f);
             }
-            Say($"{delays.Count} orders, seen here after {string.Join(" ", delays.Select(d => $"{d * 1000:0}"))} ms"); yield return Wait(4); yield return Photo("guest-town"); Say("the line breaks"); var weather = S.Port.Weather; S.Port.Weather = (_, _, _) => false; yield return Until(() => S.Stage == Stage.Broken, "noticed", 20); yield return Wait(3); S.Port.Weather = weather; yield return Until(() => S.Stage == Stage.Playing, "back in the match", 40);
+            Say($"{delays.Count} orders, seen here after {string.Join(" ", delays.Select(d => $"{d * 1000:0}"))} ms"); yield return Wait(4); yield return Photo("guest-town"); Say("the line breaks"); var weather = S.Port.Weather; S.Port.Weather = (_, _, _) => false; yield return Until(() => S.Stage == Stage.Broken, "noticed", 40); yield return Wait(3); S.Port.Weather = weather; yield return Until(() => S.Stage == Stage.Playing, "back in the match", 40);
             yield return Until(() => !G.IsReplica && S.Stage == Stage.Lobby, "the host is back in the lobby", 90); yield return Until(() => S.Stage == Stage.Playing && G.IsReplica, "the second match"); var ship = G.Human.Ship; var site = G.Map.Islands.SelectMany(i => G.Map.HearthSites(i)).Where(x => G.Map.Nav.SameRegion(ship.transform.position, x.Anchorage)).OrderBy(x => Game.Flat(x.Anchorage, ship.transform.position)).First(); bool sent = G.Orders.Found(ship, site); FindAnyObjectByType<RtsCamera>().Focus(ship.transform.position, true); Say($"sets out to found a Hearth: {sent}, as {G.Human.Civ.Name}");
-            yield return Wait(26); Say($"ship {(ship ? ship.Status : "gone")}, Hearth {(G.Human.Hearth ? $"{G.Human.Hearth.Progress:P0}" : "none")}"); yield return Photo("guest-sea"); yield return Until(() => S.Stage == Stage.Failed, "the host has left"); Say(S.Problem); Application.Quit();
+            yield return Wait(26); Say($"ship {(ship ? ship.Status : "gone")}, Hearth {(G.Human.Hearth ? $"{G.Human.Hearth.Progress:P0}" : "none")}"); yield return Photo("guest-sea"); var past = G; float clock = G.Clock; yield return Until(() => { if (G == past) clock = G.Clock; return !past && G && G.IsReplica && G.Running && S.Stage == Stage.Playing; }, "the saved match of the host"); Say($"goes on at {G.Clock:0.0} s instead of {clock:0.0} s, as {G.Human.Civ.Name}, ship {(G.Human.Ship ? G.Human.Ship.Status : "gone")}, Hearth {(G.Human.Hearth ? $"{G.Human.Hearth.Progress:P0}" : "none")}"); yield return Until(() => S.Stage == Stage.Failed, "the host has left"); Say(S.Problem); Application.Quit();
         }
         static IEnumerator Photo(string name) { ScreenCapture.CaptureScreenshot(Path.Combine(Application.persistentDataPath, "rehearsal-" + name + ".png")); yield return null; yield return null; }
 
