@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace HearthAndDominion
+{
+    public sealed class Building : Entity
+    {
+        public BuildingKind Kind { get; private set; }
+        public BuildingInfo Info { get; private set; }
+        public Footprint Foot { get; private set; }
+        public float Progress { get; private set; }
+        public bool Complete { get; private set; }
+        public float BuiltAt { get; private set; }
+        public ResourceNode Source { get; private set; }
+        /// <summary>The rows of a farm.</summary>
+        public Field Field { get; private set; }
+        /// <summary>Where the ropes of a well run over the beam.</summary>
+        public Vector3 Pulley => transform.position + Vector3.up * (Owner.Civ.Kind == CivKind.Germans ? 3.05f : 3.35f);
+        public ResourceNode RallyNode; public Vector3? RallyPoint;
+        public override string Title => Owner.Civ.NameOf(Kind);
+        public override float Sight => Complete ? Info.Sight * (Kind == BuildingKind.Lookout ? Owner.Of(Stat.LookoutSight) : 1) : 24;
+        public override float Size => Info.Radius;
+        public override UnitClass Class => UnitClass.Building;
+        public override float MaxHealth => Info.Health * Owner.Of(Stat.BuildingHealth) * (Kind == BuildingKind.Hearth ? 1 + .2f * (int)Owner.Age : 1);
+        public override float Armor(bool arrow) => arrow ? Balance.BuildingArrowArmor : Balance.BuildingArmor;
+        public override float Distance(Vector3 p) => Foot.Distance(p);
+        public bool Accepts(ResourceKind k) => Complete && Array.IndexOf(Info.Stores, k) >= 0;
+        /// <summary>The front of the building; for the Hearth that is the land side.</summary>
+        public Vector3 Doorstep => Kind == BuildingKind.FisherHut ? transform.position + transform.forward * 2.2f : Kind == BuildingKind.Dock ? transform.position - transform.forward * (Info.Foot.y + Info.FootBack + 1.5f) : transform.position + (Kind == BuildingKind.Hearth ? -transform.forward : transform.forward) * (Info.Foot.y + 1.5f);
+        protected override Bounds Body => new(new Vector3(0, height / 2, -Info.FootBack), new Vector3(Info.Foot.x * 1.9f, height, Info.Foot.y * 1.9f));
+        float height = 6; Transform model, scaffold, bucket; bool seen; float plantTimer, crank; System.Random random; readonly List<GameObject> banners = new(); readonly List<GameObject> flames = new(); string shape; bool smokes;
+
+        public void Setup(BuildingKind kind)
+        {
+            Kind = kind; Info = Balance.Buildings[kind]; Foot = new Footprint(transform.position, transform.rotation, Info, kind != BuildingKind.Farm); random = new System.Random((int)(transform.position.x * 31 + transform.position.z)); if (kind != BuildingKind.Hearth) Life = .1f; ShowAge();
+            scaffold = Game.Assets.Spawn("ConstructionSite", Visual, Owner).transform; scaffold.localScale = new Vector3(Info.Foot.x / 3.9f, Mathf.Clamp(height / 8, .6f, 2.2f), Info.Foot.y / 3.9f); scaffold.localPosition = Vector3.back * Info.FootBack; ShowProgress();
+        }
+
+        // ---------- shape ----------
+        public static string ModelOf(BuildingKind kind, Civilization civ, Age age) => kind switch { BuildingKind.Hearth => civ.Prefix + "Hearth" + (age == Age.Landfall ? 1 : age < Age.Kingdom ? 2 : 3), BuildingKind.House => civ.Prefix + "House" + (age < Age.Stronghold ? 1 : 2), _ => Balance.Buildings[kind].Landmark ? kind.ToString() : civ.Prefix + kind };
+        /// <summary>The Hearth and houses grow with every age.</summary>
+        public void ShowAge()
+        {
+            string wanted = ModelOf(Kind, Owner.Civ, Owner.Age); if (wanted == shape) return; bool first = shape == null; shape = wanted; if (model) { if (Application.isPlaying) Destroy(model.gameObject); else DestroyImmediate(model.gameObject); }
+            model = Game.Assets.Spawn(wanted, Visual, Owner).transform; var points = ModelPoints.All[wanted]; height = Mathf.Min(points.Height * .8f, 24); ShowProgress(); if (!first && Shown) Game.Effects.Burst(transform.position + Vector3.up * 4, new Color(.95f, .9f, .8f), 26, 9);
+            foreach (var p in GetComponentsInChildren<Puffs>(true)) Destroy(p.gameObject); smokes = false; Smoke();
+        }
+        void Smoke()
+        {
+            if (smokes || !Complete || Kind is not (BuildingKind.Hearth or BuildingKind.Smithy or BuildingKind.Barracks)) return; smokes = true; foreach (var at in ModelPoints.All[shape].Smoke) Puffs.Smoke(Visual, at, Kind == BuildingKind.Hearth ? .8f : .55f);
+        }
+        /// <summary>Builders found no way to this place a moment ago.</summary>
+        [System.NonSerialized] public float CutOffUntil; public bool CutOff => Game.Clock < CutOffUntil;
+        public Transform Model => model; static MaterialPropertyBlock block; static readonly int BuiltId = Shader.PropertyToID("_Built"); float landed;
+        /// <summary>The building grows stone by stone and beam by beam, from the ground to the roof.</summary>
+        void ShowProgress()
+        {
+            if (!model) return; block ??= new MaterialPropertyBlock(); block.SetFloat(BuiltId, Mathf.Lerp(.03f, 1, Progress)); foreach (var r in model.GetComponentsInChildren<Renderer>()) r.SetPropertyBlock(Progress < 1 ? block : null);
+            if (Shown && Progress < 1 && Progress > landed) { landed = Progress + .035f; Game.Effects.Dust(transform.position + new Vector3((float)random.NextDouble() - .5f, 0, (float)random.NextDouble() - .5f) * Info.Foot.x * 1.4f + Vector3.up * (height * Progress * .8f), .5f, 2, .9f); }
+        }
+        /// <summary>One banner for each improvement, so everybody can see what a town has learned.</summary>
+        public void ShowBanner()
+        {
+            if (!Complete) return; int n = Mathf.Min(3, Owner.Upgrades.Count(u => Balance.Upgrades[u].At == Kind));
+            while (banners.Count < n) { var b = Game.Assets.Spawn(Owner.Civ.Prefix + "Banner", Visual, Owner); b.transform.localPosition = new Vector3(Info.Foot.x - .5f - banners.Count * 1.7f, -.1f, Info.Foot.y - .4f - Info.FootBack); b.transform.localScale = Vector3.one * .85f; banners.Add(b); }
+        }
+
+        // ---------- building and repairing ----------
+        readonly Dictionary<Villager, int> builders = new(); float repairs;
+        public int Builders => builders.Count;
+        /// <summary>Gives a builder the free place along the walls that is closest to where they arrive.</summary>
+        public int JoinSite(Villager v, Vector3 near)
+        {
+            int best = -1; float bd = float.MaxValue; for (int i = 0; i < Foot.Slots; i++)
+            {
+                if (builders.ContainsValue(i)) continue; var p = Foot.Slot(i, .7f); float d = Game.Flat(p, near); if (d < bd && Game.Map.HeightAt(p) > .3f) { bd = d; best = i; }
+            }
+            builders[v] = best; return best;
+        }
+        public void LeaveSite(Villager v) => builders.Remove(v);
+
+        public void Work(float seconds)
+        {
+            if (Complete) return;
+            float before = Progress; Progress = Mathf.Min(1, Progress + seconds / Info.Seconds); Life = Mathf.Min(1, Life + (Progress - before) * .9f); ShowProgress(); if (Progress >= 1) Finish();
+        }
+
+        /// <summary>Repairs cost a little wood. Returns false when there is none.</summary>
+        public bool Repair(float dt)
+        {
+            float part = Mathf.Min(1 - Life, dt / Balance.RepairSeconds * (600 / Mathf.Max(600, MaxHealth)) * 4); repairs += part * (Info.Cost.Wood + Info.Cost.Stone) * .3f; if (repairs > 1) { if (Owner.Stock[ResourceKind.Wood] < repairs) return false; Owner.Stock.Consume(ResourceKind.Wood, repairs); repairs = 0; } Life = Mathf.Min(1, Life + part); return true;
+        }
+
+        void Finish()
+        {
+            Complete = true; BuiltAt = Game.Clock; scaffold.gameObject.SetActive(false); if (Shown) Game.Effects.Dust(transform.position, Info.Foot.x, 14, 1.8f); Vector3 At(float x, float z) => new(x, 0, z);
+            switch (Kind)
+            {
+                case BuildingKind.Well: AddSource(ResourceKind.Water, Balance.GatherRate(ResourceKind.Water), 2.6f, "Drawing water", null, null, At(1.75f, 1.75f), At(-1.75f, 1.75f), At(1.75f, -1.75f), At(-1.75f, -1.75f)); bucket = Game.Assets.Spawn("WellBucket", Visual).transform; bucket.localPosition = new Vector3(0, 2.2f, 0); break;
+                case BuildingKind.Farm: AddSource(ResourceKind.Food, Balance.FarmRate, 4.5f, "Farming", null, Stat.Farm, At(3.4f, 4.9f), At(-3.4f, 2.1f), At(3.4f, -.7f), At(3f, -3.5f)); Field = gameObject.AddComponent<Field>(); Field.Setup(this, Game.Assets); break;
+                case BuildingKind.FisherHut: Game.AddDeck(new Deck(this, Doorstep, transform.forward, 3.4f, 11, transform.position.y + .3f)); AddSource(ResourceKind.Food, Balance.FishRate, 1, "Fishing", "ToolRod", Stat.Fish, At(-.8f, 7), At(.8f, 8.6f), At(-.6f, 11.2f)); Source.transform.position = Doorstep; break;
+            }
+            Smoke(); ShowBanner(); if (Info.Perks.Length > 0 || Info.Landmark) Owner.Recount(); Game.Finished(this);
+        }
+
+        void AddSource(ResourceKind kind, float rate, float radius, string verb, string tool, Stat? better, params Vector3[] spots)
+        {
+            Source = new GameObject("Source").AddComponent<ResourceNode>(); Source.transform.SetParent(transform, false); for (int i = 0; i < spots.Length; i++) spots[i] = transform.TransformPoint(spots[i]); Source.SetupWorkplace(Game, this, kind, rate, radius, verb, tool, better, spots);
+        }
+        static readonly List<Vector3> way = new();
+        /// <summary>The way from outside to a work spot, around the walls.</summary>
+        public void WayIn(Vector3 from, Vector3 spot, Action<Vector3> add) { way.Clear(); if (Kind == BuildingKind.FisherHut) { Foot.Around(from, Doorstep, way); way.Add(spot); } else Foot.Around(from, spot, way); foreach (var p in way) add(p); }
+        public Vector3 WorkView(Vector3 at, float lean) => Kind == BuildingKind.FisherHut ? at + transform.right * (transform.InverseTransformPoint(at).x < 0 ? -1 : 1) + transform.forward * (lean * .5f) : transform.position;
+
+        // ---------- improvements ----------
+        public Upgrade? Making { get; private set; }
+        public float MakeProgress { get; private set; }
+        /// <summary>Null when it can be made now, otherwise the reason why not.</summary>
+        public string WhyNot(Upgrade u)
+        {
+            var i = Balance.Upgrades[u]; if (!Complete || i.At != Kind) return "Not here"; if (Owner.Upgrades.Contains(u)) return "Already known"; if (i.Age > Owner.Age) return $"Needs the {Balance.AgeName(i.Age)}"; if (i.After is { } b && !Owner.Upgrades.Contains(b)) return $"Needs {Balance.Upgrades[b].Name} first";
+            if (Making != null) return "Another improvement is being made here"; foreach (var o in Owner.Buildings) if (o.Making == u) return "Is being made already"; return null;
+        }
+        public bool CanMake(Upgrade u) => WhyNot(u) == null;
+        public bool Make(Upgrade u) { if (!CanMake(u) || !Owner.Stock.Pay(Owner.CostOf(u))) return false; Making = u; MakeProgress = 0; return true; }
+
+        // ---------- training ----------
+        public readonly List<UnitKind> Queue = new();
+        public int Queued => Queue.Count;
+        public float TrainProgress { get; private set; }
+        public IEnumerable<UnitKind> Trains => Owner.Civ.TrainsAt(Kind);
+        public bool HousingFull => Queue.Count > 0 && Owner.Info(Queue[0]) is { People: > 0 } i && Owner.People + i.People > Owner.Housing;
+        public string WhyNot(UnitKind k)
+        {
+            var i = Owner.Info(k); if (!Complete || !Trains.Contains(k)) return "Not here"; if (i.Age > Owner.Age && !(k == UnitKind.Monk && Info.Landmark)) return $"Needs the {Balance.AgeName(i.Age)}"; if (Queue.Count >= Balance.MaxQueue) return "The queue is full"; if (i.Limit > 0 && Owner.CountOf(k) >= i.Limit) return $"Not more than {i.Limit} at once"; if (i.Class == UnitClass.Ship && Owner.Ships.Count() + Owner.Buildings.Sum(b => b.Queue.Count(q => Owner.Info(q).Class == UnitClass.Ship)) >= Balance.MaxShips) return "Your fleet is full"; return null;
+        }
+        public bool Train(UnitKind k) { if (WhyNot(k) != null || !Owner.Stock.Pay(Owner.CostOf(k))) return false; Queue.Add(k); return true; }
+        public bool TrainVillager() => Train(UnitKind.Villager);
+        /// <summary>Takes the last one out of the queue and gives everything back.</summary>
+        public void Cancel() { if (Queue.Count == 0) return; Owner.Stock.Refund(Owner.CostOf(Queue[^1])); Queue.RemoveAt(Queue.Count - 1); if (Queue.Count == 0) TrainProgress = 0; }
+        public float TrainSeconds(UnitKind k) { var i = Owner.Info(k); return i.Seconds / (k == UnitKind.Villager ? Owner.Of(Stat.Training) : Owner.Of(Stat.Recruiting)); }
+
+        void TickTraining(float dt)
+        {
+            if (Queue.Count == 0 || HousingFull || (TrainProgress += dt / TrainSeconds(Queue[0])) < 1) return;
+            var kind = Queue[0]; Queue.RemoveAt(0); TrainProgress = 0; var info = Owner.Info(kind); Vector3 spot;
+            if (info.Class == UnitClass.Ship) { if (!Game.Map.Nav.Nearest(transform.position + transform.forward * 30, true, 60, out spot)) return; var ship = (Ship)Game.SpawnUnit(Owner, kind, spot); ship.transform.rotation = transform.rotation; if (RallyPoint is { } sea && Game.Map.Nav.IsSailable(sea)) ship.MoveTo(sea); Game.Trained(this, ship); return; }
+            var aim = RallyNode ? RallyNode.transform.position : RallyPoint ?? Doorstep; spot = Foot.Edge(aim, 1); if (Game.Map.HeightAt(spot) < .5f || !Game.Map.Nav.IsWalkable(spot)) Game.Map.Nav.NearestOn(Doorstep, Doorstep, 40, out spot);
+            var unit = Game.SpawnUnit(Owner, kind, Game.Map.OnGround(spot));
+            if (unit is Villager v) { if (RallyNode && RallyNode.Amount > 0 && v.Gather(RallyNode)) { } else if (RallyPoint is { } p) v.MoveTo(p); } else if (unit is Monk m) { if (RallyPoint is { } p) m.MoveTo(p); else if (Info.Prayers) m.Pray(this); } else if (unit is Fighter f) { if (RallyPoint is { } p) f.AttackMove(p); else f.MoveTo(Doorstep + (Doorstep - transform.position).normalized * (3 + unit.Id % 3 * 2) + transform.right * ((unit.Id / 3 % 5 - 2) * 2.2f)); }
+            Game.Trained(this, unit);
+        }
+
+        // ---------- faith ----------
+        readonly List<Monk> praying = new(); public readonly List<Relic> Relics = new();
+        public int Praying => praying.Count;
+        public bool StartPraying(Monk m, out int slot)
+        {
+            praying.RemoveAll(x => !x.Here()); slot = -1; if (praying.Count >= Balance.PrayerPlaces) return false; float bd = float.MaxValue; for (int i = 0; i < Foot.Slots; i++) { var p = Foot.Slot(i, 1.1f); float d = Game.Flat(p, Doorstep); foreach (var o in praying) if (Game.Flat(o.Prayer, p) < 1.5f) d += 1000; if (d < bd) { bd = d; slot = i; } }
+            praying.Add(m); return true;
+        }
+        public void StopPraying(Monk m) => praying.Remove(m);
+        public void Keep(Relic r) { Relics.Add(r); r.Rest(this); Game.Notify(Owner, "A relic rests in your temple. It brings faith and gold."); }
+
+        // ---------- defence ----------
+        public int Arrows => !Complete ? 0 : Kind == BuildingKind.Hearth ? Info.Arrows + (int)Owner.Of(Stat.HearthArrows) : Kind == BuildingKind.Lookout ? (int)Owner.Of(Stat.LookoutArrows) : Info.Arrows;
+        float shot, care; readonly List<Unit> targets = new();
+        void Defend(float dt)
+        {
+            if (Arrows == 0 || (shot -= dt) > 0) return; shot = .4f; Game.FoesNear(Owner, this, Balance.ArrowRange, Arrows, targets); if (targets.Count == 0) return; shot = Balance.ArrowSeconds; bool fire = Kind == BuildingKind.Colossus;
+            for (int i = 0; i < Arrows; i++) { var t = targets[i % targets.Count]; var from = transform.position + Vector3.up * Mathf.Min(height * .8f, 16) + Vector3.ClampMagnitude(new Vector3(t.transform.position.x - transform.position.x, 0, t.transform.position.z - transform.position.z), Info.Foot.x * .7f); Game.Shoot(this, from + UnityEngine.Random.insideUnitSphere, t, Balance.ArrowDamage * (1 + .15f * (int)Owner.Age) * (fire ? 1.6f : 1), fire ? "Flame" : "Arrow", i * .06f); }
+        }
+
+        protected override void OnHurt(Entity by) => ShowFire();
+        void ShowFire()
+        {
+            int wanted = !Complete || Life > .6f ? 0 : Life > .3f ? 2 : 5; while (flames.Count > wanted) { Destroy(flames[^1]); flames.RemoveAt(flames.Count - 1); }
+            while (flames.Count < wanted) { int i = flames.Count; var f = Game.Assets.Spawn("Flame", Visual); f.transform.localPosition = new Vector3((float)(random.NextDouble() - .5) * Info.Foot.x * 1.5f, height * (.35f + .1f * i), (float)(random.NextDouble() - .5) * Info.Foot.y * 1.5f - Info.FootBack); f.transform.localScale = Vector3.one * (1.4f + .3f * i); flames.Add(f); }
+        }
+        public override void Fall()
+        {
+            foreach (var u in Queue) Owner.Stock.Refund(Owner.CostOf(u)); Queue.Clear(); foreach (var r in Relics) r.Drop(Game.Map.OnGround(Foot.Edge(transform.position + UnityEngine.Random.insideUnitSphere, 2))); Relics.Clear(); if (Source) Source.Remove(); Game.RemoveBuilding(this);
+        }
+
+        // ---------- forester ----------
+        public int TreesAround { get { int n = 0; foreach (var x in Game.Nodes) if (x.Kind == ResourceKind.Wood && Game.Flat(x.transform.position, transform.position) < 27) n++; return n; } }
+        void TickForester(float dt)
+        {
+            if ((plantTimer += dt * Owner.Of(Stat.Planting)) < 9) return; plantTimer = 0; if (TreesAround >= 16) return;
+            for (int i = 0; i < 12; i++)
+            {
+                float a = (float)random.NextDouble() * Mathf.PI * 2, d = 10 + (float)random.NextDouble() * 15; var p = Game.Map.OnGround(transform.position + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d);
+                if (p.y < 1.9f || Game.Map.SlopeAt(p.x, p.z) > .6f || !Game.Map.Nav.IsWalkable(p) || Game.World.Paths.IsPath(p)) continue;
+                bool free = true; foreach (var n in Game.Nodes) if (Game.Flat(n.transform.position, p) < 3.4f) { free = false; break; }
+                if (free) foreach (var o in Game.Players) foreach (var b in o.Buildings) free &= b.Foot.Distance(p) > 4;
+                if (!free) continue;
+                Game.AddNode(new NodeSpawn(IslandMap.TreeFor(Game.Map.IslandAt(p)?.Biome ?? Biome.Temperate, p.y, (float)random.NextDouble() * .6f - .3f, (float)random.NextDouble()), ResourceKind.Wood, p, 50), .05f); return;
+            }
+        }
+
+        public override void Tick(float dt)
+        {
+            if (!Complete) { if (Kind == BuildingKind.Hearth) Work(dt); return; } // the ship's crew builds the Hearth
+            if (Kind == BuildingKind.ForesterLodge) TickForester(dt); if (Field) Field.Grow(dt); if (flames.Count > 0) ShowFire(); TickTraining(dt); Defend(dt);
+            if (Making is { } u && (MakeProgress += dt / Balance.Upgrades[u].Seconds) >= 1) { Making = null; Owner.Learn(u); Game.Notify(Owner, $"{Balance.Upgrades[u].Name}: {Balance.Upgrades[u].Description}"); }
+            if (Info.FaithPerSecond > 0) Owner.Stock.Add(ResourceKind.Faith, Info.FaithPerSecond * Owner.Of(Stat.Faith) * dt); if (Info.GoldPerSecond > 0) Owner.Stock.Add(ResourceKind.Gold, Info.GoldPerSecond * dt);
+            if (Relics.Count > 0) { Owner.Stock.Add(ResourceKind.Faith, Relics.Count * Balance.RelicFaith * Owner.Of(Stat.Faith) * dt); Owner.Stock.Add(ResourceKind.Gold, Relics.Count * Balance.RelicGold * dt); }
+            if (Info.HealRadius > 0 && (care += dt) > 1) { foreach (var e in Owner.Entities) if (e is Unit { Present: true, Life: < 1 } x && x.Class != UnitClass.Ship && Foot.Distance(x.transform.position) < Info.HealRadius) x.Heal(2 * Owner.Of(Stat.Healing) * care); care = 0; }
+        }
+
+        void Update()
+        {
+            if (Shown && flames.Count > 0) for (int i = 0; i < flames.Count; i++) flames[i].transform.localScale = Vector3.one * (1.4f + .3f * i) * (1 + .18f * Mathf.Sin(Time.time * 11 + i * 2));
+            if (!bucket) return; if (Source.Workers > 0 && AnyAtWork()) crank += Time.deltaTime * .9f * Owner.WorkRate; bucket.localPosition = new Vector3(0, 1.55f + Mathf.Cos(crank * Mathf.PI) * .65f, 0); bucket.localRotation = Quaternion.Euler(0, crank * 40, 0);
+        }
+        bool AnyAtWork() { foreach (var e in Owner.Entities) if (e is Villager v && v.IsWorkingAt(Source)) return true; return false; }
+
+        public override void UpdateSeen(bool visibleNow) { seen |= visibleNow; SetShown(seen); }
+    }
+}

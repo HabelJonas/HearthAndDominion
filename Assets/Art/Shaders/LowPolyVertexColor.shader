@@ -1,5 +1,6 @@
-// Flat shaded, vertex coloured surface for all Hearth & Dominion models.
-// Vertex colours are authored in sRGB. Faces are two sided because the generated models have mixed winding.
+// Flat shaded, vertex coloured surface for people, buildings, ships and props.
+// Vertex colours are authored in sRGB, alpha 0 marks what takes the colour of the owner. Faces are two sided because the generated models have mixed winding.
+// Buildings carry their pieces in UV0/UV1 (order, dice, centre): they are put together piece by piece (_Built 0..1) and fall apart (_Ruin, seconds since the end).
 Shader "HearthAndDominion/Low Poly Vertex Color"
 {
     Properties
@@ -9,12 +10,17 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
         _Metallic ("Metallic", Range(0, 1)) = 0
         _Glow ("Glow", Range(0, 10)) = 0
         _Translucency ("Translucency", Range(0, 1)) = 0
+        _TeamColor ("Team Color", Color) = (1, 1, 1, 1)
+        _TeamAmount ("Team Amount", Range(0, 1)) = 0
+        _Sway ("Wind Sway", Range(0, 1)) = 0
+        _FogRise ("Rise Out Of The Fog", Range(0, 1)) = 0
+        _Built ("Built", Range(0, 1)) = 1
+        _Ruin ("Ruin", Float) = 0
     }
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
         Cull Off
-
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
         #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
@@ -24,8 +30,38 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             half _Metallic;
             half _Glow;
             half _Translucency;
+            half4 _TeamColor;
+            half _TeamAmount;
+            half _Sway;
+            half _FogRise;
+            float _Built;
+            float _Ruin;
         CBUFFER_END
-        struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+        #include "HDCommon.hlsl"
+        struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float2 piece : TEXCOORD0; float2 spotXZ : TEXCOORD1; float2 spotY : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
+        float3 Spin(float3 p, float3 axis, float a) { float s = sin(a), c = cos(a); return p * c + cross(axis, p) * s + axis * dot(axis, p) * (1 - c); }
+        // Moves the pieces of a building while it is put together or falls down. Every pass must use this.
+        void Assemble(inout Attributes v)
+        {
+            float free = v.spotY.y; if (free > 0) { float t = _Time.y * 4.6 + v.spotXZ.x * 3; v.positionOS.z += sin(t - free * 2.1) * min(free * .19, .42); v.positionOS.y += sin(t * .7 - free * 1.6) * free * .045 - free * free * .02; } // flags fly from their pole
+            if (_Built >= 1 && _Ruin <= 0) return; float3 spot = float3(v.spotXZ.x, v.spotY.x, v.spotXZ.y), p = v.positionOS.xyz - spot; float dice = v.piece.y;
+            if (_Built < 1)
+            {
+                const float w = .09; float t = (_Built * (1 + w) - v.piece.x) / w; if (t <= 0) { v.positionOS.xyz = float3(spot.x, -40, spot.z); return; } t = saturate(t);
+                float fall = 1 - t, land = t < .62 ? 1 - (t / .62) * (t / .62) : .10 * sin((t - .62) / .38 * 3.14159); p *= lerp(.55, 1, smoothstep(0, .5, t)); p = Spin(p, normalize(float3(dice - .5, .3, .5 - frac(dice * 7))), fall * fall * (dice - .5) * 2.4); v.positionOS.xyz = spot + p + float3(0, land * 3.4, 0);
+            }
+            else
+            {
+                float t = max(0, _Ruin - dice * .5 - spot.y * .02); float3 away = normalize(float3(spot.x + .01, 1.5 + dice * 3, spot.z)) * (1.5 + dice * 3.5); float3 q = spot + away * t - float3(0, 8.5 * t * t, 0); q.y = max(q.y, -.2 - smoothstep(2.6, 5, _Ruin) * 4);
+                float3 axis = normalize(float3(dice - .5, .2, frac(dice * 5) - .5)); float a = min(t, 1.1) * (2 + dice * 5); v.positionOS.xyz = q + Spin(p, axis, a); v.normalOS = Spin(v.normalOS, axis, a);
+            }
+        }
+        float3 WorldPosition(float3 positionOS)
+        {
+            float3 ws = TransformObjectToWorld(positionOS), root = TransformObjectToWorld(float3(0, 0, 0)); float bend = _Sway * positionOS.y * positionOS.y * .006;
+            ws.xz += float2(sin(_Time.y * 1.3 + root.x * .13 + root.z * .07), cos(_Time.y * 1.1 + root.z * .11)) * bend;
+            ws.y = lerp(ws.y, lerp(min(ws.y, -4), ws.y, smoothstep(.15, .95, HDFog(ws).y)), _FogRise); return ws;
+        }
         ENDHLSL
 
         Pass
@@ -33,151 +69,79 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
             HLSLPROGRAM
-            #pragma target 3.0
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
-            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
-            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
-            #pragma multi_compile_fog
             #pragma multi_compile_instancing
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-
-            struct Varyings
+            #include "HDLight.hlsl"
+            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half3 normalWS : TEXCOORD1; half3 color : TEXCOORD2; float4 place : TEXCOORD3; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            // Shingles on every slope of a building and courses of stone in its grey walls. Fades out from far away.
+            half3 Masonry(half3 c, float3 p, float3 dx, float3 dy)
             {
-                float4 positionCS : SV_POSITION;
-                float3 positionWS : TEXCOORD0;
-                half3 normalWS : TEXCOORD1;
-                half3 color : TEXCOORD2;
-                half fog : TEXCOORD3;
-                UNITY_VERTEX_INPUT_INSTANCE_ID
-                UNITY_VERTEX_OUTPUT_STEREO
-            };
-
+                float3 m = normalize(cross(dy, dx)); float up = abs(m.y), px = length(dx) + length(dy); half near = saturate(1.7 - px * 7); if (near <= 0) return c; float u = dot(p, normalize(cross(float3(0, 1, 0), m) + 1e-5));
+                if (up > .3 && up < .95) { float r = p.y / sqrt(1 - up * up) / .46, row = floor(r), f = frac(r), a = u / .40 + .5 * fmod(abs(row), 2), tile = floor(a), g = abs(frac(a) - .5) * 2; half tone = (HDHash(float2(row, tile)) - .5) * .26 + (.5 - f) * .16; half gap = max(1 - smoothstep(0, .16 + px, f), smoothstep(.86 - px, 1, g) * .6); c = lerp(c, dot(c, half3(.3, .5, .2)) * half3(1.05, 1, .94), .1) + half3(.022, .02, .016); return c * (1 + near * (tone - gap * .32)); }
+                half hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)); half stone = smoothstep(.30, .16, (hi - lo) / max(hi, .01)) * smoothstep(.07, .13, hi) * lerp(1, .35, smoothstep(.5, .7, hi)); if (up > .25 || stone <= 0) return c;
+                float r2 = p.y / .62, row2 = floor(r2), f2 = min(frac(r2), 1 - frac(r2)) * .62, a2 = u / 1.15 + HDHash(row2) * 3, s2 = floor(a2), g2 = min(frac(a2), 1 - frac(a2)) * 1.15; half tone2 = (HDHash(float2(row2, s2)) - .5) * .24, joint = 1 - smoothstep(.015, .05 + px, min(f2, g2)); return c * (1 + near * stone * (tone2 - joint * .22));
+            }
             Varyings Vert(Attributes v)
             {
-                Varyings o = (Varyings)0;
-                UNITY_SETUP_INSTANCE_ID(v);
-                UNITY_TRANSFER_INSTANCE_ID(v, o);
-                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
-                o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                o.color = SRGBToLinear(v.color.rgb);
-                o.fog = ComputeFogFactor(o.positionCS.z);
-                return o;
+                Varyings o = (Varyings)0; o.place = float4(v.positionOS.xyz, v.spotY.x > .02 && v.spotY.y <= 0); UNITY_SETUP_INSTANCE_ID(v); UNITY_TRANSFER_INSTANCE_ID(v, o); Assemble(v); o.positionWS = WorldPosition(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS); o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                half3 base = SRGBToLinear(v.color.rgb); o.color = lerp(base, _TeamColor.rgb * saturate(base.r * 1.9), (1 - v.color.a) * _TeamAmount); return o;
             }
-
-            half4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
+            half4 Frag(Varyings i) : SV_Target
             {
-                UNITY_SETUP_INSTANCE_ID(i);
-                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-                half3 viewDir = GetWorldSpaceNormalizeViewDir(i.positionWS);
-                half3 n = normalize(i.normalWS);
-                n = dot(n, viewDir) < 0 ? -n : n;
-
-                SurfaceData s = (SurfaceData)0;
-                s.albedo = i.color * _Tint.rgb;
-                s.metallic = _Metallic;
-                s.smoothness = _Smoothness;
-                s.occlusion = 1;
-                s.alpha = 1;
-                s.normalTS = half3(0, 0, 1);
-                s.emission = s.albedo * _Glow;
-
-                InputData d = (InputData)0;
-                d.positionWS = i.positionWS;
-                d.positionCS = i.positionCS;
-                d.normalWS = n;
-                d.viewDirectionWS = viewDir;
-                d.shadowCoord = TransformWorldToShadowCoord(i.positionWS);
-                d.fogCoord = i.fog;
-                d.bakedGI = SampleSH(n);
-                d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
-                d.shadowMask = half4(1, 1, 1, 1);
-
-                Light sun = GetMainLight();
-                s.emission += s.albedo * sun.color * saturate(dot(-n, sun.direction)) * _Translucency;
-
-                half4 c = UniversalFragmentPBR(d, s);
-                c.rgb = MixFog(c.rgb, i.fog);
-                return half4(c.rgb, 1);
+                UNITY_SETUP_INSTANCE_ID(i); half3 v = GetWorldSpaceNormalizeViewDir(i.positionWS), n = normalize(i.normalWS); n = dot(n, v) < 0 ? -n : n;
+                HDSurface s = (HDSurface)0; s.albedo = i.color * _Tint.rgb; float3 dx = ddx(i.place.xyz), dy = ddy(i.place.xyz); if (i.place.w > .99 && _Glow <= 0 && _Metallic < .2 && i.color.g < max(i.color.r, i.color.b) * 1.04) s.albedo = Masonry(s.albedo, i.place.xyz, dx, dy); s.normal = n; s.occlusion = 1; s.wrap = .06 + _Translucency * .3; s.translucent = _Translucency; s.smoothness = _Smoothness; s.metallic = _Metallic; s.rim = .9;
+                half3 c = HDShade(s, i.positionWS, i.positionCS) + s.albedo * _Glow; return half4(HDApplyFog(c, i.positionWS), 1);
             }
             ENDHLSL
         }
-
         Pass
         {
             Name "ShadowCaster"
             Tags { "LightMode" = "ShadowCaster" }
             ZWrite On ZTest LEqual ColorMask 0
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
-            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection;
-            float3 _LightPosition;
-            float4 Vert(Attributes v) : SV_POSITION
-            {
-                UNITY_SETUP_INSTANCE_ID(v);
-                float3 p = TransformObjectToWorld(v.positionOS.xyz);
-                float3 n = TransformObjectToWorldNormal(v.normalOS);
-                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
-                    float3 l = normalize(_LightPosition - p);
-                #else
-                    float3 l = _LightDirection;
-                #endif
-                n = dot(n, l) < 0 ? -n : n;
-                return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(p, n, l)));
-            }
+            float4 Vert(Attributes v) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(v); Assemble(v); float3 n = TransformObjectToWorldNormal(v.normalOS); n = dot(n, _LightDirection) < 0 ? -n : n; return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(WorldPosition(v.positionOS.xyz), n, _LightDirection))); }
             half4 Frag() : SV_Target { return 0; }
             ENDHLSL
         }
-
         Pass
         {
             Name "DepthOnly"
             Tags { "LightMode" = "DepthOnly" }
             ZWrite On ColorMask R
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
-            float4 Vert(Attributes v) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(v); return TransformObjectToHClip(v.positionOS.xyz); }
+            float4 Vert(Attributes v) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(v); Assemble(v); return TransformWorldToHClip(WorldPosition(v.positionOS.xyz)); }
             half4 Frag() : SV_Target { return 0; }
             ENDHLSL
         }
-
         Pass
         {
             Name "DepthNormals"
             Tags { "LightMode" = "DepthNormals" }
             ZWrite On
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half3 normalWS : TEXCOORD1; };
-            Varyings Vert(Attributes v)
-            {
-                Varyings o;
-                UNITY_SETUP_INSTANCE_ID(v);
-                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
-                o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                return o;
-            }
-            half4 Frag(Varyings i) : SV_Target
-            {
-                half3 n = normalize(i.normalWS);
-                n = dot(n, GetWorldSpaceNormalizeViewDir(i.positionWS)) < 0 ? -n : n;
-                return half4(n, 0);
-            }
+            Varyings Vert(Attributes v) { Varyings o; UNITY_SETUP_INSTANCE_ID(v); Assemble(v); o.positionWS = WorldPosition(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS); o.normalWS = TransformObjectToWorldNormal(v.normalOS); return o; }
+            half4 Frag(Varyings i) : SV_Target { half3 n = normalize(i.normalWS); n = dot(n, GetWorldSpaceNormalizeViewDir(i.positionWS)) < 0 ? -n : n; return half4(n, 0); }
             ENDHLSL
         }
     }

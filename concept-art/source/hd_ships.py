@@ -32,7 +32,8 @@ class Hull:
 
 def sail(g, x, z, wt, wb, h, bil, cf, nu=12, nv=9, yaw=0, emblem=(), foot=.07, trans=.4):
     def pos(u, v): return (bil*math.sin(PI*(.1+.82*v))*(.3+.7*math.sin(PI*u)), (u-.5)*lerp(wt, wb, v)*(1-.05*math.sin(PI*v)), -v*h+foot*h*math.sin(PI*u)*v*v)
-    with g.at(x, 0, z, rz=yaw):
+    name = 'Sail%d' % sum(k.startswith('Sail') for k in g.bones)
+    with g.at(x, 0, z, rz=yaw), g.part(name):
         with g.mat(trans=trans):
             for i in range(nu):
                 for j in range(nv):
@@ -45,6 +46,7 @@ def sail(g, x, z, wt, wb, h, bil, cf, nu=12, nv=9, yaw=0, emblem=(), foot=.07, t
                 for off in (-1, 1):
                     f = lambda a, b: (lambda q: (q[0]+off*(.1+.05*lay), q[1], q[2]))(pos(.5+(a*sc+ox)/wm, clamp(.5-(b*sc+oz)/h)))
                     g.poly(pts, c, f, 2)
+    with g.at(x, 0, z, rz=yaw), g.part('Hull'):
         g.beam((-.12, -wt/2-.7, .12), (-.12, wt/2+.7, .12), .2, '#5a3a22', 6)
         for i in range(7): u = i/6; q = pos(u, 0); g.beam((q[0]-.1, q[1], .32), (q[0]+.03, q[1], -.22), .06, '#d9c49a')
 
@@ -68,9 +70,13 @@ def shrouds(g, H, x, z, ts, zg, r=.055, rat=9):
             k = i/(rat+1.5); g.beam(tuple(lerp(e, t, k) for e, t in zip(E[0], top)), tuple(lerp(e, t, k) for e, t in zip(E[-1], top)), .035, '#4a3828', 3)
 def flag(g, x, z, L, h, c, c2=None, y=0, swallow=True, sg=1):
     n = 7; P = lambda i, k: (x+sg*L*i/n, y+math.sin(i*1.1)*.28*(i/n+.2), z+(k-.5)*h*(1-.45*i/n)-.05*i)
+    if not g.bones: g.bones['Hull'] = (0, 0, 0) # number 0 is everything that is not a flag
+    f = 'Flag%d' % sum(k.startswith('Flag') and k.endswith('a') for k in g.bones); on = [f+'a']*3+[f+'b']*3+[f+'c']*2
+    for q, i in (('a', 0), ('b', 3), ('c', 6)):
+        with g.part(f+q, (x+sg*L*max(0, i-.5)/n, y, z)): pass
     with g.mat(trans=.35):
         for i in range(n):
-            for k in (0, 1): g.face([P(i, k/2), P(i+1, k/2), P(i+1, (k+1)/2), P(i, (k+1)/2)], c2 if c2 and k else c)
+            for k in (0, 1): g.face([P(i, k/2), P(i+1, k/2), P(i+1, (k+1)/2), P(i, (k+1)/2)], c2 if c2 and k else c, on=[on[i], on[i+1], on[i+1], on[i]])
 def lantern(g, x, y, z, s=1., e=14):
     e *= .3
     with g.at(x, y, z, sc=s):
@@ -109,7 +115,7 @@ def fire(g, x, y, z, s=1.):
 
 def hearthbearer(seed=2):
     """Round-bellied settler carrack that carries the first hearth fire on its poop deck."""
-    g = Geo(seed); K = lambda t: -2.7+3.2*max(0, (t-.72)/.28)**2.2+1.2*max(0, (.18-t)/.18)**2; G = lambda t: 2.5+1.5*max(0, (.45-t)/.45)**1.8+2.1*max(0, (t-.55)/.45)**1.9
+    g = Geo(seed); g.part('Hull').__enter__(); K = lambda t: -2.7+3.2*max(0, (t-.72)/.28)**2.2+1.2*max(0, (.18-t)/.18)**2; G = lambda t: 2.5+1.5*max(0, (.45-t)/.45)**1.8+2.1*max(0, (t-.55)/.45)**1.9
     W = lambda t: (lerp(.66, 1, math.sin(PI/2*clamp(t/.45))) if t < .45 else 1) if t < .56 else max(.035, max(0,1-((t-.56)/.44)**2.3)**.8)
     H = Hull(30, 4.9, K, G, W, 3.2, 1.4); wood = ['#3a2a22', '#4a3226', '#6e4526', '#8f5d31', '#a56d3a', '#4b2f1c', '#b47a42', '#9a6536', '#b9382c']
     H.shell(g, wood); Dk = lambda t: G(t)-1.25; dc = ['#c79a62', '#b98a52', '#d0a56e']; H.deck(g, .02, .97, Dk, dc)

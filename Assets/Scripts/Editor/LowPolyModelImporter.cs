@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HearthAndDominion.Editor
 {
     /// <summary>
-    /// Import rules for every model under Assets/Art/Models: no rig, no animation, and the
+    /// Import rules for every model under Assets/Art/Models: no imported rig or animation, and the
     /// HD_* material slots from Blender point to the shared materials in Assets/Art/Materials.
     /// </summary>
     public sealed class LowPolyModelImporter : AssetPostprocessor
@@ -22,6 +22,7 @@ namespace HearthAndDominion.Editor
             importer.importAnimation = false;
             importer.importCameras = false;
             importer.importLights = false;
+            importer.isReadable = true; // figures get their joints from the mesh when the game starts
             importer.importNormals = ModelImporterNormals.Import;
             importer.importTangents = ModelImporterTangents.None;
         }

@@ -1,0 +1,207 @@
+using UnityEngine;
+
+namespace HearthAndDominion
+{
+    public enum VillagerTask { Idle, Moving, Gathering, Building, Hunting, Fighting, Fleeing }
+
+    /// <summary>Gathers, builds and repairs. A hunter is a villager with a bow who only goes after game.</summary>
+    public sealed class Villager : Unit
+    {
+        enum Step { ToNode, ToSpot, Working, ToStore }
+        public bool IsHunter => Kind == UnitKind.Hunter;
+        protected override float Speed => base.Speed * Owner.Of(Stat.Walk) * (Carrying > 0 ? .92f : 1) * (Game.World.Paths.IsPath(transform.position) ? Balance.PathSpeed : 1);
+        float Capacity(ResourceKind k) => Owner.Capacity(k);
+        public override bool Crowds => Task is VillagerTask.Idle or VillagerTask.Fighting && !swinging;
+
+        public VillagerTask Task { get; private set; }
+        public bool IsIdle => Task == VillagerTask.Idle && !IsBoarding && Present && Errands.Count == 0;
+        public float Carrying { get; private set; }
+        public ResourceKind CarryKind { get; private set; }
+        public bool IsWorkingAt(ResourceNode n) => node == n && step == Step.Working && Task == VillagerTask.Gathering;
+        public ResourceKind? GatheringKind => Task == VillagerTask.Gathering ? kind : Task == VillagerTask.Hunting ? ResourceKind.Food : null;
+        public Building Site => Task == VillagerTask.Building ? site : null;
+        public Vector3 WorkPoint { get; private set; }
+        Step step; ResourceNode node, resume; Building site, store; ResourceKind kind; ResourceKind? resumeKind; Vector3 lastSpot; int retries, slot; float lean, seek; int rounds; bool homeward; Building unfinished; bool swinging, guards, mows; Animal prey; Entity foe;
+
+        protected override void Prepare() { lean = Noise.Hash(Id, 4, 2); lastSpot = transform.position; }
+
+        // ---------- orders ----------
+        void Drop() { if (node) node.Leave(this); node = null; if (site) site.LeaveSite(this); site = store = null; prey = null; foe = null; retries = 0; swinging = false; StopBoarding(); Pace = null; }
+        protected override void DropOrders() { Drop(); resume = null; resumeKind = null; unfinished = null; Task = VillagerTask.Idle; }
+        public void Stop() { DropOrders(); Halt(); guards = true; }
+        public void MoveTo(Vector3 goal) { DropOrders(); guards = true; Task = Route(goal) ? VillagerTask.Moving : VillagerTask.Idle; }
+        protected override void Ashore(Vector3 goal) { Task = VillagerTask.Moving; lastSpot = goal; guards = false; }
+
+        public bool Gather(ResourceNode target)
+        {
+            if (target && IsHunter && !target.IsCarcass) return false; Drop(); resume = null; guards = homeward = false; rounds = 0; if (!target) { Task = VillagerTask.Idle; return false; }
+            if (!target.Join(this)) { target = Game.FindNode(Owner, target.Kind, target.transform.position, 60, target, IsHunter); if (!target || !target.Join(this)) { Task = VillagerTask.Idle; return false; } }
+            Task = VillagerTask.Gathering; node = target; kind = target.Kind; lastSpot = target.transform.position;
+            if (Carrying > 0 && (CarryKind != kind || Carrying >= Capacity(kind))) Deliver(); else WalkToNode(); return true;
+        }
+
+        public void Hunt(Animal target)
+        {
+            if (!target) return; if (!target.Alive) { if (target.Carcass) Gather(target.Carcass); return; }
+            DropOrders(); guards = false; prey = target; kind = ResourceKind.Food; lastSpot = target.Herd.Home; Task = VillagerTask.Hunting; if (Carrying > 0 && (CarryKind != kind || Carrying >= Capacity(kind))) { Task = VillagerTask.Gathering; Deliver(); }
+        }
+
+        public void Fight(Entity e) { if (!e.Here()) return; Keep(); foe = e; Task = VillagerTask.Fighting; }
+
+        /// <summary>Builds or repairs. The way leads to the closest side, and several builders spread out along the walls.</summary>
+        public void Build(Building target)
+        {
+            if (IsHunter || !target.Here() || (target.Complete && target.Life >= 1)) return;
+            Keep(); site = target; Task = VillagerTask.Building; slot = -1; RouteTo(target); slot = target.JoinSite(this, Destination); if (slot >= 0) WalkToSlot();
+        }
+        /// <summary>Remembers the work at hand to return to it later.</summary>
+        void Keep() { var before = Task == VillagerTask.Gathering ? node : resume; var k = GatheringKind ?? resumeKind; Drop(); resume = before; resumeKind = k; }
+        void WalkToSlot()
+        {
+            var side = site.Foot.Slot(slot, .7f); if (Game.Flat(side, Destination) > .8f) Route(side);
+        }
+
+        public void ReturnLoad() { if (Carrying <= 0) return; if (Task != VillagerTask.Gathering) { DropOrders(); Task = VillagerTask.Gathering; kind = CarryKind; lastSpot = transform.position; } homeward = true; Deliver(); }
+
+        // ---------- danger ----------
+        protected override void OnHurt(Entity by)
+        {
+            if (!by.Here() || Task is VillagerTask.Fighting or VillagerTask.Fleeing or VillagerTask.Moving || IsBoarding) return;
+            if (by is Animal || (IsHunter && by is Unit)) { if (Task != VillagerTask.Hunting || by is Animal { Dangerous: true }) Fight(by); return; }
+            var home = Owner.Home; if (!home || home.Foot.Distance(transform.position) < 14) return; var work = Site; Keep(); unfinished = work; Task = VillagerTask.Fleeing; seek = 9; RouteTo(home);
+        }
+        void Resume()
+        {
+            Halt(); var work = unfinished; unfinished = null; if (work.Here() && !work.Complete) { Task = VillagerTask.Idle; Build(work); if (Task == VillagerTask.Building) return; }
+            var n = resume; var k = resumeKind; Drop(); resume = null; resumeKind = null; Task = VillagerTask.Idle;
+            if (n && n.Amount > 0 && Gather(n)) return; if (IsHunter && k != null) { NextPrey(); return; } if (k is { } r) { Task = VillagerTask.Gathering; kind = r; NextNode(); }
+        }
+
+        // ---------- work ----------
+        void WalkToNode()
+        {
+            step = Step.ToNode; if (!node.Owner) { WorkPoint = node.StandFor(this, transform.position); Route(WorkPoint); return; }
+            WorkPoint = node.SpotOf(this) ?? node.transform.position; var hut = node.Owner; if (hut.Foot.Distance(transform.position) < 8 || !hut.Foot.Solid) { Follow(); hut.WayIn(transform.position, WorkPoint, Waypoint); return; }
+            Route(hut.transform.position, hut.Foot); var from = Destination; hut.WayIn(from, WorkPoint, Then);
+        }
+        void Waypoint(Vector3 p) => Then(p);
+        protected override void Again() { if (Task == VillagerTask.Gathering && step == Step.ToNode && node && node.Owner) WalkToNode(); else base.Again(); }
+
+        /// <summary>Drops the load at the closest side of the closest building that takes it.</summary>
+        void Deliver() { step = Step.ToStore; swinging = false; store = Game.NearestDropOff(Owner, transform.position, CarryKind); if (store) RouteTo(store); else { Drop(); Halt(); Task = VillagerTask.Idle; } }
+
+        /// <summary>The next order starts when the source is used up. Wells, farms and fishing grounds never are: there it takes a few full loads.</summary>
+        bool Finished => homeward || !node || node.Amount <= 0 || node.Endless && rounds >= Balance.QueueRounds;
+
+        void NextNode()
+        {
+            var old = node; if (node) node.Leave(this); node = null; swinging = false; if (IsHunter) { if (Carrying > 2) Deliver(); else NextPrey(); return; }
+            if (Errands.Count > 0) { if (Carrying > .5f) Deliver(); else { Drop(); Halt(); Task = VillagerTask.Idle; } return; } // the queue goes on elsewhere
+            var found = Game.FindNode(Owner, kind, lastSpot, 75, old);
+            if (found && found.Join(this)) { node = found; lastSpot = found.transform.position; if (Carrying >= Capacity(kind)) Deliver(); else WalkToNode(); }
+            else if (Carrying > 0) Deliver(); else { Task = VillagerTask.Idle; Halt(); }
+        }
+
+        void NextPrey()
+        {
+            if (Errands.Count > 0) { Drop(); Halt(); Task = VillagerTask.Idle; return; }
+            var meat = Game.FindNode(Owner, ResourceKind.Food, lastSpot, 60, null, true); if (meat && Gather(meat)) return;
+            var a = Game.FindPrey(Owner, transform.position, 130, IsHunter); if (a) Hunt(a); else { Drop(); Halt(); Task = VillagerTask.Idle; seek = 5; }
+        }
+
+        public override void Tick(float dt)
+        {
+            Cool(dt); if (TickBoarding(dt)) return; if (IsMoving && Task != VillagerTask.Idle) Game.World.Paths.Tread(transform.position, dt * .13f);
+            if (Task == VillagerTask.Idle && Errands.Count > 0 && NextErrand()) return;
+            switch (Task)
+            {
+                case VillagerTask.Idle: if (IsMoving) Advance(dt); if (IsHunter && (seek -= dt) < 0) { seek = 1; var threat = Game.NearestFoe(this, 24, false); if (threat) Fight(threat); else if (!guards) { seek = 4; NextPrey(); } } break;
+                case VillagerTask.Moving: if (Advance(dt)) { Task = VillagerTask.Idle; Pace = null; seek = 1; } break;
+                case VillagerTask.Building: TickBuild(dt); break;
+                case VillagerTask.Gathering: TickGather(dt); break;
+                case VillagerTask.Hunting:
+                    if (!prey || (!prey.Alive && !prey.Carcass)) NextPrey(); else if (!prey.Alive) { if (!Gather(prey.Carcass)) NextPrey(); } else if (!Engage(prey, dt)) NextPrey(); break;
+                case VillagerTask.Fighting: if (!Engage(foe, dt) || (foe is Animal && Game.Flat(foe.transform.position, transform.position) > 30)) { if (IsHunter && foe is Animal { Carcass: { } meat } && meat && Gather(meat)) break; Resume(); } break;
+                case VillagerTask.Fleeing: Advance(dt); if ((seek -= dt) < 0) Resume(); break;
+            }
+        }
+        public override float Reach => IsHunter ? Info.Range + Owner.Of(Stat.HuntRange) : Task == VillagerTask.Hunting ? 9 : Info.Range;
+        public override float Attack => IsHunter ? Info.Attack * Owner.Of(Stat.Hunt) : Task == VillagerTask.Hunting ? 8 : Info.Attack;
+
+        void TickBuild(float dt)
+        {
+            if (!site.Here() || (site.Complete && site.Life >= 1)) { FinishBuild(); return; }
+            if (!Advance(dt)) return;
+            if (site.Foot.Distance(transform.position) > 3.5f) { swinging = false; if (++retries > 3) { site.CutOffUntil = Game.Clock + 25; Game.Notify(Owner, $"Nobody can get to the {site.Info.Name}."); FinishBuild(); } else Route(site.transform.position, site.Foot); return; }
+            swinging = true; Face(site.Foot.Edge(transform.position, 0)); if (site.Complete) { if (!site.Repair(dt)) { Game.Notify(Owner, "Not enough wood for repairs."); FinishBuild(); } } else site.Work(dt * Owner.WorkRate * Owner.Of(Stat.Build));
+        }
+
+        void FinishBuild()
+        {
+            var done = site; bool repaired = done && done.Complete && done.BuiltAt < Game.Clock - 1; if (site) site.LeaveSite(this); site = null; swinging = false; if (Errands.Count > 0) { Halt(); Task = VillagerTask.Idle; return; } Building next = null; float bd = 60;
+            foreach (var b in Owner.Buildings) { float d = b.Foot.Distance(transform.position); if (!b.Complete && !b.CutOff && b.Kind != BuildingKind.Hearth && d < bd) { bd = d; next = b; } }
+            if (next) { Task = VillagerTask.Idle; Build(next); return; }
+            if (!repaired && done && done.Source && done.Source.HasRoom) Gather(done.Source); else if (resume || resumeKind != null) Resume(); else { Drop(); Halt(); Task = VillagerTask.Idle; }
+        }
+
+        /// <summary>Walks along the rows and works on one plant after the other.</summary>
+        void Till(Field field, float dt)
+        {
+            field.Work(this, Mathf.Clamp(node.PlaceOf(this), 0, 3), dt, out var stand, out var look, out mows); var p = transform.position; if (Game.Flat(p, stand) < .2f) { Face(look); return; } Face(stand); stand.y = p.y; p = Vector3.MoveTowards(p, stand, 2.3f * dt); transform.position = Place(p); swinging = Game.Flat(p, stand) < .2f;
+        }
+
+        void TickGather(float dt)
+        {
+            if (step == Step.ToStore)
+            {
+                if (!store.Here()) { Deliver(); return; }
+                if (store.Foot.Distance(transform.position) > 1.3f) { if (!Advance(dt)) return; if (store.Foot.Distance(transform.position) > 4) { if (++retries > 3) { Drop(); Task = VillagerTask.Idle; } else Deliver(); return; } }
+                retries = 0; Halt(); Owner.Stock.Add(CarryKind, Carrying); Game.Popup(Owner, transform.position + Vector3.up * 4.5f, $"+{Mathf.RoundToInt(Carrying)}{Balance.Unit(CarryKind)}", CarryKind, true); Carrying = 0; rounds++;
+                if (Errands.Count > 0 && Finished) { var before = node; var sort = kind; Drop(); resume = before; resumeKind = sort; Task = VillagerTask.Idle; return; } // the load is home: on to the next order
+                if (Task == VillagerTask.Gathering && prey) { Hunt(prey); return; } if (node && node.Amount > 0) WalkToNode(); else NextNode(); return;
+            }
+            if (!node || node.Amount <= 0) { NextNode(); return; }
+            if (step == Step.ToNode)
+            {
+                if (!Advance(dt)) return;
+                if (Game.Flat(transform.position, WorkPoint) > 3.5f) { if (++retries > 1) { retries = 0; NextNode(); } else WalkToNode(); return; }
+                retries = 0; step = Step.ToSpot; if (CarryKind != kind) { Carrying = 0; CarryKind = kind; }
+            }
+            if (step == Step.ToSpot)
+            {
+                var p = transform.position; var spot = WorkPoint; p.y = spot.y = 0; if ((spot - p).sqrMagnitude > .01f) { Face(spot); p = Vector3.MoveTowards(p, spot, Speed * dt); p.y = Game.FloorAt(p); transform.position = p; return; }
+                step = Step.Working;
+            }
+            swinging = true; if (node.Owner && node.Owner.Field) Till(node.Owner.Field, dt); else Face(node.Owner ? node.Owner.WorkView(transform.position, lean) : node.transform.position); Carrying += node.Take(Mathf.Min(node.Rate * Owner.ToolRate(kind) * node.Bonus(Owner) * dt, Capacity(kind) - Carrying));
+            if (Carrying >= Capacity(kind) - .001f) { swinging = false; Deliver(); } else if (!node || node.Amount <= 0) NextNode();
+        }
+
+        // ---------- looks ----------
+        static readonly string[] Loads = { "LoadWood", "LoadFood", "LoadWater", "LoadStone", "LoadGold", null }; Act doing;
+        protected override void BuildBody() { base.BuildBody(); body.Struck = Struck; }
+        Act Doing => !swinging || IsMoving ? Act.None : Task == VillagerTask.Building ? Act.Hammer : !node ? Act.None : node.Owner ? node.Owner.Kind switch { BuildingKind.Well => Act.Haul, BuildingKind.Farm => mows ? Act.Scythe : Act.Hoe, _ => Act.Fish } : node.IsCarcass ? Act.Butcher : node.Kind switch { ResourceKind.Wood => node.Felled ? Act.Split : Act.Chop, ResourceKind.Food => Act.Berries, _ => Act.Mine };
+        protected override void Describe(ref Mood m)
+        {
+            doing = Doing; m.Calm = false; m.Load = Carrying > 2 && !swinging && Task != VillagerTask.Fighting ? Loads[(int)CarryKind] : null; if (doing != Act.None) { m.Act = doing; m.Rate = Mathf.Sqrt(Owner.WorkRate); } else if (m.Act != Act.None && !IsHunter) m.Act = Task == VillagerTask.Hunting ? Act.Throw : Act.Fight;
+            m.Tool = doing switch { Act.Hammer => "ToolHammer", Act.Chop or Act.Split => "ToolAxe", Act.Mine => "ToolPick", Act.Berries => "ToolBasket", Act.Hoe => "ToolHoe", Act.Scythe => "ToolScythe", Act.Fish => "ToolRod", Act.Butcher => "ToolKnife", _ => null };
+            if (!IsHunter && Task is VillagerTask.Fighting or VillagerTask.Hunting) m.Weapon = Task == VillagerTask.Hunting ? "Spear" : "ToolAxe"; m.Angry = Task is VillagerTask.Fighting or VillagerTask.Hunting; if (doing is Act.Haul or Act.Fish) m.Focus = Focus;
+        }
+        /// <summary>The pulley of the well, or the place in the water where the float lies.</summary>
+        Vector3 Focus => doing == Act.Haul ? node.Owner.Pulley + (transform.position - node.Owner.transform.position).normalized * .16f : new Vector3(0, .12f, 0) + Vector3.Scale(transform.position + transform.forward * (6.2f + lean * 1.5f) + transform.right * (lean - .5f) * 2, new Vector3(1, 0, 1));
+        /// <summary>The tool strikes: chips, sparks, soil and drops fly.</summary>
+        void Struck()
+        {
+            if (!Shown) return; var fx = Game.Effects; Vector3 At(float ahead, float up) => transform.position + transform.forward * ahead + Vector3.up * up; switch (doing)
+            {
+                case Act.Hammer: fx.Burst(At(1.1f, 1.7f), new Color(.86f, .7f, .46f), 2, 2.4f); break; case Act.Hoe: fx.Burst(At(1.5f, .4f), new Color(.42f, .28f, .17f), 4, 2.2f); break; case Act.Scythe: fx.Burst(At(1.4f, .7f), new Color(.93f, .77f, .33f), 6, 3); break;
+                case Act.Fish: fx.Burst(Focus, new Color(.86f, .95f, 1), 9, 3.4f); break; case Act.Haul: fx.Burst(node.Owner.Pulley + Vector3.down * 1.2f, new Color(.6f, .88f, .98f), 1, 1.2f); break; case Act.Mine: node.Hit(transform.position); fx.Sparks(At(1.45f, 1.25f), 5); break; case Act.Butcher or Act.None: break; default: if (node) node.Hit(transform.position); break;
+            }
+        }
+
+        public string Status => IsBoarding ? "Going on board" : Aboard ? "On board" : Task switch
+        {
+            VillagerTask.Idle => IsHunter && !guards ? "Looking for game" : "Idle", VillagerTask.Moving => "Walking", VillagerTask.Building => site ? $"{(site.Complete ? "Repairing" : "Building")}: {site.Title}" : "Building", VillagerTask.Hunting => prey ? $"Hunting a {prey.Title.ToLowerInvariant()}" : "Hunting", VillagerTask.Fighting => "Fighting", VillagerTask.Fleeing => "Running for safety",
+            _ => step == Step.ToStore ? $"Carrying {Mathf.RoundToInt(Carrying)} {Balance.NameOf(CarryKind)}" : step == Step.ToNode ? "Walking to work" : node ? node.Verb : "Working"
+        };
+    }
+}

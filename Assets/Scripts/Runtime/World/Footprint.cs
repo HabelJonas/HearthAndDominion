@@ -1,0 +1,69 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace HearthAndDominion
+{
+    /// <summary>The rectangle a building stands on. People walk to its closest side instead of to one door.</summary>
+    public sealed class Footprint
+    {
+        public readonly Vector3 Center, Right, Forward; public readonly float X, Z; public readonly bool Solid;
+        public Footprint(Vector3 position, Quaternion turn, BuildingInfo info, bool solid)
+        {
+            Forward = turn * Vector3.forward; Forward.y = 0; Forward.Normalize(); Right = new Vector3(Forward.z, 0, -Forward.x); position.y = 0; Center = position - Forward * info.FootBack; X = info.Foot.x; Z = info.Foot.y; Solid = solid;
+        }
+
+        Vector2 Local(Vector3 p) { p.y = 0; p -= Center; return new Vector2(Vector3.Dot(p, Right), Vector3.Dot(p, Forward)); }
+        public Vector3 World(float x, float z) => Center + Right * x + Forward * z;
+        public float Distance(Vector3 p) { var l = Local(p); return new Vector2(Mathf.Max(0, Mathf.Abs(l.x) - X), Mathf.Max(0, Mathf.Abs(l.y) - Z)).magnitude; }
+        public bool Contains(Vector3 p, float margin = 0) { var l = Local(p); return Mathf.Abs(l.x) < X + margin && Mathf.Abs(l.y) < Z + margin; }
+
+        /// <summary>The closest point on the outline, a little away from the wall.</summary>
+        public Vector3 Edge(Vector3 p, float margin)
+        {
+            var l = Local(p); float x = X + margin, z = Z + margin;
+            if (Mathf.Abs(l.x) < x && Mathf.Abs(l.y) < z) { if (x - Mathf.Abs(l.x) < z - Mathf.Abs(l.y)) l.x = l.x < 0 ? -x : x; else l.y = l.y < 0 ? -z : z; } else l = new Vector2(Mathf.Clamp(l.x, -x, x), Mathf.Clamp(l.y, -z, z));
+            return World(l.x, l.y);
+        }
+
+        /// <summary>Places to stand around the building, about two steps apart.</summary>
+        public int Slots => Mathf.Max(4, Mathf.RoundToInt(4 * (X + Z) / 1.9f));
+        public Vector3 Slot(int i, float margin)
+        {
+            float w = 2 * (X + margin), d = 2 * (Z + margin), t = (i + .5f) / Slots * 2 * (w + d);
+            return t < w ? World(-w / 2 + t, d / 2) : (t -= w) < d ? World(w / 2, d / 2 - t) : (t -= d) < w ? World(w / 2 - t, -d / 2) : World(-w / 2, -d / 2 + t - w);
+        }
+
+        /// <summary>How far outside of the walls a point lies; negative inside.</summary>
+        public float Outside(Vector3 p) { var l = Local(p); return Mathf.Max(Mathf.Abs(l.x) - X, Mathf.Abs(l.y) - Z); }
+        /// <summary>Does this walk touch the building? Someone who leans at the wall may walk away from it.</summary>
+        public bool Hinders(Vector3 a, Vector3 b, float margin) => Crosses(a, b, Mathf.Max(0, Mathf.Min(margin, Mathf.Min(Outside(a), Outside(b)) - .03f)));
+
+        public bool Crosses(Vector3 a, Vector3 b, float margin)
+        {
+            Vector2 p = Local(a), q = Local(b), v = q - p; float t0 = 0, t1 = 1;
+            for (int i = 0; i < 2; i++)
+            {
+                float half = (i == 0 ? X : Z) + margin; if (Mathf.Abs(v[i]) < 1e-5f) { if (Mathf.Abs(p[i]) >= half) return false; continue; }
+                float u = (-half - p[i]) / v[i], w = (half - p[i]) / v[i]; if (u > w) (u, w) = (w, u); t0 = Mathf.Max(t0, u); t1 = Mathf.Min(t1, w); if (t0 >= t1) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Adds the corners needed to walk around the building from a to b, and b itself.</summary>
+        public void Around(Vector3 a, Vector3 b, List<Vector3> path)
+        {
+            const float m = 1; if (Solid && Crosses(a, b, m * .8f))
+            {
+                float best = float.MaxValue; Vector3 c1 = default, c2 = default;
+                Vector3 Corner(int i) => World((i == 0 || i == 3 ? -1 : 1) * (X + m), (i < 2 ? 1 : -1) * (Z + m));
+                for (int i = 0; i < 4; i++) for (int s = -1; s <= 1; s++)
+                {
+                    Vector3 c = Corner(i), d = s == 0 ? c : Corner((i + s + 4) % 4); if (Crosses(a, c, m * .8f) || Crosses(d, b, m * .8f)) continue;
+                    float l = (c - a).magnitude + (d - c).magnitude + (b - d).magnitude; if (l < best) { best = l; c1 = c; c2 = d; }
+                }
+                if (best < float.MaxValue) { path.Add(c1); if (c2 != c1) path.Add(c2); }
+            }
+            path.Add(b);
+        }
+    }
+}

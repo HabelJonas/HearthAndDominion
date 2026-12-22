@@ -1,0 +1,52 @@
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace HearthAndDominion.Tests
+{
+    public sealed class MapTests
+    {
+        static readonly ResourceKind[] Land = { ResourceKind.Wood, ResourceKind.Food, ResourceKind.Stone, ResourceKind.Gold }; // water comes from wells
+
+        [Test]
+        public void EveryMapIsPlayable([NUnit.Framework.Range(1, 12)] int seed)
+        {
+            var map = new IslandMap(seed); Vector3 a = map.Starts[0], b = map.Starts[1]; int good = 0;
+            Assert.GreaterOrEqual(map.Islands.Count, 5, "islands"); Assert.Greater(Vector3.Distance(a, b), 420, "ships start far apart"); Assert.Greater(Vector3.Distance(a, b), Balance.ShipSight * 2, "ships cannot see each other");
+            Assert.IsTrue(map.Nav.IsSailable(a) && map.Nav.IsSailable(b) && map.Nav.SameRegion(a, b), "ships start in the same open sea");
+            foreach (var island in map.Islands)
+            {
+                bool site = map.HearthSites(island).Any(s => map.Nav.SameRegion(a, s.Anchorage)); var own = map.Nodes.Where(n => map.IslandAt(n.Position) == island).ToList();
+                if (site && Land.All(k => own.Any(n => n.Kind == k))) good++;
+            }
+            // every shore a player may pick has all resources within reach
+            int shores = 0, rich = 0; foreach (var s in map.Islands.SelectMany(map.HearthSites)) { shores++; if (Land.All(k => map.Nodes.Any(n => n.Kind == k && map.Nav.SameRegion(n.Position, s.Position) && Game.Flat(n.Position, s.Position) < (k == ResourceKind.Gold ? 130 : 110)))) rich++; }
+            Debug.Log($"PLAYTEST map {seed}: {map.Islands.Count} islands, {shores} shores, {rich} with everything near, starts {Vector3.Distance(a, b):0} apart"); Assert.Greater(rich, shores * .95f, "shores with all resources near");
+            Assert.GreaterOrEqual(map.Relics.Count, 3, "relics"); foreach (var kind in new[] { AnimalKind.Deer, AnimalKind.Boar, AnimalKind.Wolf }) Assert.IsTrue(map.Herds.Exists(h => h.Kind == kind), kind + " on the map"); Debug.Log($"PLAYTEST map {seed}: {map.Relics.Count} relics, {string.Join(", ", map.Herds.GroupBy(h => h.Kind).Select(g => g.Count() + " herds of " + g.Key))}, {map.Nodes.Count(n => n.Kind == ResourceKind.Gold)} gold");
+            Assert.GreaterOrEqual(good, 4, "islands with a harbour site and wood, food and stone");
+        }
+
+        [Test]
+        public void BridgesJoinIslandsAndLeaveTheSeaOpen([NUnit.Framework.Range(1, 12)] int seed)
+        {
+            var map = new IslandMap(seed); var path = new System.Collections.Generic.List<Vector3>(); Assert.GreaterOrEqual(map.Bridges.Count, 1, "land bridges"); var c = map.Islands.ToDictionary(i => i, i => map.HearthSites(i));
+            foreach (var b in map.Bridges)
+            {
+                Vector3 V(Vector2 p) => new(p.x, 0, p.y); Assert.IsTrue(map.Nav.Nearest(V(b.Line[0]), false, 15, out var from)); Assert.IsTrue(map.Nav.Nearest(V(b.Line[^1]), false, 15, out var to)); Assert.IsTrue(map.Nav.SameRegion(from, to), "both shores are one land"); Assert.IsTrue(map.Nav.FindPath(from, to, false, path)); Assert.Less(Game.Flat(path[^1], to), 6, "people can walk over");
+                foreach (var p in b.Line) { Assert.Greater(map.HeightAt(V(p)), .8f, "dry"); Assert.IsFalse(map.Nodes.Exists(n => Game.Flat(n.Position, V(p)) < 12), "nothing stands in the way"); }
+            }
+            var sites = c.Values.SelectMany(s => s).ToList(); int open = sites.Count(s => map.Nav.SameRegion(map.Starts[0], s.Anchorage)); int pairs = 0, joined = 0; foreach (var i in map.Islands) foreach (var k in map.Islands) if (i != k && c[i].Count > 0 && c[k].Count > 0) { pairs++; if (map.Nav.SameRegion(c[i][0].Position, c[k][0].Position)) joined++; }
+            map.Nav.FindPath(map.Starts[0], map.Starts[1], true, path); float way = 0; var at = map.Starts[0]; foreach (var p in path) { way += Game.Flat(at, p); at = p; }
+            Debug.Log($"PLAYTEST bridges {seed}: {map.Bridges.Count} between {map.Islands.Count} islands, {string.Join("/", map.Bridges.Select(b => Mathf.RoundToInt(b.Line.Zip(b.Line.Skip(1), Vector2.Distance).Sum())))} m long, {100 * joined / pairs}% of island pairs joined, {open} of {sites.Count} shores reached by ship, ships sail {way:0} m for {Game.Flat(map.Starts[0], map.Starts[1]):0} m"); Assert.Greater(open, sites.Count * .95f, "the sea stays open");
+        }
+
+        [Test] public void SameSeedGivesSameMap() { var a = new IslandMap(77); var b = new IslandMap(77); CollectionAssert.AreEqual(a.Heights, b.Heights); CollectionAssert.AreEqual(a.Starts, b.Starts); }
+
+        [Test]
+        public void ShipPathsStayOnWater()
+        {
+            var map = new IslandMap(5); var path = new System.Collections.Generic.List<Vector3>(); Assert.IsTrue(map.Nav.FindPath(map.Starts[0], map.Starts[1], true, path)); var p = map.Starts[0];
+            foreach (var q in path) { for (float t = 0; t <= 1; t += .02f) Assert.Less(map.HeightAt(Vector3.Lerp(p, q, t)), -1f); p = q; }
+        }
+    }
+}

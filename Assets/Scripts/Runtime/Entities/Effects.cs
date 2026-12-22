@@ -1,0 +1,96 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace HearthAndDominion
+{
+    /// <summary>Chips, splashes and falling trees. Visual only.</summary>
+    public sealed class Effects : MonoBehaviour
+    {
+        struct Bit { public Transform Body; public Vector3 Speed; public float Age, Size; public bool Light; }
+        readonly Bit[] bits = new Bit[420]; int next; Material material;
+
+        public void Setup(Material paint, Material cloud) { material = paint; Clouds = gameObject.AddComponent<Clouds>(); Clouds.Setup(cloud); for (int i = 0; i < bits.Length; i++) { bits[i].Body = MeshKit.Object("Bit", transform, MeshKit.BoxMesh(Color.white), Vector3.zero, material).transform; bits[i].Age = 9; } }
+
+        public void Burst(Vector3 at, Color color, int count, float speed)
+        {
+            var mesh = MeshKit.BoxMesh(color);
+            for (int i = 0; i < count; i++)
+            {
+                ref var b = ref bits[next]; next = (next + 1) % bits.Length; b.Body.GetComponent<MeshFilter>().sharedMesh = mesh; b.Body.SetPositionAndRotation(at, Random.rotation); b.Age = 0; b.Light = false; b.Size = Random.Range(.12f, .3f); var d = Random.insideUnitSphere; d.y = Mathf.Abs(d.y) + .5f; b.Speed = d * speed;
+            }
+        }
+
+        /// <summary>Small lights that float upwards: prayer, healing and preaching.</summary>
+        public void Rise(Vector3 at, Color color, int count)
+        {
+            var mesh = MeshKit.BoxMesh(color); for (int i = 0; i < count; i++) { ref var b = ref bits[next]; next = (next + 1) % bits.Length; b.Body.GetComponent<MeshFilter>().sharedMesh = mesh; b.Body.SetPositionAndRotation(at + Random.insideUnitSphere * .9f, Random.rotation); b.Age = 0; b.Size = Random.Range(.12f, .22f); b.Speed = Vector3.up * Random.Range(1.6f, 2.8f); b.Light = true; }
+        }
+        /// <summary>Small bright splinters from iron on stone.</summary>
+        public void Sparks(Vector3 at, int count) { for (int i = 0; i < count; i++) { ref var b = ref bits[next]; next = (next + 1) % bits.Length; b.Body.GetComponent<MeshFilter>().sharedMesh = MeshKit.BoxMesh(new Color(1, .86f, .42f)); b.Body.SetPositionAndRotation(at, Random.rotation); b.Age = .45f; b.Light = false; b.Size = Random.Range(.07f, .13f); var d = Random.onUnitSphere; d.y = Mathf.Abs(d.y); b.Speed = d * Random.Range(5f, 9f); } }
+        /// <summary>Clouds of dust that swell and vanish.</summary>
+        public void Dust(Vector3 at, float around, int count, float size, Color? color = null)
+        {
+            var c = color ?? new Color(.80f, .74f, .64f); for (int i = 0; i < count; i++) { var d = Random.insideUnitCircle; float s = size * Random.Range(.7f, 1.25f); Clouds.Add(at + new Vector3(d.x * around, Random.value * size * .4f, d.y * around), new Vector3(d.x, Random.Range(.35f, .8f), d.y) * size * 1.3f, s * .6f, s * 2.3f, Random.Range(.9f, 1.7f), c, .62f); }
+        }
+        /// <summary>Water that flies up from a bow, an oar or a blow.</summary>
+        public void Spray(Vector3 at, Vector3 speed, float size) => Clouds.Add(at, speed, size * .4f, size * 1.9f, Random.Range(.6f, 1.1f), new Color(.95f, .98f, 1), .7f, 1.6f);
+        public Clouds Clouds { get; private set; }
+
+        readonly List<(LineRenderer line, float age, float start)> bolts = new();
+        public void Lightning(Vector3 at, int count, float radius, bool visible)
+        {
+            if (!visible) return; for (int i = 0; i < count; i++)
+            {
+                var p = at + (i == 0 ? Vector3.zero : new Vector3(Random.Range(-1f, 1f), 0, Random.Range(-1f, 1f)) * radius * .8f); var line = new GameObject("Lightning").AddComponent<LineRenderer>(); line.transform.SetParent(transform, false); line.sharedMaterial = Glow; line.startColor = line.endColor = new Color(1, 1, .75f); line.startWidth = 1.1f; line.endWidth = .35f; line.positionCount = 9; line.enabled = false; line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                for (int k = 0; k < 9; k++) line.SetPosition(k, p + Vector3.up * (70 - k * 8.7f) + (k == 8 ? Vector3.zero : new Vector3(Random.Range(-3f, 3f), 0, Random.Range(-3f, 3f)))); bolts.Add((line, 0, i * .14f)); Burst(p + Vector3.up, new Color(1, .95f, .6f), 10, 9);
+            }
+        }
+        /// <summary>Unlit vertex colours, also used by the health bars.</summary>
+        public Material Glow;
+        void MoveBolts(float dt) { for (int i = bolts.Count - 1; i >= 0; i--) { var (l, age, start) = bolts[i]; age += dt; bolts[i] = (l, age, start); l.enabled = age > start && (age - start < .09f || age - start is > .14f and < .3f); if (age - start < .35f) continue; Destroy(l.gameObject); bolts.RemoveAt(i); } }
+
+        // ---------- sinking ships and collapsing buildings ----------
+        readonly List<(Transform body, float age, float speed, float tilt, GameObject rubble)> sinking = new();
+        public void Sink(Transform ship) { ship.SetParent(transform, true); sinking.Add((ship, 0, 1.6f, 9, null)); Burst(ship.position + Vector3.up * 3, new Color(.85f, .95f, 1), 26, 8); }
+        readonly List<(Transform house, Renderer[] walls, GameObject rubble, float age)> ruins = new(); MaterialPropertyBlock ruin; static readonly int RuinId = Shader.PropertyToID("_Ruin");
+        /// <summary>The building breaks apart into its stones and beams, and only rubble is left.</summary>
+        public void Collapse(Transform house, Transform model, GameObject rubble, float wide) { house.SetParent(transform, true); foreach (Transform c in house) if (c != model) Destroy(c.gameObject); ruins.Add((house, model.GetComponentsInChildren<Renderer>(), rubble, 0)); Dust(house.position + Vector3.up, wide * .8f, 26, wide * .55f); Burst(house.position + Vector3.up * 3, new Color(.8f, .75f, .68f), 30, 10); }
+        void MoveRuins(float dt)
+        {
+            ruin ??= new MaterialPropertyBlock(); for (int i = ruins.Count - 1; i >= 0; i--)
+            {
+                var (house, walls, rubble, age) = ruins[i]; age += dt; if (house) { ruin.SetFloat(RuinId, age); foreach (var w in walls) if (w) w.SetPropertyBlock(ruin); if (age > 5.2f) { Destroy(house.gameObject); house = null; } } if (rubble) { float s = Mathf.SmoothStep(0, 1, (age - .5f) / 1.2f); if (age < 2) rubble.transform.localScale = new Vector3(rubble.transform.localScale.x, Mathf.Max(.01f, s * 1.2f), rubble.transform.localScale.z); if (age > 40) rubble.transform.position += Vector3.down * dt * .3f; }
+                ruins[i] = (house, walls, rubble, age); if (age < 50) continue; if (rubble) Destroy(rubble); ruins.RemoveAt(i);
+            }
+        }
+        void MoveSinking(float dt)
+        {
+            for (int i = sinking.Count - 1; i >= 0; i--)
+            {
+                var (body, age, speed, tilt, rubble) = sinking[i]; age += dt; if (body) { body.position += Vector3.down * speed * dt; body.Rotate(tilt * dt, 0, tilt * .6f * dt); if (age > (rubble ? 2.5f : 7)) { Destroy(body.gameObject); body = null; } }
+                if (rubble && age > 40) rubble.transform.position += Vector3.down * dt * .3f; sinking[i] = (body, age, speed, tilt, rubble); if (body || (rubble && age < 50)) continue; if (rubble) Destroy(rubble); sinking.RemoveAt(i);
+            }
+        }
+
+        readonly List<(Transform body, Vector3 from, Vector3 to, float age, float length)> tossed = new();
+        /// <summary>A bundle that is thrown from hand to hand, from the ship to the pier.</summary>
+        public void Toss(Vector3 from, Vector3 to, string model) { var g = Game.Current.Assets.Spawn(model, transform).transform; g.position = from; g.localScale = Vector3.one * 1.7f; tossed.Add((g, from, to, 0, Mathf.Clamp(Vector3.Distance(from, to) / 26, .7f, 1.8f))); }
+        void MoveTossed(float dt)
+        {
+            for (int i = tossed.Count - 1; i >= 0; i--) { var (g, a, b, age, length) = tossed[i]; age += dt; float k = Mathf.Clamp01(age / length); g.position = Vector3.Lerp(a, b, k) + Vector3.up * (Vector3.Distance(a, b) * .9f * k * (1 - k)); g.Rotate(60 * dt, 140 * dt, 0); tossed[i] = (g, a, b, age, length); if (k < 1) continue; Burst(b, new Color(.86f, .78f, .62f), 4, 2.5f); Destroy(g.gameObject); tossed.RemoveAt(i); }
+        }
+
+        /// <summary>Someone who has fallen lies there for a while.</summary>
+        public void Fell(Unit u) { var body = u.GiveBody(); u.Visual.SetParent(transform, true); if (body) body.Die(); else Destroy(u.Visual.gameObject); }
+
+        void Update()
+        {
+            float dt = Time.deltaTime; MoveSinking(dt); MoveBolts(dt); MoveTossed(dt); MoveRuins(dt);
+            for (int i = 0; i < bits.Length; i++)
+            {
+                ref var b = ref bits[i]; if (b.Age > 1) continue; b.Age += dt * 1.3f;
+                if (!b.Light) b.Speed.y -= 16 * dt; b.Body.position += b.Speed * dt; b.Body.Rotate(300 * dt, 200 * dt, 0); b.Body.localScale = Vector3.one * (b.Age >= 1 ? 0 : b.Size * (1 - b.Age * b.Age));
+            }
+        }
+    }
+}
