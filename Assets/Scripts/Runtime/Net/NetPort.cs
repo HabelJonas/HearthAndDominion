@@ -17,7 +17,7 @@ namespace HearthAndDominion
     public sealed partial class NetPort : IDisposable
     {
         /// <summary>The port of a host, if it is free. Both sides need the same version of the protocol.</summary>
-        public const int Usual = 27440, Protocol = 4; const int Hello = 1 + 1 + 1 + 16 + KeyPair.Size + 32, Welcome = 1 + 16 + 4 + 16 + KeyPair.Size + 32;
+        public const int Usual = 27440, Protocol = 5; const int Hello = 1 + 1 + 1 + 16 + KeyPair.Size + 32, Welcome = 1 + 16 + 4 + 16 + KeyPair.Size + 32;
         sealed class Call { public NetLink Link; public byte[] Nonce, Door; public readonly List<IPEndPoint> To = new(); public double Next, Until; }
         sealed class Knock { public IPEndPoint To; public double Next, Until; }
 

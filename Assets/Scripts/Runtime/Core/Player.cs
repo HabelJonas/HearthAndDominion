@@ -43,7 +43,7 @@ namespace HearthAndDominion
         public int People { get { int n = 0; foreach (var e in Entities) if (e is Unit { Alive: true } u) n += u.Info.People; return n; } }
         public int Housing { get { float n = 0; foreach (var e in Entities) if (e is Building { Complete: true, Alive: true } b) n += b.Info.Housing + (b.Kind == BuildingKind.Hearth ? 5 * (int)Age : b.Kind == BuildingKind.House ? Of(Stat.HouseRoom) : 0); return Mathf.Min(Balance.MaxPeople, (int)n); } }
         public float WorkRate => (Hungry || Thirsty ? Balance.NeedyWorkRate : 1) * Mathf.Pow(Balance.AgeWorkRate, (int)Age) * Of(Stat.Work) * Handicap;
-        public int Gatherers(ResourceKind kind) { int n = 0; foreach (var e in Entities) if (e is Villager { Alive: true } v && v.GatheringKind == kind) n++; else if (kind == ResourceKind.Faith && e is Monk { Alive: true, IsPraying: true }) n++; return n; }
+        public int Gatherers(ResourceKind kind) { int n = 0; foreach (var e in Entities) if (e is Villager { Alive: true } v && v.GatheringKind == kind) n++; else if (kind == ResourceKind.Faith && e is Unit { Alive: true, IsPraying: true }) n++; return n; }
         public bool Has(BuildingKind kind) { foreach (var b in Buildings) if (b.Kind == kind) return true; return false; }
         public bool HasComplete(BuildingKind kind) { foreach (var b in Buildings) if (b.Kind == kind && b.Complete) return true; return false; }
         public UnitInfo Info(UnitKind k) => Civ[k];
@@ -59,7 +59,7 @@ namespace HearthAndDominion
         {
             for (int i = 0; i < stats.Length; i++) stats[i] = Perk.Adds((Stat)i) ? 0 : 1;
             void Use(Perk[] perks) { foreach (var p in perks) if (Perk.Adds(p.Stat)) stats[(int)p.Stat] += p.Value; else stats[(int)p.Stat] *= p.Value; }
-            if (Civ != null) Use(Civ.Perks); foreach (var u in Upgrades) Use(Balance.Upgrades[u].Perks); foreach (var b in Buildings) if (b.Complete) Use(b.Info.Perks); foreach (var (perks, _) in blessings) Use(perks);
+            if (Civ != null) Use(Civ.Perks); foreach (var u in Upgrades) Use(Balance.Upgrades[u].Perks); foreach (var b in Buildings) if (b.Complete) Use(b.Info.Perks); foreach (var (perks, _) in blessings) Use(perks); if (Civ != null) for (int i = 0; i < Patrons; i++) Use(Civ.Patrons[i].Perks);
         }
         public bool Blessed => blessings.Count > 0;
         public void Bless(Perk[] perks, float seconds) { blessings.Add((perks, game.Clock + seconds)); Recount(); }
@@ -88,7 +88,7 @@ namespace HearthAndDominion
 
         public void Tick(float dt)
         {
-            for (int i = 0; i < prices.Length; i++) prices[i] = Mathf.MoveTowards(prices[i], 1, dt / Balance.TradeRecovery); if (blessings.RemoveAll(b => b.until < game.Clock) > 0) Recount();
+            for (int i = 0; i < prices.Length; i++) prices[i] = Mathf.MoveTowards(prices[i], 1, dt / Balance.TradeRecovery); if (blessings.RemoveAll(b => b.until < game.Clock) > 0) Recount(); TickGrace(dt);
             if (People == 0) { NextMeal = Balance.MealSeconds; return; }
             if ((NextMeal -= dt) > 0) return;
             NextMeal += Balance.MealSeconds; Hungry = !Serve(ResourceKind.Food); Thirsty = !Serve(ResourceKind.Water);

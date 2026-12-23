@@ -69,13 +69,13 @@ namespace HearthAndDominion
     {
         internal override void Write(Wire w, Player viewer)
         {
-            base.Write(w, viewer); w.Byte((int)Task); w.Byte((int)step | (swinging ? 8 : 0) | (mows ? 16 : 0) | (guards ? 32 : 0)); w.Byte((int)kind); w.Source(node); w.Who(site); w.Number(Mathf.CeilToInt(Carrying)); w.Byte((int)CarryKind); w.Who(prey); w.Who(foe); w.Spot(WorkPoint);
+            base.Write(w, viewer); w.Byte((int)Task); w.Byte((int)step | (swinging ? 8 : 0) | (mows ? 16 : 0) | (guards ? 32 : 0)); w.Byte((int)kind); w.Source(node); w.Who(site); w.Number(Mathf.CeilToInt(Carrying)); w.Byte((int)CarryKind); w.Who(prey); w.Who(foe); w.Spot(WorkPoint); if (Task == VillagerTask.Praying) w.Who(church);
         }
         internal override void Read(Wire r)
         {
             base.Read(r); Task = r.Pick<VillagerTask>(); int f = r.Byte(); step = (Step)(f & 3); swinging = (f & 8) != 0; mows = (f & 16) != 0; guards = (f & 32) != 0; kind = r.Pick<ResourceKind>();
             var n = r.Source(Game); if (n != node) { if (node) node.Leave(this); node = n; if (n) n.Seat(this); } var b = r.Who<Building>(Game); if (b != site) { if (site) site.LeaveSite(this); site = b; if (b) b.Expect(this); }
-            Carrying = r.Number(1000, "load"); CarryKind = r.Pick<ResourceKind>(); prey = r.Who<Animal>(Game); foe = r.Who<Entity>(Game); WorkPoint = r.Spot();
+            Carrying = r.Number(1000, "load"); CarryKind = r.Pick<ResourceKind>(); prey = r.Who<Animal>(Game); foe = r.Who<Entity>(Game); WorkPoint = r.Spot(); var t = Task == VillagerTask.Praying ? r.Who<Building>(Game) : null; if (church && church != t) church.StopPraying(this); church = t; if (t) t.Kneel(this);
         }
         internal override void Follow(float dt) { if (IsMoving && Task != VillagerTask.Idle && !Aboard) Game.World.Paths.Tread(transform.position, dt * .13f); }
     }
@@ -144,16 +144,15 @@ namespace HearthAndDominion
         internal override void Write(Wire w, Player viewer)
         {
             base.Write(w, viewer); w.Bool(Complete); w.Short(Mathf.RoundToInt(Progress * 1000)); if (!Complete) return; w.Byte(Fire); w.Float(BuiltAt); w.Byte(Making is { } u ? (int)u + 1 : 0); w.Byte(Mathf.RoundToInt(MakeProgress * 200)); w.Byte(Mathf.RoundToInt(TrainProgress * 200)); w.Number(Queue.Count); foreach (var k in Queue) w.Byte((int)k);
-            bool own = Owner == viewer; w.Source(own ? RallyNode : null); w.Bool(own && RallyPoint != null); if (own && RallyPoint is { } p) w.Spot(p);
+            bool own = Owner == viewer; w.Source(own ? RallyNode : null); w.Who(own ? RallyTo : null); w.Bool(own && RallyPoint != null); if (own && RallyPoint is { } p) w.Spot(p);
         }
         internal override void Read(Wire r)
         {
             float before = Life; base.Read(r); bool done = r.Bool(); float part = Mathf.Min(1, r.Short() / 1000f); if (part != Progress) { Progress = part; ShowProgress(); }
-            int now = done ? r.Byte() : 0; if (done) { BuiltAt = r.Float(); int make = r.Byte(); if (make > Balance.Upgrades.Count) throw new InvalidDataException("improvement"); Making = make == 0 ? null : (Upgrade)(make - 1); MakeProgress = r.Byte() / 200f; TrainProgress = r.Byte() / 200f; Queue.Clear(); for (int n = r.Number(Balance.MaxQueue, "queue"); n > 0; n--) Queue.Add(r.Pick<UnitKind>()); RallyNode = r.Source(Game); RallyPoint = r.Bool() ? Game.Map.OnGround(r.Spot()) : null; }
+            int now = done ? r.Byte() : 0; if (done) { BuiltAt = r.Float(); int make = r.Byte(); if (make > Balance.Upgrades.Count) throw new InvalidDataException("improvement"); Making = make == 0 ? null : (Upgrade)(make - 1); MakeProgress = r.Byte() / 200f; TrainProgress = r.Byte() / 200f; Queue.Clear(); for (int n = r.Number(Balance.MaxQueue, "queue"); n > 0; n--) Queue.Add(r.Pick<UnitKind>()); RallyNode = r.Source(Game); RallyTo = r.Who<Building>(Game); RallyPoint = r.Bool() ? Game.Map.OnGround(r.Spot()) : null; }
             if (done && !Complete) { Complete = true; if (Shown) Game.Effects.Dust(transform.position, Foot.X, IsWall ? 7 : 14, 1.8f); Furnish(); Smoke(); ShowBanner(); Owner.Recount(); } if (Fire > 0 || now > 0) charred += Mathf.Max(0, before - Life); if (now != Fire) { Fire = now; ShowFire(); }
         }
         internal void Expect(Villager v) => builders[v] = -1;
-        internal void Kneel(Monk m) { if (!praying.Contains(m)) praying.Add(m); }
     }
 
     public sealed partial class Field
@@ -179,12 +178,12 @@ namespace HearthAndDominion
     {
         internal void Write(Wire w)
         {
-            foreach (var k in Balance.Resources) w.Number(Mathf.RoundToInt(Stock[k] * 10)); w.Byte((int)Age); w.Byte((Hungry ? 1 : 0) | (Thirsty ? 2 : 0) | (Founded ? 4 : 0) | (Defeated ? 8 : 0)); w.Number(Defeats); w.Number(Losses); w.Number(Blessings); foreach (float p in prices) w.Short(Mathf.RoundToInt(p * 1000)); w.Byte(Mathf.CeilToInt(NextMeal)); w.Who(Hearth); w.Who(Ship); w.Number(Upgrades.Count); foreach (var u in Upgrades) w.Byte((int)u);
+            foreach (var k in Balance.Resources) w.Number(Mathf.RoundToInt(Stock[k] * 10)); w.Byte((int)Age); w.Byte((Hungry ? 1 : 0) | (Thirsty ? 2 : 0) | (Founded ? 4 : 0) | (Defeated ? 8 : 0)); w.Number(Defeats); w.Number(Losses); w.Number(Blessings); foreach (float p in prices) w.Short(Mathf.RoundToInt(p * 1000)); w.Byte(Mathf.CeilToInt(NextMeal)); w.Byte(Mathf.RoundToInt(Grace * 80)); w.Byte(Patrons); w.Who(Hearth); w.Who(Ship); w.Number(Upgrades.Count); foreach (var u in Upgrades) w.Byte((int)u);
         }
         internal void Read(Wire r)
         {
             foreach (var k in Balance.Resources) Stock.Set(k, r.Number(int.MaxValue, "stock") / 10f); var age = r.Pick<Age>(); int f = r.Byte(); Hungry = (f & 1) != 0; Thirsty = (f & 2) != 0; Founded = (f & 4) != 0; Defeated = (f & 8) != 0; Defeats = r.Number(int.MaxValue, "defeats"); Losses = r.Number(int.MaxValue, "losses"); Blessings = r.Number(int.MaxValue, "blessings");
-            for (int i = 0; i < prices.Length; i++) prices[i] = r.Short() / 1000f; float meal = r.Byte(); if (Mathf.Abs(NextMeal - meal) > 1.3f) NextMeal = meal; Hearth = r.Who<Building>(game); Ship = r.Who<Ship>(game); for (int n = r.Number(Balance.Upgrades.Count, "improvements"); n > 0; n--) { var u = r.Pick<Upgrade>(); if (!Upgrades.Contains(u)) Learn(u); }
+            for (int i = 0; i < prices.Length; i++) prices[i] = r.Short() / 1000f; float meal = r.Byte(); if (Mathf.Abs(NextMeal - meal) > 1.3f) NextMeal = meal; Told(Mathf.Min(Balance.Patrons, r.Byte() / 80f), Mathf.Min(Balance.Patrons, r.Byte())); Hearth = r.Who<Building>(game); Ship = r.Who<Ship>(game); for (int n = r.Number(Balance.Upgrades.Count, "improvements"); n > 0; n--) { var u = r.Pick<Upgrade>(); if (!Upgrades.Contains(u)) Learn(u); }
             if (age != Age) { Age = age; Recount(); foreach (var b in Buildings) b.ShowAge(); game.Risen(this); }
         }
         internal void Follow(float dt) { if (People > 0) NextMeal = Mathf.Max(0, NextMeal - dt); if (blessings.RemoveAll(b => b.until < game.Clock) > 0) Recount(); }

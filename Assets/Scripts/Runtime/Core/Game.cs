@@ -101,7 +101,7 @@ namespace HearthAndDominion
         /// <summary>Something to look at that a building may replace.</summary>
         /// <summary>What only stands there to be looked at.</summary>
         public IEnumerable<DecorSpawn> Scenery { get { foreach (var d in decor) yield return d.what; } }
-        void ClearScenery(Predicate<DecorSpawn> inTheWay) { for (int i = decor.Count - 1; i >= 0; i--) if (inTheWay(decor[i].what)) { World.Forest.Remove(decor[i].handle); Crows.Leave(decor[i].what.Position); decor.RemoveAt(i); } Effects.Tidy(p => inTheWay(new DecorSpawn("Rubble", p, 1, 0))); }
+        internal void ClearScenery(Predicate<DecorSpawn> inTheWay) { for (int i = decor.Count - 1; i >= 0; i--) if (inTheWay(decor[i].what)) { World.Forest.Remove(decor[i].handle); Crows.Leave(decor[i].what.Position); decor.RemoveAt(i); } Effects.Tidy(p => inTheWay(new DecorSpawn("Rubble", p, 1, 0))); }
         public void AddDecor(DecorSpawn d) { Echo?.Born(d); decor.Add((d, World.Forest.Add(d.Model, d.Position, d.Size, d.Turn, d.Model is "Rock" or "RockLarge" or "Bush" or "BushDry" or "Log" or "Stump" || d.Model.StartsWith("Old") || d.Model.StartsWith("Dead")))); }
         Relic AddRelic(Vector3 at) { var relic = new GameObject("Relic").AddComponent<Relic>(); relic.transform.SetParent(transform, false); relic.Setup(this, at); Relics.Add(relic); return relic; }
 
@@ -277,12 +277,15 @@ namespace HearthAndDominion
 
         public void RemoveBuilding(Building b) { b.Block(false); decks.RemoveAll(d => d.Owner == b); if (b.Owner.Hearth == b) b.Owner.Hearth = null; }
 
+        /// <summary>Sources that somebody of a side could not get to, and until when nobody of that side is sent there. Otherwise the closest one would be tried again and again.</summary>
+        [Unsaved] readonly Dictionary<(int side, ResourceNode node), float> outOfReach = new();
+        public void NoWayTo(Player player, ResourceNode node) { if (!node) return; if (outOfReach.Count > 60) foreach (var old in outOfReach.Where(o => o.Value < Clock || !o.Key.node).Select(o => o.Key).ToList()) outOfReach.Remove(old); outOfReach[(player.Index, node)] = Clock + 45; }
         public ResourceNode FindNode(Player player, ResourceKind kind, Vector3 near, float range, ResourceNode except = null, bool meatOnly = false)
         {
             ResourceNode best = null; float bd = range;
             foreach (var n in Nodes)
             {
-                if (n.Kind != kind || n == except || (meatOnly && !n.IsCarcass)) continue; float d = Flat(n.Position, near); if (d >= bd || !n.HasRoom || (n.Owner && n.Owner.Owner != player)) continue;
+                if (n.Kind != kind || n == except || (meatOnly && !n.IsCarcass)) continue; float d = Flat(n.Position, near); if (d >= bd || !n.HasRoom || (n.Owner && n.Owner.Owner != player)) continue; if (outOfReach.Count > 0 && outOfReach.TryGetValue((player.Index, n), out float until) && Clock < until) continue;
                 if (!SameLand(n.Owner ? n.Owner.transform.position : n.Position, near) || !Knows(player, n.Position)) continue;
                 bd = d; best = n;
             }

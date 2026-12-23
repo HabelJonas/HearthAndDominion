@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    public enum Deed { Walk, Attack, Board, Land, Unload, Gather, Work, Return, Fetch, Heal, Pray, Man, Douse }
+    public enum Deed { Walk, Attack, Board, Land, Unload, Gather, Work, Return, Fetch, Heal, Pray, Man, Douse, Resume }
 
     /// <summary>One order: what to do, where, and with whom. It can wait in a queue and in a saved game.</summary>
     public sealed partial class Errand
@@ -28,7 +28,8 @@ namespace HearthAndDominion
                 case Deed.Return: if (u is not Villager r) return false; r.ReturnLoad(); return r.Carrying > 0;
                 case Deed.Fetch: if (u is not Monk p || !Relic || Relic.Carrier || Relic.Home) return false; p.Fetch(Relic); return true;
                 case Deed.Heal: if (u is not Monk h || Who is not Unit hurt || !hurt.Here()) return false; h.HealUnit(hurt); return true;
-                case Deed.Pray: return u is Monk o && Who is Building temple && (o.Carrying ? o.BringRelic(temple) : o.Pray(temple));
+                case Deed.Pray: return Who is Building temple && (u is Monk o ? o.Carrying ? o.BringRelic(temple) : o.Pray(temple) : u is Villager lay && lay.Pray(temple));
+                case Deed.Resume: return u is Villager back && back.Rise();
                 case Deed.Man: return Who is Building wall && (u is Villager bow ? bow.Guard(wall) : u.Man(wall));
                 case Deed.Douse: return u.Douse(Who as Building, true);
                 default: return false;

@@ -69,7 +69,9 @@ namespace HearthAndDominion
         bool MayAdvance => Me.Age < Age.Dominion && game.Clock > 60 * Patience[(int)Me.Age] * level switch { Difficulty.Easy => 1.5f, Difficulty.Peaceful => 1.2f, Difficulty.Hard => .75f, _ => 1 } && (Me.Age == Age.Landfall || level == Difficulty.Peaceful || Me.Soldiers.Count() >= Strength[(int)Me.Age] * Zeal * .4f);
         /// <summary>True while everything is kept for the next landmark.</summary>
         bool Saving => NextLandmark is { } l && !Me.LandmarkInWork && Me.People >= Balance.Buildings[l].People && !alarmed && MayAdvance;
-        bool Affords(Cost c, float spare = 1) { var keep = Saving ? Balance.Buildings[NextLandmark.Value].Cost : default; foreach (var k in Balance.Resources) if (c[k] > 0 && Me.Stock[k] < c[k] * spare + keep[k]) return false; return true; }
+        /// <summary>Nobody can pray yet, although a church is allowed. It comes first, and what it costs is not spent on walls or troops. Otherwise there would never be enough stone for it.</summary>
+        bool Godless => Me.Age >= Age.Stronghold && !alarmed && !Me.Buildings.Any(b => b.Info.Prayers);
+        bool Affords(Cost c, float spare = 1) { Cost keep = Saving ? Balance.Buildings[NextLandmark.Value].Cost : default, church = Godless ? Balance.Buildings[BuildingKind.Temple].Cost : default; foreach (var k in Balance.Resources) if (c[k] > 0 && Me.Stock[k] < c[k] * spare + keep[k] + church[k]) return false; return true; }
 
         void Grow()
         {
@@ -81,21 +83,28 @@ namespace HearthAndDominion
 
         // ---------- building ----------
         int Count(BuildingKind k) => Me.Buildings.Count(b => b.Kind == k);
+        /// <summary>How often a place was free, but had no way to it. After a few of those the search goes on another time.</summary>
+        [Unsaved] int closed;
+        /// <summary>How often in a row no place was found for a building. The longer the search lasts, the farther away from home it goes.</summary>
+        [Unsaved] Dictionary<BuildingKind, int> searched; // empty after loading as well, so it is made when it is needed
+        /// <summary>A building site that nobody gets to is given up. It would keep everything else waiting, a landmark even the next age.</summary>
+        void GiveUp() { var lost = Me.Buildings.FirstOrDefault(b => !b.Complete && b.CutOff && !b.Info.Closes && b.Kind != BuildingKind.Hearth && (b.Progress < .05f || !Open(Me.Home.Doorstep, b))); if (lost) game.Demolish(lost); }
         void Build()
         {
-            int sites = Me.Buildings.Count(b => !b.Complete && !b.Info.Closes), people = Me.People; if (sites >= (Me.VillagerCount > 20 ? 3 : Me.VillagerCount > 9 ? 2 : 1)) return; int soon = people + Me.Buildings.Sum(b => b.Queued);
+            GiveUp(); int sites = Me.Buildings.Count(b => !b.Complete && !b.Info.Closes), people = Me.People; if (sites >= (Me.VillagerCount > 20 ? 3 : Me.VillagerCount > 9 ? 2 : 1)) return; int soon = people + Me.Buildings.Sum(b => b.Queued);
             if (Dig()) return;
             int coming = Me.Buildings.Count(b => !b.Complete && b.Info.Housing > 0) * 5; if (soon >= Me.Housing + coming - (Me.Age == Age.Landfall ? 1 : 4) && Me.Housing + coming < Balance.MaxPeople) { Place(BuildingKind.House, 24, 90, false); return; }
             if (NextLandmark is { } l && MayAdvance && game.WhyNot(Me, l) == null && Me.Stock.Has(Balance.Buildings[l].Cost)) { if (Place(l, 34, Me.Buildings.Count(b => !b.IsWall) > 25 ? 230 : 130, false)) return; }
-            foreach (var (kind, count, near, far) in Wishes(people)) if (Count(kind) < count) { if (Place(kind, near, far, true)) return; if (!Me.Stock.Has(Balance.Buildings[kind].Cost) && random.Next(2) == 0) return; }
+            foreach (var (kind, count, near, far) in Wishes(people)) if (Count(kind) < count) { if (Place(kind, near, far, kind != BuildingKind.Temple || !Godless)) return; if (!Me.Stock.Has(Balance.Buildings[kind].Cost) && random.Next(2) == 0) return; }
             if (Towers()) return; if (people > 8 && random.Next(3) == 0) Store();
         }
 
         IEnumerable<(BuildingKind, int, float, float)> Wishes(int people)
         {
             if (people >= 6) yield return (BuildingKind.FisherHut, people > 30 ? 2 : 1, 24, 100); if (people >= 7) yield return (BuildingKind.HunterLodge, 1, 24, 70); if (people >= 9) yield return (BuildingKind.Workshop, 1, 22, 65); if (Me.Age == Age.Landfall) yield break;
+            if (Me.Age >= Age.Stronghold) yield return (BuildingKind.Temple, 1, 26, 90); // first of all, while there is room for it: prayers help with everything else
             yield return (BuildingKind.Farm, Mathf.Clamp(people / 9, 1, 7), 24, 100); yield return (BuildingKind.Barracks, 1, 26, 75); yield return (BuildingKind.ArcheryRange, 1, 26, 80); yield return (BuildingKind.Dock, 1, 26, 130); yield return (BuildingKind.ForesterLodge, 1 + (int)Me.Age / 2, 26, 80); yield return (BuildingKind.Smithy, 1, 26, 80); yield return (BuildingKind.Lookout, 1, 30, 60);
-            if (Me.Age == Age.Settlement) yield break; yield return (BuildingKind.Temple, 1, 26, 90); yield return (BuildingKind.Stable, 1, 28, 90); yield return (BuildingKind.Lookout, 2, 30, 70); if (level != Difficulty.Peaceful) yield return (BuildingKind.SiegeWorkshop, 1, 30, 100); if (Me.Age == Age.Stronghold) yield break; if (level != Difficulty.Easy) yield return (BuildingKind.Castle, 1, 40, 130);
+            if (Me.Age == Age.Settlement) yield break; yield return (BuildingKind.Stable, 1, 28, 90); yield return (BuildingKind.Lookout, 2, 30, 70); if (level != Difficulty.Peaceful) yield return (BuildingKind.SiegeWorkshop, 1, 30, 100); if (Me.Age == Age.Stronghold) yield break; if (level != Difficulty.Easy) yield return (BuildingKind.Castle, 1, 40, 130);
             yield return (BuildingKind.Barracks, 2, 28, 110); yield return (BuildingKind.ArcheryRange, 2, 28, 110); yield return (BuildingKind.Stable, 2, 28, 110);
         }
 
@@ -114,16 +123,16 @@ namespace HearthAndDominion
         bool Place(BuildingKind kind, float near, float far, bool patient)
         {
             var info = Balance.Buildings[kind]; if (game.WhyNot(Me, kind) != null) return false; if (patient ? !Affords(info.Cost) : !Me.Stock.Has(info.Cost)) return false;
-            int tries = info.Landmark ? 200 : info.Radius > 9 ? 90 : 26; for (int i = 0; i < tries; i++)
+            closed = 0; searched ??= new(); int failed = searched.GetValueOrDefault(kind); far = Mathf.Max(far, Mathf.Min(far * (1 + failed * .04f), 240)); int tries = info.Landmark ? 200 : info.Radius > 9 ? 90 : 26; for (int i = 0; i < tries && closed < 4; i++)
             {
                 float a = Range(0, Mathf.PI * 2), d = Mathf.Lerp(near, far, Mathf.Pow((float)random.NextDouble(), 1.4f)); var p = game.Map.OnGround(Me.Home.transform.position + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d);
-                var turn = Look(p); if (Balance.AtShore(kind) && !game.Map.FindShoreSite(p, 22, out p, out turn) || i < tries * .7f && !Balance.AtShore(kind) && !Within(p)) continue; if (TryPut(kind, p, turn)) return true;
+                var turn = Look(p); if (Balance.AtShore(kind) && !game.Map.FindShoreSite(p, 22, out p, out turn) || i < tries * .7f && !Balance.AtShore(kind) && !Within(p)) continue; if (TryPut(kind, p, turn)) { searched.Remove(kind); return true; }
             }
-            return false;
+            searched[kind] = failed + 1; return false;
         }
         bool TryPut(BuildingKind kind, Vector3 p, Quaternion turn)
         {
-            if (!Balance.AtShore(kind) && OnRing(p, Balance.Buildings[kind].Radius) || !game.CanPlace(Me, kind, p, turn, out _)) return false; var b = game.PlaceBuilding(Me, kind, p, turn); if (!b) return false; int n = b.Info.Landmark ? Mathf.Clamp(Me.VillagerCount / 4, 2, 6) : 2;
+            if (!Balance.AtShore(kind) && OnRing(p, Balance.Buildings[kind].Radius) || !game.CanPlace(Me, kind, p, turn, out _)) return false; if (!Way(Me.Home.Doorstep, p)) { closed++; return false; } var b = game.PlaceBuilding(Me, kind, p, turn); if (!b) return false; int n = b.Info.Landmark ? Mathf.Clamp(Me.VillagerCount / 4, 2, 6) : 2;
             foreach (var v in Me.Villagers.Where(v => v.Present && !v.IsHunter && v.Task is VillagerTask.Idle or VillagerTask.Gathering && game.SameLand(v.transform.position, p)).OrderBy(v => Game.Flat(v.transform.position, p) + v.Carrying * 2).Take(n).ToList()) v.Build(b);
             if (b.Trains.Any()) b.RallyPoint = kind == BuildingKind.Dock || b.Trains.Contains(UnitKind.Villager) || b.Info.Prayers || kind == BuildingKind.HunterLodge ? null : Muster(); return true;
         }
@@ -157,7 +166,7 @@ namespace HearthAndDominion
                 var foe = m.Rest <= 0 && m.Converting == null ? Foe.Entities.FirstOrDefault(e => e is Soldier { Present: true } && Monk.CanConvert(e) && Game.Flat(e.transform.position, m.transform.position) < 24) : null; if (foe) { m.Convert((Unit)foe); continue; }
                 if (!m.IsIdle && !m.IsPraying) continue; var relic = game.Relics.FirstOrDefault(r => !r.Carrier && !r.Home && game.SameLand(r.transform.position, m.transform.position)); if (relic && monks.IndexOf(m) == 0) m.Fetch(relic); else if (m.IsIdle) { foreach (var b in Me.Buildings) if (b.Praying < Balance.PrayerPlaces && m.Pray(b)) break; }
             }
-            float faith = Me.Stock[ResourceKind.Faith]; var beast = Me.Buildings.FirstOrDefault(b => b.Trains.Contains(UnitKind.Beast) && b.Queued == 0); if (beast && beast.WhyNot(UnitKind.Beast) == null && level != Difficulty.Peaceful && Affords(Me.CostOf(UnitKind.Beast)) && beast.Train(UnitKind.Beast)) return; bool fights = Me.Soldiers.Count(s => s.IsAttacking) > 4;
+            Congregate(temple); float faith = Me.Stock[ResourceKind.Faith]; var beast = Me.Buildings.FirstOrDefault(b => b.Trains.Contains(UnitKind.Beast) && b.Queued == 0); if (beast && beast.WhyNot(UnitKind.Beast) == null && level != Difficulty.Peaceful && Affords(Me.CostOf(UnitKind.Beast)) && beast.Train(UnitKind.Beast)) return; bool fights = Me.Soldiers.Count(s => s.IsAttacking) > 4;
             foreach (var kind in Me.Civ.Blessings)
             {
                 if (game.WhyNot(Me, kind) != null) continue; Vector3? at = null;
@@ -168,6 +177,13 @@ namespace HearthAndDominion
                 };
                 if (now && game.Cast(Me, kind, at)) return;
             }
+        }
+        /// <summary>Villagers pray for as many patrons as pay off: help with the work always does, help in a war only when there is one. Monks do most of it, and nobody prays on an empty stomach.</summary>
+        bool devout; void Congregate(Building temple)
+        {
+            int meals = Mathf.Min(Me.MealsLeft(ResourceKind.Food), Me.MealsLeft(ResourceKind.Water)); if (Me.VillagerCount < 12 || meals < 2) devout = false; else if (meals > 3) devout = true; int want = !devout ? 0 : level == Difficulty.Easy ? 1 : alarmed || force.Count > 0 ? 3 : 2, need = want == 0 ? 0 : Balance.PrayersFor(want, Me.People), have = Me.Prayers(true);
+            if (have < need && temple.Praying < Balance.PrayerPlaces - 1) Me.Villagers.Where(v => v.Present && !v.IsHunter && v.Task is VillagerTask.Idle or VillagerTask.Gathering && v.Carrying < 4 && Spare(v) && game.SameLand(v.transform.position, temple.transform.position)).OrderBy(v => Game.Flat(v.transform.position, temple.transform.position)).FirstOrDefault()?.Pray(temple);
+            else if (have > need + (need > 0 ? 1 : 0)) foreach (var b in Me.Buildings) if (b.Congregation.OfType<Villager>().FirstOrDefault() is { } lay) { lay.Rise(); return; }
         }
         Vector3? Crowd() { foreach (var s in Foe.Soldiers) if (s.Present && s.IsAttacking && Foe.Soldiers.Count(o => o.Present && Game.Flat(o.transform.position, s.transform.position) < 10) > 4) return s.transform.position; return null; }
         Vector3? Fleet() { foreach (var s in Foe.Ships) if (Me.Ships.Any(o => Game.Flat(o.transform.position, s.transform.position) < 60) || Game.Flat(s.transform.position, Me.Home.transform.position) < 90) return s.transform.position; return null; }
@@ -223,9 +239,9 @@ namespace HearthAndDominion
         bool ByLand => Foe.Home && game.SameLand(Foe.Home.Doorstep, Me.Home.Doorstep);
         void Prepare()
         {
-            var ready = Me.Soldiers.Where(s => s.Present && !s.Bound && s.Life > .5f && game.SameLand(s.transform.position, Me.Home.Doorstep)).ToList(); float first = level switch { Difficulty.Easy => 1020, Difficulty.Hard => 560, _ => 720 }; int size = Mathf.RoundToInt((level == Difficulty.Hard ? 8 : 9) + 6 * Mathf.Max(0, (int)Me.Age - 1) + Landings * 2);
+            var ready = Me.Soldiers.Where(s => s.Present && !s.Bound && s.Life > .5f && game.SameLand(s.transform.position, Me.Home.Doorstep)).ToList(); float first = level switch { Difficulty.Easy => 1020, Difficulty.Hard => 560, _ => 720 }; int size = Mathf.RoundToInt((level == Difficulty.Hard ? 8 : 9) + 6 * Mathf.Max(0, (int)Me.Age - 1) + Landings * 2); float calm = Mathf.Clamp(1.4f - since / 600, .55f, 1); // after four quiet minutes a smaller army has to do, or the war would end once there is no room for more people
             if (!ByLand && Me.Age > Age.Landfall) Fleet(ready.Sum(s => s.Info.People)); if (alarmed || game.Clock < first) return; bool weak = Me.Age >= Age.Kingdom && level != Difficulty.Easy && ready.Count > Foe.Soldiers.Count() * 1.5f + 4; // time to strike
-            if (since < (level == Difficulty.Easy ? 260 : weak ? 45 : 130) || ready.Count < Mathf.Min(size * Zeal, 38) * (weak ? .7f : 1) || Unarmed(ready)) return; ready.RemoveAll(s => !Way(s.transform.position, Muster())); if (ready.Count < 4) return;
+            if (since < (level == Difficulty.Easy ? 260 : weak ? 45 : 130) || ready.Count < Mathf.Min(size * Zeal, 38) * Mathf.Min(calm, weak ? .7f : 1) || Unarmed(ready)) return; ready.RemoveAll(s => !Way(s.transform.position, Muster())); if (ready.Count < 4) return;
             force.Clear(); convoy.Clear(); since = 0; goal = gap = null; gathered = false; camp = default; wave.Clear(); waited = stormed = 0; int guard = Me.Age >= Age.Stronghold ? ready.Count / 6 : 0; foreach (var s in ready.OrderByDescending(s => s.Life).Take(ready.Count - guard)) force.Add(s);
             if (ByLand) { stage = Stage.Fighting; Landings++; return; } var ships = Me.Ships.Where(s => s.Room == s.Info.Cargo && s.Kind == UnitKind.Transport).ToList(); if (ships.Count == 0) { force.Clear(); return; }
             int k = 0; foreach (var ship in ships) { int seats = ship.Info.Cargo; var crew = new List<Soldier>(); while (k < force.Count && seats >= force[k].Info.People) { seats -= force[k].Info.People; crew.Add(force[k++]); } if (crew.Count == 0) break; convoy.Add(ship); var mid = crew.Aggregate(Vector3.zero, (s, c) => s + c.transform.position) / crew.Count; ship.Approach(mid); foreach (var c in crew) c.Board(ship); }

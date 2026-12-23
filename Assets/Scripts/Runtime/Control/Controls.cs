@@ -9,7 +9,7 @@ namespace HearthAndDominion
     public enum Aim { None, AttackMove, Land, Blessing }
 
     /// <summary>Turns mouse and keyboard into selections and commands for the human player.</summary>
-    public sealed class Controls : MonoBehaviour
+    public sealed partial class Controls : MonoBehaviour
     {
         public Game Game; public RtsCamera Rig; public Hud Hud;
         public readonly List<Entity> Selection = new();
@@ -21,13 +21,13 @@ namespace HearthAndDominion
         public Aim Aiming { get; private set; } Blessing aimed; GameObject aimRing; readonly Entity[][] groups = new Entity[9][]; float lastClick; Entity lastClicked;
 
         Camera view; Vector2 pressedAt; bool pressed; GameObject ghost; Material good, bad, ring, enemyRing, nodeRing; Vector3 ghostPoint; float ghostTurn; bool ghostValid; HearthSite ghostSite; bool shoreFound; Vector3 shore; Quaternion shoreTurn; Vector3 lastSearch = Vector3.one * 9999; int cleared; float nextSearch, hoverTimer, markerAge = 9;
-        readonly List<(GameObject go, Transform target)> rings = new(); GameObject marker; Transform rally;
+        readonly List<(GameObject go, Transform target)> rings = new(); GameObject marker;
 
         void Start()
         {
             view = Rig.GetComponent<Camera>(); Material Tint(Color c) { var m = new Material(Game.Assets.Overlay); m.SetColor("_Color", c); return m; }
-            good = Tint(new Color(.46f, .88f, .44f, .5f)); bad = Tint(new Color(.95f, .22f, .16f, .5f)); ring = Tint(new Color(.93f, .84f, .62f, .85f)); enemyRing = Tint(new Color(.92f, .24f, .16f, .85f)); water = Tint(new Color(.42f, .70f, .84f, .8f)); wet = Tint(new Color(.16f, .58f, 1, .4f)); dry = Tint(new Color(1, .55f, .12f, .36f)); nodeRing = Tint(new Color(.66f, .84f, .86f, .8f));
-            marker = Disc("Order Marker", 1.2f, .45f, ring); marker.SetActive(false); rally = Disc("Rally Point", 1f, .7f, good).transform; rally.gameObject.SetActive(false);
+            good = Tint(new Color(.46f, .88f, .44f, .5f)); bad = Tint(new Color(.95f, .22f, .16f, .5f)); ring = Tint(new Color(.93f, .84f, .62f, .85f)); enemyRing = Tint(new Color(.92f, .24f, .16f, .85f)); wet = Tint(new Color(.16f, .58f, 1, .4f)); dry = Tint(new Color(1, .55f, .12f, .36f)); nodeRing = Tint(new Color(.66f, .84f, .86f, .8f));
+            marker = Disc("Order Marker", 1.2f, .45f, ring); marker.SetActive(false);
             Game.Noting += Note; if (Game.Running) Begin(); else Game.Started += Begin;
         }
         void OnDestroy() { if (ground) Destroy(ground); if (Game) { Game.Started -= Begin; Game.Noting -= Note; } }
@@ -243,7 +243,15 @@ namespace HearthAndDominion
                 Relic relic = null; if (ground is { } at) foreach (var r in Game.Relics) if (!r.Carrier && !r.Home && Game.Fog.IsExplored(r.transform.position) && Game.Flat(r.transform.position, at) < 5) relic = r;
                 if (relic) { if (!Game.SameLand(relic.transform.position, monks[0].transform.position)) Hud.Refuse("The relic lies on another island."); else { Game.Orders.Give(monks[0], new Errand { Deed = Deed.Fetch, Relic = relic, At = relic.transform.position, Text = "fetch the relic" }, queue); ShowMarker(relic.transform.position); rest.Remove(monks[0]); if (land.Count == 1) return; } }
                 else if (entity is Unit { Life: < 1 } hurt && hurt is not Ship) { foreach (var m in monks) if (m != hurt) { Game.Orders.Give(m, new Errand { Deed = Deed.Heal, Who = hurt, At = hurt.transform.position, Text = $"heal the {hurt.Title.ToLowerInvariant()}" }, queue); rest.Remove(m); } }
-                else if (building && building.Info.Prayers && building.Complete) { foreach (var m in monks) if (Game.Orders.Give(m, new Errand { Deed = Deed.Pray, Who = building, At = building.transform.position, Text = "pray" }, queue)) rest.Remove(m); if (rest.Count == monks.Count) Hud.Refuse($"Only {Balance.PrayerPlaces} can pray here at once."); }
+            }
+            if (building && building.Owner == me && building.OpensForPrayer) // monks and villagers pray here, but first a damaged temple is repaired
+            {
+                int room = Balance.PrayerPlaces - building.Praying, called = 0; bool torn = building.Life < .995f && workers.Exists(v => !v.IsHunter); foreach (var u in land.Where(u => u is Monk or Villager { IsHunter: false }).OrderBy(u => u is Monk ? 0 : 1).ThenBy(u => Game.Flat(u.transform.position, building.transform.position)).ToList())
+                {
+                    if (!rest.Contains(u)) continue; bool mends = torn && u is Villager; if (mends) Game.Orders.Give(u, new Errand { Deed = Deed.Work, Who = building, At = building.transform.position, Text = $"repair {building.Title}" }, queue);
+                    if (building.Congregation.Contains(u) || (called < room || u is Monk { Carrying: not null }) && Game.Orders.Give(u, new Errand { Deed = Deed.Pray, Who = building, At = building.transform.position, Text = "pray" }, queue || mends)) { if (!building.Congregation.Contains(u)) called++; rest.Remove(u); workers.Remove(u as Villager); } else if (mends) { rest.Remove(u); workers.Remove(u as Villager); }
+                }
+                if (rest.RemoveAll(u => u is Monk or Villager { IsHunter: false }) > 0) { workers.RemoveAll(v => !v.IsHunter); Hud.Refuse($"No more than {Balance.PrayerPlaces} can pray here at once."); } if (rest.Count < land.Count) ShowMarker(building.transform.position); if (rest.Count == 0) return;
             }
             if (building && building.Owner == me && building.Complete && building.Info.Walk > 0) { foreach (var u in land) if (u.CanMan) { Send(u, building); rest.Remove(u); workers.Remove(u as Villager); } if (rest.Count == 0) { ShowMarker(building.transform.position); return; } void Send(Unit u, Building wall) => Game.Orders.Give(u, new Errand { Deed = Deed.Man, Who = wall, At = wall.transform.position, Text = "climb the wall" }, queue); }
             if (workers.Count > 0 && node) {
@@ -265,6 +273,17 @@ namespace HearthAndDominion
             }
             if (!any) Hud.Refuse("They cannot get to the fire.");
         }
+        /// <summary>The closest villagers leave their work and come to pray, as many as this patron (1 to 3) still wants. They remember what they did.</summary>
+        public void CallToPrayer(Building temple, int patron)
+        {
+            var me = Game.Human; var who = me.Civ.Patrons[patron - 1]; int missing = Balance.PrayersFor(patron, me.People) - me.Prayers(true), room = Balance.PrayerPlaces - temple.Praying; if (missing <= 0) { Hud.Toast(me.Patrons >= patron ? $"{who.Name} helps you already." : $"Enough people pray. {who.Name} will hear them soon."); return; }
+            if (room <= 0) { Hud.Refuse($"No more than {Balance.PrayerPlaces} can pray here at once. Train monks, whose prayers count three times, or build another {me.Civ.NameOf(BuildingKind.Temple)}."); return; }
+            var men = me.Villagers.Where(v => v.Present && !v.IsHunter && !v.IsBoarding && v.Errands.Count == 0 && v.Task is VillagerTask.Idle or VillagerTask.Gathering && Game.SameLand(v.transform.position, temple.transform.position)).OrderBy(v => Game.Flat(v.transform.position, temple.transform.position) + v.Carrying - (v.IsIdle ? 200 : 0)).Take(Mathf.Min(missing, room)).ToList(); int n = 0;
+            foreach (var v in men) if (Game.Orders.Give(v, new Errand { Deed = Deed.Pray, Who = temple, At = temple.transform.position, Text = "pray" }, false)) n++; if (n == 0) Hud.Refuse("Nobody is free to pray."); else Hud.Toast($"{(n == 1 ? "One villager comes" : n + " villagers come")} to pray for the help of {who.Name}.");
+        }
+        /// <summary>All villagers who pray here take up their work again. Monks stay.</summary>
+        public void EndPrayer(Building temple) { foreach (var v in temple.Congregation.OfType<Villager>().ToList()) Game.Orders.Give(v, new Errand { Deed = Deed.Resume, At = temple.transform.position, Text = "back to work" }, false); }
+
         /// <summary>All selected archers climb the closest walls.
         public void ManWalls()
         {
@@ -284,7 +303,12 @@ namespace HearthAndDominion
 
         void SetRally(Entity entity, ResourceNode node, Vector3? ground)
         {
-            bool any = false; foreach (var b in Own<Building>()) if (b.Trains.Any()) { any = true; var source = b.Trains.Contains(UnitKind.Villager) ? node : null; Game.Orders.Rally(b, source, source ? null : ground); } if (any) Sounds.Here("place", .6f); if (any && node) Hud.Toast($"New villagers will gather {node.Kind.ToString().ToLowerInvariant()}."); else if (any && ground is { } p) ShowMarker(p);
+            var to = entity is Building { Alive: true } b && b.Owner == Game.Human ? b : null; bool any = false; string news = null; foreach (var s in Own<Building>()) if (s.Trains.Any())
+            {
+                any = true; bool folk = s.Trains.Contains(UnitKind.Villager); if (to == s) { Game.Orders.Rally(s, null, null); news ??= "New people wait at the door again."; continue; } // a click on the building itself takes the flag down
+                if (folk && node) { Game.Orders.Rally(s, node, null); news ??= $"New villagers will gather {node.Kind.ToString().ToLowerInvariant()}."; continue; } Game.Orders.Rally(s, null, to ? to.Doorstep : ground, to); if (to && FlagNews(s, to) is { } words) news ??= $"New {(folk ? "villagers" : s.Trains.Contains(UnitKind.Monk) ? "monks" : "troops")} will {words}.";
+            }
+            if (!any) return; Sounds.Here("place", .6f); if (news != null) Hud.Toast(news); if ((to ? FlagSpot(Own<Building>().First(s => s.Trains.Any())) : node ? null : ground) is { } spot) ShowMarker(spot);
         }
 
         /// <summary>Marches in ranks: shields in front, archers and monks behind, everyone at the same speed.</summary>
@@ -310,8 +334,8 @@ namespace HearthAndDominion
             if (Hud.Blocking) { pressed = false; DragBox = null; return; }
             var mouse = m.position.ReadValue(); bool overUi = Hud.IsPointerOver(mouse), ctrl = k.ctrlKey.isPressed, alt = k.altKey.isPressed, shift = k.shiftKey.isPressed;
             if (k.hKey.wasPressedThisFrame) SelectHearth(); if (k.periodKey.wasPressedThisFrame) SelectIdleVillager(); if (k.tKey.wasPressedThisFrame) SelectArmy(); if (k.pKey.wasPressedThisFrame) Hud.TogglePause(); if (k.spaceKey.wasPressedThisFrame) { if (Selection.Count > 0) Rig.Focus(Selection[0].transform.position); else if (Game.LastAlarm is { } a) Rig.Focus(a); }
-            if (k.zKey.wasPressedThisFrame && Game.LastAlarm is { } danger) Rig.Focus(danger); if (k.fKey.wasPressedThisFrame && Own<Fighter>().Any(f => f.Info.Attack > 0)) StartAiming(Aim.AttackMove); if (k.gKey.wasPressedThisFrame && Own<Soldier>().Any()) HoldSelected(); if (k.xKey.wasPressedThisFrame) StopSelected(); if (k.deleteKey.wasPressedThisFrame) RazeSelected();
-            for (int i = 0; i < 9; i++) if (k[Key.Digit1 + i].wasPressedThisFrame) { if (ctrl) { groups[i] = Selection.Where(e => e.Owner == Game.Human).ToArray(); if (groups[i].Length > 0) Hud.Toast($"Group {i + 1} saved. Alt+{i + 1} selects it."); } else if (alt) { if (groups[i] is { } g && g.Any(e => e.Here())) { bool again = Selection.Count > 0 && Selection.All(g.Contains); Select(g); Sounds.Greet(Selection); if (again) Rig.Focus(Selection[0].transform.position); } } else Hud.Trigger(shift ? i + 9 : i); }
+            if (k.vKey.wasPressedThisFrame) { Settings.Ranges = !Settings.Ranges; Settings.Save(); Hud.Toast(Settings.Ranges ? "The range of every building is shown." : "Ranges are shown for what you select or point at."); } if (k.zKey.wasPressedThisFrame && Game.LastAlarm is { } danger) Rig.Focus(danger); if (k.fKey.wasPressedThisFrame && Own<Fighter>().Any(f => f.Info.Attack > 0)) StartAiming(Aim.AttackMove); if (k.gKey.wasPressedThisFrame && Own<Soldier>().Any()) HoldSelected(); if (k.xKey.wasPressedThisFrame) StopSelected(); if (k.deleteKey.wasPressedThisFrame) RazeSelected(); if (k.tabKey.wasPressedThisFrame && !alt) Hud.TurnPage();
+            for (int i = 0; i < 10; i++) if (k[Key.Digit1 + i].wasPressedThisFrame) { if (i == 9 && (ctrl || alt)) continue; if (ctrl) { groups[i] = Selection.Where(e => e.Owner == Game.Human).ToArray(); if (groups[i].Length > 0) Hud.Toast($"Group {i + 1} saved. Alt+{i + 1} selects it."); } else if (alt) { if (groups[i] is { } g && g.Any(e => e.Here())) { bool again = Selection.Count > 0 && Selection.All(g.Contains); Select(g); Sounds.Greet(Selection); if (again) Rig.Focus(Selection[0].transform.position); } } else Hud.Trigger(shift ? i + 10 : i); } // the key 0 comes after 9
 
             if (Aiming != Aim.None) { UpdateAim(mouse, overUi, m, shift); pressed = false; DragBox = null; return; }
             if (Placing != null)
@@ -338,12 +362,12 @@ namespace HearthAndDominion
                 pressed = false; DragBox = null;
             }
             if (m.rightButton.wasPressedThisFrame && !overUi) Order(mouse, ctrl, shift);
-            if ((hoverTimer -= Time.unscaledDeltaTime) < 0) { hoverTimer = .1f; HoverText = overUi || pressed ? null : Describe(mouse); }
+            if ((hoverTimer -= Time.unscaledDeltaTime) < 0) { hoverTimer = .1f; HoverText = overUi || pressed ? null : Describe(mouse); if (HoverText == null) Notice(null); }
         }
 
         string Describe(Vector2 mouse)
         {
-            Pick(mouse, out var e, out var n);
+            Pick(mouse, out var e, out var n); Notice(e);
             if (n) return n.Endless ? $"{n.Title}, {n.Workers}/{n.Slots} working" : $"{n.Title}, {(n.Growth < 1 ? "still growing" : Mathf.CeilToInt(n.Amount) + " " + Balance.NameOf(n.Kind))}";
             if (!e && GroundPoint(mouse, out var g)) foreach (var f in Game.Flotsam) if (f.Shown && Game.Flat(f.transform.position, g) < 6) return $"{f.Amount} {Balance.NameOf(f.Kind)} adrift. Sail there to take it on board";
             if (!e && GroundPoint(mouse, out var h)) foreach (var r in Game.Relics) if (!r.Carrier && !r.Home && Game.Fog.IsExplored(r.transform.position) && Game.Flat(r.transform.position, h) < 5) return "A relic of old times. A monk can carry it to a temple";
@@ -368,40 +392,11 @@ namespace HearthAndDominion
             void Leg(ref Vector3 a, Vector3 b) { int n = Mathf.Clamp(Mathf.CeilToInt(Game.Flat(a, b) / 4), 1, 80); for (int i = bends.Count == 0 ? 0 : 1; i <= n; i++) bends.Add(Above(Vector3.Lerp(a, b, i / (float)n))); a = b; }
         }
 
-        // ---------- the areas of the wells ----------
-        readonly List<(LineRenderer line, Vector3 at, float far)> areas = new(); Material water, wet, dry; Mesh ground; GameObject soil; Vector3 soilAt;
-        /// <summary>Said while something is placed that no well protects.</summary>
-        string Uncovered(Vector3 at) => Game.HasWell(Game.Human, at) ? "" : ". No well nearby";
-        /// <summary>A circle shows how far around their well people put out fires: for a selected well, and for all of them while something is placed.</summary>
-        void DrawAreas()
-        {
-            int n = 0; float far = Game.WellArea(Game.Human); bool places = Placing is { } k && k != BuildingKind.Hearth, digs = Placing == BuildingKind.Well; if (places) { foreach (var b in Game.Human.Buildings) if (b.Kind == BuildingKind.Well) Circle(b.transform.position); if (digs) Circle(ghostPoint); } else foreach (var b in Own<Building>()) if (b.Kind == BuildingKind.Well) Circle(b.transform.position);
-            for (int i = n; i < areas.Count; i++) areas[i].line.gameObject.SetActive(false); if (soil && soil.activeSelf != digs) soil.SetActive(digs); if (digs) DrawSoil();
-            void Circle(Vector3 at)
-            {
-                if (n == areas.Count) { var l = new GameObject("Well Area").AddComponent<LineRenderer>(); l.transform.SetParent(transform, false); l.sharedMaterial = water; l.widthMultiplier = .5f; l.loop = true; l.positionCount = 96; l.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; areas.Add((l, Vector3.one * 9999, 0)); }
-                var (line, was, wide) = areas[n]; if (!line.gameObject.activeSelf) line.gameObject.SetActive(true); if (Game.Flat(was, at) > .1f || wide != far) { areas[n] = (line, at, far); for (int i = 0; i < 96; i++) { float a = i * Mathf.PI / 48; var p = at + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * far; p.y = Mathf.Max(0, Game.Map.HeightAt(p)) + .55f; line.SetPosition(i, p); } } n++;
-            }
-        }
-        /// <summary>While a well is placed, tiles on the ground around it show where there is much water (blue) and where there is little (orange).</summary>
-        void DrawSoil()
-        {
-            const float cell = 3, far = 44; var mid = new Vector3(Mathf.Round(ghostPoint.x / cell) * cell, 0, Mathf.Round(ghostPoint.z / cell) * cell); if (soil && soilAt == mid) return; soilAt = mid;
-            if (!soil) { ground = new Mesh { name = "Soil" }; ground.MarkDynamic(); soil = MeshKit.Object("Soil", transform, ground, Vector3.one, wet); var r = soil.GetComponent<Renderer>(); r.sharedMaterials = new[] { wet, dry }; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
-            var v = new List<Vector3>(); var tiles = new[] { new List<int>(), new List<int>() }; int around = Mathf.CeilToInt(far / cell); for (int z = -around; z <= around; z++) for (int x = -around; x <= around; x++)
-            {
-                var p = mid + new Vector3(x, 0, z) * cell; float rim = Mathf.InverseLerp(far, far * .55f, Game.Flat(p, mid)); if (rim <= 0) continue; p.y = Game.Map.HeightAt(p); if (p.y < .4f || !Game.Fog.IsExplored(p)) continue; float gives = Game.Map.WellAt(p); if (gives == 1) continue; float s = cell * .46f * rim; int i = v.Count;
-                for (int c = 0; c < 4; c++) { var q = p + new Vector3(c is 1 or 2 ? s : -s, 0, c > 1 ? s : -s); q.y = Game.Map.HeightAt(q) + .22f; v.Add(q); } tiles[gives > 1 ? 0 : 1].AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 });
-            }
-            ground.Clear(); ground.SetVertices(v); ground.subMeshCount = 2; ground.SetTriangles(tiles[0], 0); ground.SetTriangles(tiles[1], 1); ground.RecalculateBounds();
-        }
-
         void UpdateMarks()
         {
-            DrawPlans(); DrawAreas();
+            DrawPlans(); DrawRanges(); DrawFlag();
             foreach (var (go, target) in rings) { if (!target) { if (go) go.SetActive(false); continue; } var p = target.position; p.y = Mathf.Max(.45f, p.y + .35f); go.transform.position = p; }
             if ((markerAge += Time.unscaledDeltaTime) < .7f) marker.transform.localScale = Vector3.one * Mathf.Lerp(2.4f, .6f, markerAge / .7f); else marker.SetActive(false);
-            var h = Single<Building>(); Vector3? r = h && h.Trains.Any() ? h.RallyNode ? h.RallyNode.transform.position : h.RallyPoint : null; rally.gameObject.SetActive(r != null); if (r is { } q) rally.position = q + Vector3.up * .6f;
         }
     }
 }

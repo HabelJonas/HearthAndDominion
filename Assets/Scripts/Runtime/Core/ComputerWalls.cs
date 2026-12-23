@@ -136,7 +136,7 @@ namespace HearthAndDominion
             if (level == Difficulty.Easy && Me.Age < Age.Kingdom) return false; int age = (int)Me.Age - (int)Age.Stronghold; if (age < 0) return false; foreach (var (kind, count) in new[] { (BuildingKind.ArrowTower, 2 + age), (BuildingKind.BallistaTower, 1 + age), (BuildingKind.FireTower, age), (BuildingKind.CatapultTower, age) })
             {
                 if (Count(kind) >= count || game.WhyNot(Me, kind) != null || !Affords(InfoOf(kind).Cost, 1.2f)) continue; if (from.Count == 0) { if (level == Difficulty.Easy || planned) return Place(kind, 34, 70, true); return false; }
-                float Room(Vector3 p) => Me.Buildings.Where(b => b.Info.Part == WallPart.Tower).Select(b => Game.Flat(b.transform.position, p)).DefaultIfEmpty(99).Min(); foreach (var p in from.Concat(to).OrderByDescending(p => Mathf.Min(Room(p), 60) + Range(0, 20)).Take(6)) { if (Room(p) < 12) continue; var tower = game.PlaceGate(Me, kind, p, Outward(p)); if (tower) { Send(tower, 2); return true; } }
+                float Room(Vector3 p) => Me.Buildings.Where(b => b.Info.Part == WallPart.Tower).Select(b => Game.Flat(b.transform.position, p)).DefaultIfEmpty(99).Min(); foreach (var p in from.Concat(to).OrderByDescending(p => Mathf.Min(Room(p), 60) + Range(0, 20)).Take(6)) { if (Room(p) < 12 || !Way(Me.Home.Doorstep, p + Flat(middle - p).normalized * 6)) continue; var tower = game.PlaceGate(Me, kind, p, Outward(p)); if (tower) { Send(tower, 2); return true; } }
             }
             return false;
         }

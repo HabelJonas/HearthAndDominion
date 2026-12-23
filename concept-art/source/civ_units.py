@@ -1,6 +1,6 @@
 """Weapons, tools, props and ships. People and animals are in figures.py."""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True
-from figures import *
+from figures import *; import folk; U.update(folk.FOLK)
 
 # ---------- weapons: the grip is the origin, the tip points up, the edge towards -Y ----------
 def shaft(g, a, b, r=.045, c='#b98d5c'): g.beam((0, 0, a), (0, 0, b), r, c, 5)

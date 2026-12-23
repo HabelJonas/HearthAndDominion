@@ -1,20 +1,21 @@
 """All spoken lines of the game. Piper speaks them, then every role gets its own pitch, throat and room.
    usage: voices.py [out folder] [only these roles ...]      needs Piper and its four voices in the work folder, see getvoices.sh"""
-import sys, os, wave, subprocess, multiprocessing as mp, numpy as np, zlib
+import sys, os, wave, subprocess, multiprocessing as mp, numpy as np, zlib, unicodedata
 S = os.environ.get('HD_SOUNDS', '/tmp/hearth-sounds'); OUT = sys.argv[1] if len(sys.argv) > 1 else S + '/say'; ONLY = set(sys.argv[2:]); RATE = 22050
 EVENTS = os.environ.get('EVENTS', '').split() # adds lines without speaking all the others again: EVENTS='douse fire' voices.py, then pack.py
+SPEAKERS = [int(n) for n in os.environ.get('SPEAKERS', '').split()] # the same for new voices: SPEAKERS='4 5' voices.py say villager
 MAN, MOOD, WOMAN, GREEK = 'de_DE-thorsten-medium', 'de_DE-thorsten_emotional-medium', 'de_DE-kerstin-low', 'el_GR-rapunzelina-medium'; ANGRY, CALM, MERRY = 1, 4, 0
 # role: list of speakers (model, mood, pitch, throat, tempo, effect). Throat below 1 is a bigger body.
 CAST = {
-    'de': dict(villager=[(MAN, None, 1, 1, 1, ''), (MAN, None, 1.17, 1.07, 1.06, ''), (MAN, None, .84, .92, .97, '')], hunter=[(MAN, None, .93, .95, .98, '')], spearman=[(MOOD, ANGRY, .98, .98, 1, ''), (MAN, None, .9, .95, 1.05, '')], archer=[(MOOD, ANGRY, 1.1, 1.05, 1.04, '')], rider=[(MAN, None, .88, .93, 1.02, 'helmet')], champion=[(MOOD, ANGRY, .77, .87, .95, 'helmet')],
+    'de': dict(villager=[(MAN, None, 1, 1, 1, ''), (MAN, None, 1.17, 1.07, 1.06, ''), (MAN, None, .84, .92, .97, ''), (WOMAN, None, 1.03, 1.01, .92, ''), (WOMAN, None, 1.17, 1.08, .97, '')], hunter=[(MAN, None, .93, .95, .98, '')], spearman=[(MOOD, ANGRY, .98, .98, 1, ''), (MAN, None, .9, .95, 1.05, '')], archer=[(MOOD, ANGRY, 1.1, 1.05, 1.04, '')], rider=[(MAN, None, .88, .93, 1.02, 'helmet')], champion=[(MOOD, ANGRY, .77, .87, .95, 'helmet')],
         monk=[(MAN, None, .82, .93, .86, 'chapel')], sailor=[(MAN, None, .87, .9, 1.06, 'far')], crew=[(MOOD, ANGRY, .9, .93, 1.02, '')], crier=[(WOMAN, None, 1, 1, 1, 'hall')]),
-    'gr': dict(villager=[(GREEK, None, .66, .88, 1.04, ''), (GREEK, None, .76, .94, 1.08, ''), (GREEK, None, .57, .84, .98, '')], hunter=[(GREEK, None, .63, .87, 1, '')], spearman=[(GREEK, None, .6, .85, 1.1, ''), (GREEK, None, .67, .88, 1.12, '')], archer=[(GREEK, None, .72, .91, 1.12, '')], rider=[(GREEK, None, .62, .86, 1.1, '')], champion=[(GREEK, None, .54, .82, 1.04, 'helmet')],
+    'gr': dict(villager=[(GREEK, None, .66, .88, 1.04, ''), (GREEK, None, .76, .94, 1.08, ''), (GREEK, None, .57, .84, .98, ''), (GREEK, None, .94, .98, 1.02, ''), (GREEK, None, 1.1, 1.05, 1.06, '')], hunter=[(GREEK, None, .63, .87, 1, '')], spearman=[(GREEK, None, .6, .85, 1.1, ''), (GREEK, None, .67, .88, 1.12, '')], archer=[(GREEK, None, .72, .91, 1.12, '')], rider=[(GREEK, None, .62, .86, 1.1, '')], champion=[(GREEK, None, .54, .82, 1.04, 'helmet')],
         monk=[(GREEK, None, .59, .86, .88, 'chapel')], sailor=[(GREEK, None, .6, .85, 1.1, 'far')], crew=[(GREEK, None, .57, .83, 1.1, '')], crier=[(GREEK, None, 1, 1, 1.02, 'hall')])}
 WORK_DE = dict(wood=['Ich hacke Holz.', 'In den Wald!'], stone=['Auf zum Steinbruch!', 'Ich klopfe Steine.'], gold=['Ab in die Mine!', 'Gold! Das glänzt!'], food=['Ich sammle Beeren.', 'Ich hole Essen.'], farm=['Auf das Feld!', 'Die Ernte ruft.'], water=['Ich hole Wasser.', 'Auf zum Brunnen!'], fish=['Ich gehe fischen.', 'Die Fische beißen heute.'], build=['An die Arbeit!', 'Stein auf Stein.', 'Das wird ein schönes Haus.'], repair=['Ich flicke das.', 'Das haben wir gleich.'])
 WORK_GR = dict(wood=['Πάω για ξύλα.', 'Στο δάσος!'], stone=['Πάω στο λατομείο.', 'Σπάω πέτρες.'], gold=['Στο ορυχείο!', 'Χρυσάφι!'], food=['Μαζεύω καρπούς.', 'Φέρνω φαγητό.'], farm=['Στο χωράφι!', 'Ώρα για θερισμό.'], water=['Φέρνω νερό.', 'Στο πηγάδι!'], fish=['Πάω για ψάρεμα.', 'Τα ψάρια τσιμπάνε.'], build=['Στη δουλειά!', 'Χτίζω.', 'Πέτρα πάνω στην πέτρα.'], repair=['Το φτιάχνω.', 'Θα γίνει σαν καινούριο.'])
 LINES = {
     'de': dict(
-        villager=dict(douse=['Ich lösche!', 'Wasser marsch!', 'Schnell, Wasser!'], select=['Ja?', 'Was gibt es?', 'Ich höre.', 'Was soll ich tun?', 'Guten Tag!', 'Zu Diensten.'], poke=['Schon wieder ich?', 'Lass mich doch arbeiten!', 'Hör auf, mich zu stupsen!'], move=['Ich gehe schon.', 'Bin unterwegs.', 'Wird gemacht.'], fight=['Auf sie!', 'Weg von hier!'], born=['Da bin ich!', 'Bereit zur Arbeit.'], die=['Aah!', 'Oh nein!'], **WORK_DE),
+        villager=dict(pray=['Ich gehe beten.', 'Auf zur Kirche!', 'Der Herr sei mit uns.'], douse=['Ich lösche!', 'Wasser marsch!', 'Schnell, Wasser!'], select=['Ja?', 'Was gibt es?', 'Ich höre.', 'Was soll ich tun?', 'Guten Tag!', 'Zu Diensten.'], poke=['Schon wieder ich?', 'Lass mich doch arbeiten!', 'Hör auf, mich zu stupsen!'], move=['Ich gehe schon.', 'Bin unterwegs.', 'Wird gemacht.'], fight=['Auf sie!', 'Weg von hier!'], born=['Da bin ich!', 'Bereit zur Arbeit.'], die=['Aah!', 'Oh nein!'], **WORK_DE),
         hunter=dict(douse=['Ich lösche!', 'Schnell, Wasser!'], select=['Leise!', 'Ich bin auf der Pirsch.', 'Ja? Was gibt es?'], poke=['Du verscheuchst das Wild!'], move=['Bin unterwegs.', 'Ich schleiche mich an.'], hunt=['Auf die Jagd!', 'Ich folge der Fährte.'], fight=['Der gehört mir!', 'Gut gezielt!'], wall=['Auf die Mauer!'], born=['Waidmannsheil!'], die=['Aah!']),
         spearman=dict(douse=['Wir löschen das Feuer!', 'Schnell, Wasser!'], select=['Bereit!', 'Zu Befehl!', 'Jawohl!', 'Was befehlt Ihr?'], poke=['Ich bin im Dienst!'], move=['Vorwärts!', 'Marsch!', 'Wir rücken vor!'], fight=['Zum Angriff!', 'Für Herd und Heimat!', 'Drauf!'], hold=['Wir halten stand!'], wall=['Auf die Mauer!'], born=['Melde mich zum Dienst!'], die=['Aah!', 'Argh!']),
         archer=dict(douse=['Ich hole Wasser!', 'Ich lösche!'], select=['Der Bolzen liegt!', 'Bereit!', 'Wohin soll ich zielen?'], poke=['Vorsicht, die ist geladen!'], move=['Wir ziehen weiter!', 'Schon unterwegs!'], fight=['Legt an!', 'Schuss!', 'Den treffe ich!'], hold=['Ich bleibe hier!'], wall=['Auf die Mauer!', 'Von oben trifft man besser!'], born=['Die Armbrust ist gespannt!'], die=['Aah!']),
@@ -25,7 +26,7 @@ LINES = {
         crew=dict(select=['Was sollen wir brechen?', 'Geladen und gespannt!', 'Das Gerät ist bereit!'], poke=['Finger weg vom Hebel!'], move=['Schiebt an!', 'Hau ruck!', 'Langsam, langsam!'], fight=['Reißt die Mauer ein!', 'Los, werft!', 'Alle zugleich!'], born=['Frisch aus der Werkstatt!'], die=['Weg hier!']),
         crier=dict(fire=['Feuer! Holt Wasser!', 'Es brennt! Wir brauchen Wasser!'], alarm=['Wir werden angegriffen!', 'Zu den Waffen!'], wood=['Nicht genug Holz!'], food=['Nicht genug Nahrung!'], water=['Nicht genug Wasser!'], stone=['Nicht genug Stein!'], gold=['Nicht genug Gold!'], faith=['Nicht genug Glaube!'], houses=['Wir brauchen mehr Häuser!'], age=['Ein neues Zeitalter beginnt!'], hunger=['Die Leute hungern!'], thirst=['Die Leute haben Durst!'], victory=['Der Sieg ist unser!'], defeat=['Alles ist verloren.'], wall=['Die Mauer ist gefallen!'], gate=['Das Tor ist gefallen!'], tower=['Ein Turm ist gefallen!'], landing=['Feinde landen an unserer Küste!'])),
     'gr': dict(
-        villager=dict(douse=['Σβήνω τη φωτιά!', 'Νερό, γρήγορα!', 'Φέρνω νερό!'], select=['Ναι;', 'Τι θέλεις;', 'Σε ακούω.', 'Τι να κάνω;', 'Χαίρε!', 'Στη διάθεσή σου.'], poke=['Πάλι εγώ;', 'Άσε με να δουλέψω!', 'Μη με σκουντάς!'], move=['Πηγαίνω.', 'Αμέσως!', 'Έφυγα!'], fight=['Πάνω τους!', 'Φύγετε από εδώ!'], born=['Εδώ είμαι!', 'Έτοιμος για δουλειά.'], die=['Αα!', 'Όχι!'], **WORK_GR),
+        villager=dict(pray=['Πάω να προσευχηθώ.', 'Πάμε στον ναό!', 'Οι θεοί να μας ακούσουν.'], douse=['Σβήνω τη φωτιά!', 'Νερό, γρήγορα!', 'Φέρνω νερό!'], select=['Ναι;', 'Τι θέλεις;', 'Σε ακούω.', 'Τι να κάνω;', 'Χαίρε!', 'Στη διάθεσή σου.'], poke=['Πάλι εγώ;', 'Άσε με να δουλέψω!', 'Μη με σκουντάς!'], move=['Πηγαίνω.', 'Αμέσως!', 'Έφυγα!'], fight=['Πάνω τους!', 'Φύγετε από εδώ!'], born=['Εδώ είμαι!', 'Έτοιμος για δουλειά.'], die=['Αα!', 'Όχι!'], **WORK_GR),
         hunter=dict(douse=['Σβήνω τη φωτιά!', 'Νερό, γρήγορα!'], select=['Ησυχία!', 'Ακολουθώ τα ίχνη.', 'Ναι;'], poke=['Θα τρομάξεις τα ελάφια!'], move=['Πηγαίνω.', 'Περπατάω σιγά.'], hunt=['Στο κυνήγι!', 'Η Άρτεμις είναι μαζί μας.'], fight=['Είναι δικός μου!', 'Καλή βολή!'], wall=['Στα τείχη!'], born=['Καλό κυνήγι!'], die=['Αα!']),
         spearman=dict(douse=['Σβήνουμε τη φωτιά!', 'Νερό, γρήγορα!'], select=['Έτοιμος!', 'Στις διαταγές σου!', 'Μάλιστα!', 'Τι διατάζεις;'], poke=['Είμαι σε υπηρεσία!'], move=['Εμπρός!', 'Προχωράμε!', 'Κρατήστε τη φάλαγγα!'], fight=['Επίθεση!', 'Για την πόλη μας!', 'Αλαλά!'], hold=['Κρατάμε τη θέση!'], wall=['Στα τείχη!'], born=['Ο οπλίτης είναι έτοιμος!'], die=['Αα!', 'Ωχ!']),
         archer=dict(douse=['Φέρνω νερό!', 'Σβήνω τη φωτιά!'], select=['Το τόξο είναι έτοιμο!', 'Πού να σημαδέψω;', 'Έτοιμος!'], poke=['Πρόσεχε τα βέλη!'], move=['Προχωράμε!', 'Ελαφρά και γρήγορα!'], fight=['Ρίξτε!', 'Τα βέλη στον ουρανό!', 'Τον βλέπω!'], hold=['Μένω εδώ!'], wall=['Στα τείχη!', 'Από ψηλά βλέπω καλύτερα!'], born=['Τα βέλη είναι έτοιμα!'], die=['Αα!']),
@@ -35,6 +36,7 @@ LINES = {
         sailor=dict(select=['Καπετάνιε;', 'Όλα καλά στο πλοίο.', 'Η θάλασσα μας καλεί.'], poke=['Θα με ζαλίσεις!'], move=['Ανοίξτε τα πανιά!', 'Κουπιά στο νερό!', 'Λύστε τα σχοινιά!'], fight=['Στη μάχη!', 'Βυθίστε τους!'], board=['Όλοι στο πλοίο!'], land=['Στεριά!'], born=['Το πλοίο είναι έτοιμο!']),
         crew=dict(select=['Τι να γκρεμίσουμε;', 'Έτοιμο και γεμάτο!', 'Η μηχανή περιμένει!'], poke=['Μην αγγίζεις τον μοχλό!'], move=['Σπρώξτε!', 'Όλοι μαζί!', 'Σιγά, σιγά!'], fight=['Γκρεμίστε το τείχος!', 'Τώρα, ρίξτε!', 'Όλοι μαζί, τώρα!'], born=['Η μηχανή είναι έτοιμη!'], die=['Φύγετε!']),
         crier=dict(fire=['Φωτιά, φέρτε νερό!', 'Πιάσαμε φωτιά, χρειαζόμαστε νερό!'], alarm=['Μας επιτίθενται!', 'Στα όπλα!'], wood=['Δεν έχουμε αρκετό ξύλο!'], food=['Δεν έχουμε αρκετό φαγητό!'], water=['Δεν έχουμε αρκετό νερό!'], stone=['Δεν έχουμε αρκετή πέτρα!'], gold=['Δεν έχουμε αρκετό χρυσάφι!'], faith=['Δεν έχουμε αρκετή πίστη!'], houses=['Χρειαζόμαστε περισσότερα σπίτια!'], age=['Μια νέα εποχή αρχίζει!'], hunger=['Ο λαός πεινάει!'], thirst=['Ο λαός διψάει!'], victory=['Η νίκη είναι δική μας!'], defeat=['Όλα χάθηκαν.'], wall=['Το τείχος έπεσε!'], gate=['Η πύλη έπεσε!'], tower=['Ένας πύργος έπεσε!'], landing=['Εχθροί αποβιβάζονται στην ακτή μας!']))}
+HER = {'Έτοιμος για δουλειά.': 'Έτοιμη για δουλειά.'} # what women say differently
 CRIES = {'de': ['Für Herd und Heimat!', 'Zum Angriff!'], 'gr': ['Αλαλά!', 'Για την πόλη μας!']} # many throats at once
 EFFECT = {'': '', 'helmet': 'aecho=.9:.55:3.1|7.3:.42|.2,equalizer=f=1350:t=q:w=1.1:g=5,equalizer=f=260:t=q:w=1:g=-3', 'chapel': 'aecho=.85:.7:41|67|97|139|193|271|373:.34|.3|.25|.2|.15|.1|.06', 'hall': 'aecho=.9:.7:23|47|83|127:.22|.16|.1|.06', 'far': 'aecho=.9:.6:61|113:.16|.08,highpass=f=170'}
 def read(f):
@@ -57,7 +59,7 @@ def jobs():
         for role, speakers in cast.items():
             for v, sp in enumerate(speakers):
                 for event, lines in LINES[people][role].items():
-                    for i, text in enumerate(lines): yield people, role, v, event, i, text, sp
+                    for i, text in enumerate(lines): yield people, role, v, event, i, HER.get(text, text) if role == 'villager' and v > 2 else text, sp
         for i, text in enumerate(CRIES[people]):
             for k in range(9): r = np.random.default_rng(k + i * 50); base = CAST[people]['spearman'][k % 2]; yield people, 'cry', k, 'cry', i, text, (base[0], base[1], base[2] * r.uniform(.86, 1.16), base[3] * r.uniform(.94, 1.05), base[4] * r.uniform(.95, 1.05), '')
 def expected(text): return .22 + .062 * sum(c.isalpha() for c in text) + .16 * sum(c in ',.!?;' for c in text[:-1])
@@ -68,6 +70,7 @@ def cut(x, rate, text):
 def speak(args):
     """says every text several times; the takes with the most natural length are used, a different one for each speaker"""
     model, todo = args; import onnxruntime; from piper import PiperVoice, SynthesisConfig; path = f'{S}/voices/{model}/{model}.onnx'; v = PiperVoice.load(path); o = onnxruntime.SessionOptions(); o.intra_op_num_threads = 2; o.inter_op_num_threads = 1; v.session = onnxruntime.InferenceSession(path, sess_options=o, providers=['CPUExecutionProvider']); done = []; texts = {}
+    if '\u0327' not in v.config.phoneme_id_map: whole = v.phonemize; v.phonemize = lambda t: [list(unicodedata.normalize('NFC', ''.join(p))) for p in whole(t)] # the ch of "ich" arrives in two pieces, and this voice only knows it as one
     for t in todo: texts.setdefault((t[5], t[6][1]), []).append(t)
     for (text, mood), users in texts.items():
         takes = []
@@ -83,7 +86,7 @@ def speak(args):
     return done
 RAW = S + '/raw'
 if __name__ == '__main__':
-    import time; t0 = time.time(); os.makedirs(OUT, exist_ok=True); os.makedirs(RAW, exist_ok=True); all_ = [j for j in jobs() if (not ONLY or j[1] in ONLY) and (not EVENTS or j[3] in EVENTS)]; by = {}
+    import time; t0 = time.time(); os.makedirs(OUT, exist_ok=True); os.makedirs(RAW, exist_ok=True); all_ = [j for j in jobs() if (not ONLY or j[1] in ONLY) and (not EVENTS or j[3] in EVENTS) and (not SPEAKERS or j[2]+1 in SPEAKERS)]; by = {}
     for j in all_: by.setdefault((j[6][0], zlib.crc32(j[5].encode()) % (4 if j[6][0] == GREEK else 2)), []).append(j)
     with mp.get_context('spawn').Pool(8) as pool: done = [d for part in pool.map(speak, [(k[0], v) for k, v in by.items()]) for d in part]
     t1 = time.time(); odd = sorted({(round(d[4], 2), d[5]) for d in done if d[4] > .45}, reverse=True); print('lines without a natural take:', odd)

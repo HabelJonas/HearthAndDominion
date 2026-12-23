@@ -6,11 +6,11 @@ namespace HearthAndDominion
     public sealed partial class Monk : Unit
     {
         enum Task { Idle, Walk, Heal, Convert, Pray, Fetch, Carry }
-        Task task; Unit patient; Unit sinner; Building temple; Relic relic; float look, effect, rest; int slot = -1; Vector3 post;
+        Task task; Unit patient; Unit sinner; Building temple; Relic relic; float look, effect, rest; Vector3 post;
         public Relic Carrying { get; private set; }
         public float Conversion { get; private set; } // 0 to 1
         public Unit Converting => task == Task.Convert ? sinner : null;
-        public bool IsPraying => task == Task.Pray && temple.Here() && !IsMoving && temple.Foot.Distance(transform.position) < 3;
+        public override bool IsPraying => task == Task.Pray && temple.Here() && !IsMoving && temple.Foot.Distance(transform.position) < Balance.PrayerReach;
         public bool IsIdle => task == Task.Idle && !IsBoarding && Present && Errands.Count == 0;
         public float Rest => rest;
         public Building Temple => task == Task.Pray ? temple : null;
@@ -22,9 +22,8 @@ namespace HearthAndDominion
         public void HealUnit(Unit u) { DropOrders(); patient = u; task = Task.Heal; }
         public static bool CanConvert(Entity e) => e is Unit { Present: true } u && u.Class is not (UnitClass.Ship or UnitClass.Myth or UnitClass.Animal);
         public bool Convert(Unit u) { if (!CanConvert(u) || u.Owner == Owner) return false; DropOrders(); sinner = u; task = Task.Convert; return true; }
-        public bool Pray(Building b) { if (!b.Here() || !b.Complete || !b.Info.Prayers || b.Owner != Owner) return false; DropOrders(); if (!b.StartPraying(this, out slot)) return false; temple = b; task = Task.Pray; place = b.Foot.Slot(slot, 1.1f); Route(place); return true; }
-        /// <summary>Where this monk kneels.</summary>
-        public Vector3 Prayer => place; Vector3 place; static readonly System.Collections.Generic.List<Vector3> way = new();
+        public bool Pray(Building b) { if (!b.Here() || !b.Complete || !b.Info.Prayers || b.Owner != Owner) return false; if (Temple == b) return true; DropOrders(); if (!b.StartPraying(this, out place)) return false; temple = b; task = Task.Pray; Route(place); return true; }
+        public override Vector3 Prayer => place; Vector3 place; static readonly System.Collections.Generic.List<Vector3> way = new();
         public void Fetch(Relic r) { DropOrders(); relic = r; task = Task.Fetch; if (r) Route(r.transform.position); }
         public bool BringRelic(Building b) { if (!Carrying || !b.Here() || !b.Complete || !b.Info.Prayers || b.Owner != Owner) return false; DropOrders(); temple = b; task = Task.Carry; RouteTo(b); return true; }
         protected override void Ashore(Vector3 goal) => task = Task.Walk;
@@ -37,7 +36,7 @@ namespace HearthAndDominion
             switch (task)
             {
                 case Task.Walk: if (Advance(dt)) { task = Task.Idle; post = transform.position; Pace = null; } break;
-                case Task.Pray: if (!temple.Here()) { Stop(); break; } if (Advance(dt)) { Face(temple.Foot.Edge(transform.position, 0)); if (IsPraying) { Owner.Stock.Add(ResourceKind.Faith, Balance.PrayerFaith * Owner.Of(Stat.Faith) * dt); Glow(transform.position, .9f, new Color(1, .9f, .5f)); } else Stop(); } break;
+                case Task.Pray: if (!temple.Here() || temple.Burning) { Stop(); break; } if (Advance(dt)) { Face(temple.transform.position); if (IsPraying) { temple.Kneel(this); Glow(transform.position, .9f, new Color(1, .9f, .5f)); } else Stop(); } break;
                 case Task.Fetch:
                     if (!relic || relic.Carrier || relic.Home) { Stop(); break; }
                     if (Game.Flat(transform.position, relic.transform.position) < 3) { Carrying = relic; relic.Take(this); Game.Notify(Owner, "Your monk carries a relic. Bring it to a temple."); Game.Spread(Owner, " has found a relic."); DropOrders(); var t = Game.NearestTemple(Owner, transform.position); if (t) BringRelic(t); }

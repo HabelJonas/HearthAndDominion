@@ -48,6 +48,8 @@ namespace HearthAndDominion
                 default: if (mine) Here(kind.ToString().ToLowerInvariant()); else Here("notice"); break;
             }
         }
+        /// <summary>A patron has heard the prayers: the bells of the church, or a lyre.</summary>
+        public static void Patron(Player by) { if (current && by == Game.Current.Human) Here("patron" + PeopleOf(by)); }
         /// <summary>Danger: the horn or the salpinx of the own people, and the crier. Wild animals only growl, and for a fire the bell rings.</summary>
         public static void Alarm(Vector3 at, Peril peril) { if (!current) return; if (peril == Peril.Beasts) { Here("notice"); Here("growl", .8f, .1f); return; } if (peril == Peril.Fire) { if (!current.Rarely("fire", 12)) return; Here("firebell" + PeopleOf(Game.Current.Human)); Cry("fire", .9f, 20); return; } Here("alarm" + PeopleOf(Game.Current.Human)); Cry("alarm", 1.4f, 18); }
         /// <summary>The match is over.</summary>

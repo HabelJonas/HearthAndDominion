@@ -8,7 +8,7 @@ namespace HearthAndDominion
     /// <summary>A people with its own look, troops, landmarks and blessings. A new civilization is a new entry here plus its models.</summary>
     public sealed class Civilization
     {
-        public CivKind Kind; public string Name, Prefix, Motto; public string[] Strengths; public Perk[] Perks; public BuildingKind[] Landmarks; public Blessing[] Blessings; public Dictionary<UnitKind, UnitInfo> Units; public Dictionary<BuildingKind, string> Names = new();
+        public CivKind Kind; public string Name, Prefix, Motto; public string[] Strengths; public Perk[] Perks; public BuildingKind[] Landmarks; public Blessing[] Blessings; public PatronInfo[] Patrons; public Dictionary<UnitKind, UnitInfo> Units; public Dictionary<BuildingKind, string> Names = new();
         public UnitInfo this[UnitKind k] => Units[k];
         /// <summary>Champions join where they belong: knights on foot in the barracks, riders in the stable. Beasts answer to the temple.</summary>
         public IEnumerable<UnitKind> TrainsAt(BuildingKind k)
@@ -18,12 +18,19 @@ namespace HearthAndDominion
         }
         public string NameOf(BuildingKind k) => Names.TryGetValue(k, out var n) ? n : Balance.Buildings[k].Name;
 
-        static UnitInfo Villager() => new() { Name = "Villager", Description = "Gathers resources, builds and repairs.", Class = UnitClass.Civilian, Cost = new(food: 30, water: 15), Seconds = 8, Health = 45, Attack = 3, Speed = 6.5f };
-        static UnitInfo Hunter() => new() { Name = "Hunter", Description = "Hunts deer, boar and wolves with a bow and brings the meat home. Can defend against attackers.", Class = UnitClass.Civilian, Cost = new(20, 35, 10), Seconds = 10, Health = 55, Attack = 7, Interval = 1.7f, Range = 20, Speed = 7, Weapon = "Bow", BonusAgainst = UnitClass.Animal, Bonus = 2.4f };
+        static UnitInfo Villager() => new() { Name = "Villager", Description = "Gathers resources, builds and repairs.", Class = UnitClass.Civilian, Cost = new(food: 30, water: 15), Seconds = 8, Health = 45, Attack = 3, Speed = 6.5f, Looks = 6, Scale = 1.5f };
+        static UnitInfo Hunter() => new() { Name = "Hunter", Description = "Hunts deer, boar and wolves with a bow and brings the meat home. Can defend against attackers.", Class = UnitClass.Civilian, Cost = new(20, 35, 10), Seconds = 10, Health = 55, Attack = 7, Interval = 1.7f, Range = 20, Speed = 7, Weapon = "Bow", BonusAgainst = UnitClass.Animal, Bonus = 2.4f, Scale = 1.5f };
         static UnitInfo Transport() => new() { Name = "Transport", Hold = 400, Description = "Carries up to 14 people across the sea, and goods in its hold.", Class = UnitClass.Ship, Cost = new(110), Seconds = 18, Health = 420, Speed = 18, Armor = 2, ArrowArmor = 4, Size = 8, Sight = 70, Age = Age.Settlement, People = 0, Cargo = 14, Legs = 0, Scale = .72f };
         static UnitInfo Warship() => new() { Name = "Warship", Hold = 120, Description = "Shoots at ships, troops and buildings near the shore. Carries 4 people.", Class = UnitClass.Ship, Cost = new(140, gold: 40), Seconds = 24, Health = 560, Attack = 22, Interval = 2, Range = 42, Speed = 17, Armor = 3, ArrowArmor = 5, Size = 9, Sight = 80, Age = Age.Settlement, People = 0, Cargo = 4, Legs = 0, Scale = .72f, Missile = "BallistaBolt" };
         static UnitInfo Hearthbearer() => new() { Name = "Hearthbearer", Hold = 1200, Description = "The ship that brought your people here. Carries up to 10 people, and has the largest hold.", Class = UnitClass.Ship, Health = 700, Speed = 19, Armor = 3, ArrowArmor = 5, Size = 13, Sight = Balance.ShipSight, People = 0, Cargo = 10, Legs = 0, Scale = Balance.ShipScale, Model = "Hearthbearer" };
         static UnitInfo Siege(string name, string text, Cost cost, float seconds, float health, float speed, int people, Age age, System.Action<UnitInfo> more) { var u = new UnitInfo { Name = name, Description = text, Class = UnitClass.Siege, Cost = cost, Seconds = seconds, Health = health, Speed = speed, Size = 4.2f, Age = age, People = people, Legs = 0, Scale = 1 }; more(u); return u; }
+        /// <summary>The three who help while people pray: with the work, with wounds, and in war.</summary>
+        static string Sign(string patron) => "icon-" + patron.ToLowerInvariant().Replace(" ", "");
+        static PatronInfo[] Helpers(string work, string wounds, string war) => new[]
+        {
+            new PatronInfo { Name = work, Text = "All work goes 12% faster.", Icon = Sign(work), Perks = new[] { new Perk(Stat.Work, 1.12f) } }, new PatronInfo { Name = wounds, Text = "Your people heal by themselves, wherever they are.", Icon = Sign(wounds), Perks = new[] { new Perk(Stat.Mending, .8f) } },
+            new PatronInfo { Name = war, Text = "All troops hit 15% harder and have 1 more armor.", Icon = Sign(war), Perks = new[] { new Perk(Stat.Attack, 1.15f), new Perk(Stat.Armor, 1) } }
+        };
         static Civilization Finish(Civilization c) { foreach (var (kind, u) in c.Units) u.Model ??= c.Prefix + kind; return c; }
 
         public static readonly Civilization Germans = Finish(new()
@@ -32,7 +39,7 @@ namespace HearthAndDominion
             Strengths = new[] { "Foot soldiers get 1 more armor", "Stone and gold are mined 20% faster", "Buildings hold out 15% longer", "Order Knights and the Lindworm" },
             Perks = new[] { new Perk(Stat.InfantryArmor, 1), new Perk(Stat.Stone, 1.2f), new Perk(Stat.BuildingHealth, 1.15f) },
             Landmarks = new[] { BuildingKind.Palatinate, BuildingKind.Corvey, BuildingKind.Marksburg, BuildingKind.Kontor, BuildingKind.Armoury, BuildingKind.CologneCathedral, BuildingKind.AachenCathedral, BuildingKind.SwanCastle },
-            Blessings = new[] { Blessing.Harvest, Blessing.Healing, Blessing.Wrath }, Names = { [BuildingKind.Temple] = "Church", [BuildingKind.FireTower] = "Pitch Tower", [BuildingKind.Castle] = "Burg" },
+            Patrons = Helpers("Saint Joseph", "Saint Elizabeth", "Saint Michael"), Blessings = new[] { Blessing.Harvest, Blessing.Healing, Blessing.Wrath }, Names = { [BuildingKind.Temple] = "Church", [BuildingKind.FireTower] = "Pitch Tower", [BuildingKind.Castle] = "Burg" },
             Units = new()
             {
                 [UnitKind.Villager] = Villager(), [UnitKind.Hunter] = Hunter(),
@@ -56,7 +63,7 @@ namespace HearthAndDominion
             Strengths = new[] { "Ships cost 20% less and sail 15% faster", "Villagers build 30% faster", "30% more faith", "Companion Cavalry and the Minotaur" },
             Perks = new[] { new Perk(Stat.ShipCost, .8f), new Perk(Stat.ShipSpeed, 1.15f), new Perk(Stat.Build, 1.3f), new Perk(Stat.Faith, 1.3f) },
             Landmarks = new[] { BuildingKind.Agora, BuildingKind.Delphi, BuildingKind.LionGate, BuildingKind.Pharos, BuildingKind.Theatre, BuildingKind.Parthenon, BuildingKind.Colossus, BuildingKind.ZeusOlympia },
-            Blessings = new[] { Blessing.Gift, Blessing.Thunder, Blessing.Storm }, Names = { [BuildingKind.FireTower] = "Greek Fire Tower", [BuildingKind.Castle] = "Akropolis", [BuildingKind.Gate] = "Propylon" },
+            Patrons = Helpers("Athena", "Asclepius", "Ares"), Blessings = new[] { Blessing.Gift, Blessing.Thunder, Blessing.Storm }, Names = { [BuildingKind.FireTower] = "Greek Fire Tower", [BuildingKind.Castle] = "Akropolis", [BuildingKind.Gate] = "Propylon" },
             Units = new()
             {
                 [UnitKind.Villager] = Villager(), [UnitKind.Hunter] = Hunter(),

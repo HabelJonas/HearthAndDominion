@@ -35,6 +35,19 @@ namespace HearthAndDominion.Tests
         }
         static System.Action Click(params Entity[] who) => () => { var c = Object.FindAnyObjectByType<Controls>(); c.Select(who.Where(e => e).ToArray()); Sounds.Greet(c.Selection); };
 
+        /// <summary>Games that a player saved with an older version open, go on for two minutes and can be saved again. Only when HD_SAVES points to a folder with copies of them.</summary>
+        [UnityTest]
+        public IEnumerator OldGamesGoOn()
+        {
+            var folder = System.Environment.GetEnvironmentVariable("HD_SAVES"); if (string.IsNullOrEmpty(folder)) yield break; string own = Saves.Folder; Saves.Folder = folder; var all = Saves.All().ToList(); Saves.Folder = own; Assert.IsNotEmpty(all); int n = 0;
+            foreach (var s in all)
+            {
+                Assert.IsNull(s.Problem, s.Name); Assert.IsTrue(Saves.Read(s, out var match, out var problem), problem); yield return UnityEngine.SceneManagement.SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); game.enabled = false; game.Resume(match); Assert.IsTrue(game.Running);
+                string Sum() => $"{game.Clock / 60:0.0} min: " + string.Join("; ", game.Players.Select(p => $"{p.Civ.Name} {p.People} people, {p.Buildings.Count()} buildings, {p.Age}, {p.Buildings.Count(b => b.Info.Prayers && b.Complete)} temples, {p.Monks.Count()} monks, {p.VillagerCount} villagers, meals {p.MealsLeft(ResourceKind.Food)}/{p.MealsLeft(ResourceKind.Water)}, {p.Prayers()} prayers, {p.Patrons} patrons")); string before = Sum(); for (int i = 0; i < 150; i++) { for (int k = 0; k < 20; k++) game.Tick(.1f); yield return null; } Assert.Greater(game.Save().Length, 9999); Debug.Log($"PLAYTEST {s.Name} at {before} | at {Sum()}");
+                var home = game.Human.Home; if (home) yield return Shot("old-game-" + ++n, Object.FindAnyObjectByType<RtsCamera>(), home.transform.position, home.transform.eulerAngles.y + 155, 70);
+            }
+        }
+
         [UnityTest]
         public IEnumerator ATownToListenTo([Values(CivKind.Germans, CivKind.Greeks)] CivKind civ)
         {

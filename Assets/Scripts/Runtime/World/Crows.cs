@@ -26,6 +26,8 @@ namespace HearthAndDominion
 
         /// <summary>How many crows are at a place, for sounds and tests. sitting: only those on the ground.</summary>
         public int Around(Vector3 p, float far, out Vector3 where, bool sitting = false) { int n = 0; where = p; foreach (var f in flocks) foreach (var b in f.Birds) if (Game.Flat(b.Place, p) < far && (!sitting || b.Low >= 1)) { n++; where = b.Place; } return n; }
+        /// <summary>Is this the ruin some of them live at?</summary>
+        public bool LiveAt(Vector3 p) => flocks.Exists(f => f.Home && f.Until > Time.time && Game.Flat(f.At, p) < 1);
         /// <summary>Their ruin is gone, so they look for another one.</summary>
         public void Leave(Vector3 at) { foreach (var f in flocks) if (f.Home && Game.Flat(f.At, at) < 1) f.Until = Time.time; }
         /// <summary>Someone has fallen here.</summary>

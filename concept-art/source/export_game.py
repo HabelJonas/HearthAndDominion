@@ -137,10 +137,10 @@ else:
         for x, z in ((-.62, 0), (.62, 0), (0, 1.05)):
             g.beam((x, -1.7, z), (x, 1.7, z), .58, '#8a5a34', 9)
             with g.at(x, -1.72, z, rx=PI/2): g.cyl(.46, .46, .06, 9, '#ecc68c'); g.cyl(.26, .26, .09, 9, '#d3a164')
-    def food(g):
-        g.ico(1.2, '#e0b060', (0, 0, .7), (1.35, .85, .72), .06, 1, '#b07a34')
-        for i in range(3): g.box(.14, 1., .1, '#f4dba0', (-.7+i*.7, 0, 1.42), rz=.5)
-        g.ico(.62, '#d8344a', (1.1, -1.15, .5), sub=1, jit=.04); g.beam((1.1, -1.15, 1.), (1.2, -1.15, 1.45), .07, '#5d3f28')
+    def food(g): # a roast leg on the bone
+        with g.at(0, 0, 1.2, ry=.62):
+            with g.at(ry=PI/2): g.lathe([(.05, -1.5), (.62, -1.42), (1.0, -1.05), (1.12, -.5), (1.0, .1), (.7, .7), (.42, 1.15), (.3, 1.4)], 11, lambda i, j: ('#a8642f', '#8f5126', '#b87538')[(i*2+j) % 3]); g.lathe([(.3, 1.38), (.17, 1.5), (.15, 2.15), (.1, 2.2)], 7, '#e2d6ba')
+            [g.ico(.24, '#ece2c8', (2.22, 0, s*.17), (1, .9, .9), .03, 1) for s in (-1, 1)]
     def drop(g):
         with g.mat(emit=.35): g.lathe([(.05, 3.1), (.45, 2.2), (.95, 1.3), (1.12, .7), (.85, .1), (.3, -.2)], 9, lambda i, j: ('#3d7086', '#2c5a72', '#5b8a99')[(i+j) % 3])
     def coins(g):
@@ -222,10 +222,54 @@ else:
     def market(g): cart(g)
     ic('wood', logs); ic('food', food); ic('water', drop); ic('stone', stone); ic('gold', coins); ic('faith', faith); ic('age', flame_i); ic('meal', meal); ic('boots', boots); ic('axes', tilt(tool('axe'), 2.4)); ic('picks', tilt(tool('pick'), 2.4)); ic('baskets', lambda g: load_food(g)); ic('watch', bell); ic('hearthfire', lambda g: fire(g, 0, 0, 0, 1.5)); ic('rooms', bed); ic('cellar', cellar); ic('shaft', shaft_i); ic('cistern', drop); ic('cart', cart); ic('nets', fish_i); ic('nursery', sapling); ic('huntingbow', tilt(bow, 1.6, .3)); ic('masonry', masonry); ic('steeltools', two(tool('hammer'), tool('pick'), 2.)); ic('spyglass', spy); ic('arrowslits', arrows_i)
     ic('plough', plough); ic('rotation', wheat); ic('shieldwall', shield_i); ic('drill', two(spear, spear, 1.)); ic('fletching', tilt(lambda g: g.at(rx=PI/2).__enter__() and arrow(g), 2.4, .7)); ic('firearrows', fire_arrow); ic('breeding', horse_i); ic('stirrups', tilt(lance(), 1., .5)); ic('blades', tilt(sword, 2.4, .6, 0)); ic('armor', cuirass); ic('devotion', lambda g: cross(g, 0, 0, 0, 2.)); ic('sermons', book); ic('herbs', herbs); ic('hulls', hull_i); ic('sails', sail_i); ic('attack', two(sword, sword, 2.4)); ic('stop', stop); ic('hold', shield_i); ic('unload', unload); ic('harvest', wheat); ic('healing', heart); ic('wrath', wrath); ic('gift', food); ic('thunder', bolt); ic('storm', wave); ic('relic', relic); ic('german', banner_g); ic('greek', banner_h); ic('wolf', wolf)
+    # the patrons: a sign for each of them, in the halo of a saint or in the laurel of the Greeks
+    def halo(g, z=1.5, r=1.62, y=.5):
+        with g.mat(emit=.12, metal=.3):
+            for i in range(26): a, b = 2*PI*i/26, 2*PI*(i+1)/26; g.beam((r*math.cos(a), y, z+r*math.sin(a)), (r*math.cos(b), y, z+r*math.sin(b)), .115, '#c39a45', 5)
+            for i in range(16): a = 2*PI*(i+.5)/16; q = 1.36 if i % 2 else 1.24; g.beam((r*1.1*math.cos(a), y, z+r*1.1*math.sin(a)), (r*q*math.cos(a), y, z+r*q*math.sin(a)), .07, '#a57f35', 4, .02)
+    def laurel(g, z=1.5, r=1.66, y=.45):
+        for s in (-1, 1):
+            for i in range(10):
+                a = -PI/2+s*(.12+i*.285); p = (r*math.cos(a), z+r*math.sin(a)); d = (-math.sin(a)*s, math.cos(a)*s); b = a+s*.285; g.beam((p[0], y, p[1]), (r*math.cos(b), y, z+r*math.sin(b)), .04, '#6b5a3c', 4)
+                for k in (-1, 1): L = .5-.012*i; g.beam((p[0], y-.05*k, p[1]), (p[0]+d[0]*L+k*.2*math.cos(a), y-.12, p[1]+d[1]*L+k*.2*math.sin(a)), .13, ('#8f9a55', '#737f42', '#a3a964')[(i+(k > 0)) % 3], 4, .02)
+    def slab(g, P, mid, c, d, y=.22): # a flat shape with a cut like a gem
+        for i, (a, b) in enumerate(zip(P, P[1:]+P[:1])): g.face([(mid[0], -y*1.9, mid[1]), (a[0], -y*.4, a[1]), (b[0], -y*.4, b[1])], cmix(c, d, .5*(i % 2)+.12*(i % 3))); g.face([(a[0], -y*.4, a[1]), (a[0], y, a[1]), (b[0], y, b[1]), (b[0], -y*.4, b[1])], d)
+    def joseph(g): # the hammer and the square of a carpenter
+        halo(g)
+        with g.at(-.28, -.1, .95, ry=.5, sc=2.05):
+            with g.at(rz=PI/2): tool('hammer')(g)
+        g.box(.24, .16, 1.75, '#a87a4c', (-.78, .12, .62)); g.box(1.5, .16, .24, '#b98a58', (-.15, .12, .5)); [g.box(.1, .06, .03, '#4a3222', (-.72, .03, 1.+.3*i)) for i in range(4)]
+    def elizabeth(g): # a heart for the sick and the poor
+        halo(g); half = [(0, 2.12), (.3, 2.5), (.72, 2.56), (1.06, 2.26), (1.1, 1.78), (.8, 1.2), (.38, .72), (0, .38)]; slab(g, half+[(-x, z) for x, z in half[1:-1]][::-1], (0, 1.66), '#a8332c', '#701c1a'); g.box(.2, .1, .92, '#e2cf9a', (0, -.42, 1.2)); g.box(.62, .1, .2, '#e2cf9a', (0, -.42, 1.62))
+    def michael(g): # the sword and the wings of the archangel
+        halo(g)
+        for s in (-1, 1): # feathers that hang from a raised arm
+            arm = [(s*(.16+1.42*q), 1.42+1.75*q-.72*q*q) for q in [i/7 for i in range(8)]]; [g.beam((*a[:1], .1, a[1]), (*b[:1], .1, b[1]), .15, '#e2dbca', 5) for a, b in zip(arm, arm[1:])]
+            for i, (x, z) in enumerate(arm): q = i/7; a = -1.42+1.1*q; L = .82+.5*q; g.beam((x, .14+.02*i, z), (x+s*L*math.cos(a), .2+.02*i, z+L*math.sin(a)), .19, ('#dcd5c4', '#b3ab99', '#cbc3b1')[i % 3], 4, .06)
+        with g.at(0, -.2, .8, sc=2.2): sword(g)
+    def athena(g): # her owl, which sees in the dark
+        laurel(g); g.ico(.8, '#85745a', (0, 0, 1.12), (.98, .8, 1.2), .05, 1, '#67583f'); g.ico(.6, '#c4b592', (0, -.27, 1.02), (.9, .7, 1.2), .05, 1, '#a8987a'); g.ico(.66, '#8f7d62', (0, -.06, 2.08), (1.18, .92, .86), .04, 1, '#6f5f47')
+        for s in (-1, 1):
+            g.beam((s*.42, -.05, 2.42), (s*.66, -.1, 2.86), .17, '#6f5f47', 4, .02); g.beam((s*.72, .02, 1.7), (s*.62, -.02, .5), .26, '#67583f', 5, .1); g.beam((s*.22, -.35, .3), (s*.24, -.5, .1), .1, '#c39a45', 4)
+            with g.at(s*.31, -.56, 2.1, rx=PI/2): g.cyl(.3, .27, .07, 10, '#d9c9a0'); g.cyl(.2, .19, .1, 10, '#d8a83c'); g.cyl(.105, .1, .13, 8, '#17130f')
+        g.beam((0, -.6, 1.98), (0, -.78, 1.76), .1, '#4a4038', 4, .02); g.beam((-1.1, -.35, .12), (1.1, -.35, .2), .1, '#6b4a30', 6, .07)
+    def asclepius(g): # the staff with the snake
+        laurel(g); g.beam((0, 0, -.1), (0, 0, 2.95), .13, '#8a6238', 7, .1); g.ico(.19, '#c39a45', (0, 0, 3.02), sub=1, jit=.03); n = 34; P = [(.44*math.cos(t*2.6*2*PI+.4)*(1-.18*t), .4*math.sin(t*2.6*2*PI+.4)*(1-.18*t), .22+2.2*t) for t in [i/n for i in range(n+1)]]
+        for i, (a, b) in enumerate(zip(P, P[1:])): g.beam(a, b, .05+.125*min(1, i/7), ('#7f9450', '#61753a')[i % 2], 6, .05+.125*min(1, (i+1)/7))
+        x, y, z = P[-1]; g.beam((x, y, z), (x-.32, -.4, z+.2), .16, '#7f9450', 6, .14); g.ico(.21, '#8ba25a', (x-.46, -.5, z+.24), (1.35, 1, .75), .03, 1); [g.ico(.045, '#17130f', (x-.52, -.5+k*.17-.02, z+.33), sub=0) for k in (-1, 1)]; g.beam((x-.7, -.55, z+.2), (x-.98, -.62, z+.16), .025, '#a8332c', 3)
+    def ares(g): # the helmet of a hoplite
+        laurel(g)
+        with g.at(.1, 0, 1.28, rz=-.75, sc=2.75): corinth(g, 0)
+    def back(g): # an arrow that turns around, with a tool in it
+        with g.at(-.35, 0, .35, ry=.45, sc=2.25):
+            with g.at(rz=PI/2): tool('pick')(g)
+        n = 20; A = [2.35-i*4.6/n for i in range(n+1)]; R = 1.62; [g.beam((R*math.cos(a), .4, 1.5+R*math.sin(a)), (R*math.cos(b), .4, 1.5+R*math.sin(b)), .15, '#c39a45', 5) for a, b in zip(A, A[1:])]; a = A[-1]; x, z = R*math.cos(a), 1.5+R*math.sin(a); t = (math.sin(a), -math.cos(a)); m = (math.cos(a), math.sin(a)); g.face([(x+m[0]*.48, .3, z+m[1]*.48), (x-m[0]*.48, .3, z-m[1]*.48), (x+t[0]*.85, .3, z+t[1]*.85)][::-1], '#d8b45e'); g.face([(x+m[0]*.48, .3, z+m[1]*.48), (x-m[0]*.48, .3, z-m[1]*.48), (x+t[0]*.85, .3, z+t[1]*.85)], '#d8b45e')
+    ic('saintjoseph', joseph); ic('saintelizabeth', elizabeth); ic('saintmichael', michael); ic('athena', athena); ic('asclepius', asclepius); ic('ares', ares); ic('backtowork', back)
     def person_i(k):
         f = lambda g: portrait(g, k, WEAPONS)
         return f
-    for k in U: ic(k.lower(), person_i(k))
+    for k in U:
+        if not k[-1].isdigit(): ic(k.lower(), person_i(k)) # of the villagers only the first one has a portrait
     ic('gamekeeping', person_i('Deer'))
     for k, o in {**civ_buildings.buildings(), **ships(), 'Hearthbearer': ship()}.items(): S['icon-'+k.lower()] = o
     # walls, towers with their weapons, siege weapons, and what they can learn
@@ -270,7 +314,7 @@ else:
     for d in p.devices: d.use = d.type == 'OPTIX'
     s.cycles.device = 'GPU'; s.cycles.samples = 64; s.cycles.use_denoising = True; s.render.film_transparent = True; s.render.resolution_x = s.render.resolution_y = 192; s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_mode = 'RGBA'; s.view_settings.view_transform = 'Standard'
     cd = bpy.data.cameras.new('c'); cd.type = 'ORTHO'; cam = bpy.data.objects.new('c', cd); s.collection.objects.link(cam); s.camera = cam; out = os.path.abspath(os.path.join(ROOT, 'Resources', 'Icons')); os.makedirs(out, exist_ok=True)
-    FRONT = [k.lower() for k in U if k not in ('Deer', 'Boar', 'Wolf')]+['axes', 'picks', 'attack', 'hold', 'shieldwall', 'blades', 'stop', 'thunder', 'healing', 'wrath', 'faith', 'unload', 'huntingbow', 'drill', 'armor', 'devotion', 'steeltools', 'arrowslits', 'nets', 'herbs', 'rotation', 'harvest', 'fletching', 'stirrups', 'firearrows', 'breeding', 'german', 'greek', 'sails']
+    FRONT = [k.lower() for k in U if k not in ('Deer', 'Boar', 'Wolf') and not k[-1].isdigit()]+['axes', 'picks', 'attack', 'hold', 'shieldwall', 'blades', 'stop', 'thunder', 'healing', 'wrath', 'faith', 'unload', 'huntingbow', 'drill', 'armor', 'devotion', 'steeltools', 'arrowslits', 'nets', 'herbs', 'rotation', 'harvest', 'fletching', 'stirrups', 'firearrows', 'breeding', 'german', 'greek', 'sails', 'saintjoseph', 'saintelizabeth', 'saintmichael', 'athena', 'asclepius', 'ares', 'backtowork', 'food']
     for n, o in S.items():
         if ONLY and n not in ONLY: continue
         s.collection.objects.link(o); V = np.array([v.co[:] for v in o.data.vertices]); v = Vector((.75, -1, .72)).normalized() if not any(n.endswith(q) for q in FRONT) else Vector((.35, -1, .16)).normalized(); cam.rotation_euler = v.to_track_quat('Z', 'Y').to_euler(); R = np.array(cam.rotation_euler.to_matrix())
