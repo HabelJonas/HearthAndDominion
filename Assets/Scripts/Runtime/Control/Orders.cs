@@ -92,7 +92,7 @@ namespace HearthAndDominion
         }
         static bool Fair(Player p, Unit u, Errand e) => e.Deed switch
         {
-            Deed.Attack => e.Who && e.Who.Owner != p, Deed.Work or Deed.Board or Deed.Heal or Deed.Pray or Deed.Man => e.Who && e.Who.Owner == p, Deed.Gather => !(e.Node && e.Node.Owner && e.Node.Owner.Owner != p), _ => true
+            Deed.Attack => e.Who && e.Who.Owner != p, Deed.Work or Deed.Board or Deed.Heal or Deed.Pray or Deed.Man or Deed.Douse => e.Who && e.Who.Owner == p, Deed.Gather => !(e.Node && e.Node.Owner && e.Node.Owner.Owner != p), _ => true
         };
     }
 

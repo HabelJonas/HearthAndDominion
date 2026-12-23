@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HearthAndDominion
 {
     /// <summary>What someone is busy with, as far as others can see it.</summary>
-    public enum Act { None, Chop, Split, Mine, Berries, Hoe, Scythe, Haul, Fish, Hammer, Butcher, Pray, Bless, Preach, Fight, Shoot, Throw }
+    public enum Act { None, Chop, Split, Mine, Berries, Hoe, Scythe, Haul, Fish, Hammer, Butcher, Pray, Bless, Preach, Fight, Shoot, Throw, Dip, Douse }
 
     /// <summary>Everything the body has to know in one frame.</summary>
     public struct Mood

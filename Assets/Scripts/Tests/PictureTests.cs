@@ -46,7 +46,7 @@ namespace HearthAndDominion.Tests
 
         /// <summary>Every movement as a strip of eight moments, to judge the poses. Rows float in the air in front of a plain background.</summary>
         [UnityTest]
-        public IEnumerator Movements([Values(0, 1, 2, 3, 4, 5, 6)] int page)
+        public IEnumerator Movements([Values(0, 1, 2, 3, 4, 5, 6, 7)] int page)
         {
             yield return Settled(2); Find(); var rows = new List<(string model, float scale, string weapon, string tool, string load, Act act, float speed, int blows)>(); void Row(string m, Act a, string weapon = null, string tool = null, string load = null, float speed = 0, int blows = 0, float scale = 1.35f) => rows.Add((m, scale, weapon, tool, load, a, speed, blows));
             switch (page)
@@ -57,6 +57,7 @@ namespace HearthAndDominion.Tests
                 case 3: Row("GermanVillager", Act.None, load: "LoadWood", speed: 6); Row("GreekVillager", Act.None, load: "LoadWater", speed: 6); Row("GermanVillager", Act.None, load: "LoadFood", speed: 6); Row("GermanSpearman", Act.None, "Spear", speed: 6); Row("GreekArcher", Act.None, "Bow", speed: 6); break;
                 case 4: Row("GermanSpearman", Act.Fight, "Spear"); Row("GreekSpearman", Act.Fight, "Dory"); Row("GermanChampion", Act.Fight, "Greatsword", scale: 1.45f); Row("GermanChampion", Act.Fight, "Greatsword", blows: 1, scale: 1.45f); Row("GermanChampion", Act.Fight, "Greatsword", blows: 3, scale: 1.45f); break;
                 case 5: Row("GreekArcher", Act.Shoot, "Bow"); Row("GermanArcher", Act.Shoot, "Crossbow"); Row("GermanVillager", Act.Throw, "Spear"); Row("GermanSpearman", Act.None, "Spear", blows: -1); Row("GreekSpearman", Act.None, "Dory", blows: -1); break;
+                case 7: Row("GermanVillager", Act.Dip, tool: "ToolBucket"); Row("GreekVillager", Act.None, tool: "ToolBucketFull", speed: 6); Row("GermanVillager", Act.Douse, tool: "ToolBucketFull"); Row("GreekVillager", Act.None, tool: "ToolBucket", speed: 6); Row("GermanSpearman", Act.Douse, tool: "ToolBucketFull"); break;
                 default: Row("GermanRider", Act.None, "Lance", speed: 11); Row("GreekRider", Act.Fight, "Spear"); Row("GreekBeast", Act.Fight, "Labrys", scale: 1.8f); Row("GermanBeast", Act.Fight, scale: 1.5f); Row("GreekChampion", Act.None, "Xyston", blows: -1); break;
             }
             bool wide = page == 6; float dx = wide ? 6.5f : 2.7f, dy = wide ? 6.4f : 3.7f; var at = game.Map.OnGround(Me.Home.transform.position) + Vector3.up * 70;
@@ -69,6 +70,17 @@ namespace HearthAndDominion.Tests
                 else { b.Step(m); b.Step(m); m.Dt = .001f; m.Moved = k * Moves.Stride(Mathf.InverseLerp(2.4f, 4.6f, speed / scale)) * scale; b.Step(m); m.Moved = 0; }
             }
             var folder = System.Environment.GetEnvironmentVariable("HD_SHOTS"); if (string.IsNullOrEmpty(folder)) yield break; for (int i = 0; i < 5; i++) { game.Fog.Fade(10); yield return null; } game.enabled = false; var eye = Object.Instantiate(rig.gameObject).GetComponent<Camera>(); Object.Destroy(eye.GetComponent<RtsCamera>()); foreach (var l in eye.GetComponents<AudioListener>()) Object.Destroy(l); eye.fieldOfView = 18; float mid = (rows.Count - 1) * dy * .5f + dy * .4f, far = wide ? 136 : 60; eye.transform.position = at + new Vector3(0, mid + far * .12f, -far); eye.transform.LookAt(at + Vector3.up * mid); eye.clearFlags = CameraClearFlags.SolidColor; eye.backgroundColor = new Color(.42f, .52f, .6f); var rt = new RenderTexture(1920, 1300, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); eye.targetTexture = rt; for (int i = 0; i < 4; i++) yield return null; eye.Render(); RenderTexture.active = rt; var t = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); t.Apply(); System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, "moves-" + page + ".png"), t.EncodeToPNG());
+        }
+
+        /// <summary>A town under burning arrows: fires of every size, people with buckets, and the soot that stays.</summary>
+        [UnityTest]
+        public IEnumerator Fires([Values(CivKind.Germans, CivKind.Greeks)] CivKind civ)
+        {
+            yield return Settled(2, civ, civ == CivKind.Germans ? CivKind.Greeks : CivKind.Germans); Find(); Calm(); foreach (var p in game.Players) p.Reach(Age.Stronghold); string n = "fire-" + civ.ToString().ToLowerInvariant(); var all = new[] { BuildingKind.Well, BuildingKind.Smithy, BuildingKind.House, BuildingKind.Barracks, BuildingKind.Temple, BuildingKind.Storehouse, BuildingKind.ArcheryRange, BuildingKind.House, BuildingKind.Farm }.Select(k => Put(Me, k, 21, true)).ToList(); var (well, smithy, house, barracks, temple, store, range) = (all[0], all[1], all[2], all[3], all[4], all[5], all[6]);
+            IEnumerator Live(float seconds) { Time.captureDeltaTime = .05f; for (float t = 0; t < seconds; t += .05f) { game.Tick(.05f); yield return null; } Time.captureDeltaTime = 0; } barracks.Ignite(-1); store.Ignite(-1); Run(30); smithy.Ignite(-1); temple.Ignite(-1); Run(20); var out1 = smithy.Foot.Edge(smithy.transform.position + (smithy.transform.position - Me.Home.transform.position).normalized * 30, 15); var bows = Enumerable.Range(0, 5).Select(i => At<Soldier>(Foe, UnitKind.Archer, out1 + new Vector3(i * 1.8f - 4, 0, 0))).ToList(); foreach (var a in bows) a.Assault(smithy);
+            var men = Enumerable.Range(0, 9).Select(i => Make<Villager>(Me, UnitKind.Villager, well.transform.position + Vector3.right * (i - 4))).ToList(); for (int i = 0; i < men.Count; i++) men[i].Douse(i < 5 ? smithy : i < 7 ? temple : barracks, true); controls.Select(men[0]); yield return Live(7);
+            var back = Me.Home.transform.eulerAngles.y + 155; yield return Shot(n + "-1-town", rig, Me.Home.transform.position, back, 105); yield return Live(.6f); yield return Shot(n + "-2-smithy", rig, smithy.transform.position, back + 20, 44); yield return Live(.5f); yield return Shot(n + "-3-barracks", rig, barracks.transform.position, back - 20, 44); yield return Live(.5f); yield return Shot(n + "-4-temple", rig, temple.transform.position, back, 44); yield return Shot(n + "-5-well", rig, well.transform.position, back + 60, 26); yield return Shot(n + "-6-store", rig, store.transform.position, back, 40);
+            foreach (var a in bows) game.Died(a, null); foreach (var b in all) while (b.Here() && b.Burning) b.Quench(); yield return Live(1.2f); yield return Shot(n + "-7-steam", rig, barracks.transform.position, back - 20, 44); yield return Live(6); yield return Shot(n + "-8-soot", rig, Me.Home.transform.position, back, 105);
         }
 
         /// <summary>People at work in a real town: everybody close by, and a building that is half finished.</summary>

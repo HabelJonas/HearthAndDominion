@@ -19,8 +19,8 @@ namespace HearthAndDominion.Tests
         void Expect(params string[] names) { foreach (var n in names) Assert.Greater(Count(n), 0, $"{n} is missing in: {string.Join(", ", heard.GroupBy(h => h.name).Select(g => g.Key + " x" + g.Count()))}"); }
         static readonly string[] Works = { "wood", "stone", "gold", "food", "farm", "water", "fish", "build", "repair" }, News = { "alarm", "wood", "food", "water", "stone", "gold", "faith", "houses", "age", "hunger", "thirst", "victory", "defeat", "wall", "gate", "tower", "landing" };
         RtsCamera Rig => Object.FindAnyObjectByType<RtsCamera>();
-        /// <summary>Lets the match run in real pictures, so that people move and tools strike.</summary>
-        IEnumerator Watch(Vector3 at, float seconds, float distance = 45, float speed = 3) { Rig.EdgeScroll = false; Rig.Look(30, distance); Rig.Focus(at, true); game.enabled = true; Time.timeScale = speed; for (float t = 0; t < seconds; t += Time.unscaledDeltaTime) yield return null; Time.timeScale = 1; game.enabled = false; }
+        /// <summary>Lets the match run in real pictures, so that people move and tools strike. A busy computer draws few of them, so they count as well.</summary>
+        IEnumerator Watch(Vector3 at, float seconds, float distance = 45, float speed = 3) { Rig.EdgeScroll = false; Rig.Look(30, distance); Rig.Focus(at, true); game.enabled = true; Time.timeScale = speed; int pictures = 0; for (float t = 0; t < seconds || pictures < seconds * 12; t += Time.unscaledDeltaTime) { pictures++; yield return null; } Time.timeScale = 1; game.enabled = false; }
 
         [UnityTest]
         public IEnumerator EverythingHasItsSound()

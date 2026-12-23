@@ -48,7 +48,7 @@ namespace HearthAndDominion
         public void Till(Building farm, int plant, bool cut, bool sheaf) { var w = On(Told.Till); w.Who(farm); w.Number(plant); w.Byte((cut ? 1 : 0) | (sheaf ? 2 : 0)); }
         public void Say(Player p, string text) { if (p == viewer) On(Told.Say).Text(text); }
         public void Popup(Player p, Vector3 at, string text, ResourceKind kind, bool gain) { if (p != viewer) return; var w = On(Told.Popup); w.Vector(at); w.Text(text); w.Byte((int)kind); w.Bool(gain); }
-        public void Alarm(Player p, Vector3 at, string text) { if (p != viewer) return; var w = On(Told.Alarm); w.Spot(at); w.Text(text); }
+        public void Alarm(Player p, Vector3 at, string text, Peril peril) { if (p != viewer) return; var w = On(Told.Alarm); w.Spot(at); w.Text(text); w.Byte((int)peril); }
         public void End(Player winner) => On(Told.Ended).Byte(winner.Index);
 
         // ---------- one message ----------

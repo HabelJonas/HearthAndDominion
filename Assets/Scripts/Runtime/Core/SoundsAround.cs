@@ -57,7 +57,7 @@ namespace HearthAndDominion
             if (view > 170) return; float heat = 0, lean = 0; foreach (var p in g.Players) foreach (var e in p.Entities)
             {
                 if (!e.Shown || !e.Present) continue; var at = e.transform.position; if (e is Monk m) { if (m.Doing == Act.Bless && Near(at, .9f, out _) > .1f && Due("heals", 1.8f, 3.2f)) At("heal", at); else if (m.Doing == Act.Preach && Near(at, 1, out _) > .1f && Due("preaches", 2.4f, 4.2f)) Say(m, 0, "convert"); continue; }
-                if (e is not Building { Complete: true } b) continue; bool burns = b.Burns > 0; if ((b.Kind == BuildingKind.Hearth || burns) && g.Fog.IsVisible(at)) { float l = Near(at, burns ? 1.1f : .7f, out float side) * (burns ? .16f + .04f * b.Burns : .2f * low); heat += l * l; lean += side * l * l; }
+                if (e is not Building { Complete: true } b) continue; bool burns = b.Burning; if ((b.Kind == BuildingKind.Hearth || burns) && g.Fog.IsVisible(at)) { float l = Near(at, burns ? 1.1f : .7f, out float side) * (burns ? .2f + .25f * b.Heat : .2f * low); heat += l * l; lean += side * l * l; }
                 if (b.Praying > 0 && Near(at, .9f, out _) > .1f && Due("prayer", 6, 11)) At("prayer", at); if (b.Making != null && b.Kind is BuildingKind.Smithy or BuildingKind.Workshop or BuildingKind.SiegeWorkshop && b.Making != null && Near(at, .8f, out _) > .1f && Due(b.Kind.ToString(), .8f, 1.5f)) At(b.Kind == BuildingKind.Smithy ? "anvil" : "saw", at);
             }
             Keep("fire", 0, Mathf.Min(.42f, Mathf.Sqrt(heat)), heat > 0 ? lean / heat : 0); // all fires together are one sound

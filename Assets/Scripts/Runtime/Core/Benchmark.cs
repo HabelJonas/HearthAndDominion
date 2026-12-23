@@ -25,6 +25,7 @@ namespace HearthAndDominion
             game.enabled = false; yield return Skip(game, 8); game.enabled = true; rig.Focus(game.Human.Home.transform.position, true); yield return Measure("small town, 8 min", 4);
             game.enabled = false; yield return Skip(game, 26); game.enabled = true; game.Fog.Revealed = true; rig.Look(20, 130); var home = game.Human.Home.transform.position;
             rig.Focus(home, true); yield return Measure("big town, 26 min", 5); rig.Look(20, 60); rig.Focus(home, true); yield return Measure("big town, close", 5); rig.Look(20, rig.MaxDistance); rig.Focus(home, true); yield return Measure("big town, far away", 5);
+            rig.Look(20, 130); rig.Focus(home, true); foreach (var b in game.Human.Buildings.Where(b => b.Complete && !b.IsWall).OrderBy(b => Game.Flat(b.transform.position, home)).Take(20).ToList()) b.Ignite(-1); yield return Measure("20 fires", 6);
             for (int i = 0; i < 3; i++) { var watch = System.Diagnostics.Stopwatch.StartNew(); int size = game.Save().Length; Debug.Log($"BENCHMARK saving {watch.Elapsed.TotalMilliseconds:0.0} ms, {size / 1024} KB"); yield return null; }
             rig.Look(20, 90); var wood = game.Nodes.Where(n => n.Kind == ResourceKind.Wood).OrderByDescending(n => game.Nodes.Count(o => o.Kind == ResourceKind.Wood && Game.Flat(o.Position, n.Position) < 25)).First(); rig.Focus(wood.Position, true); yield return Measure("deep forest", 5);
             yield return LoadAgain(game); Debug.Log("BENCHMARK done"); Application.Quit();

@@ -13,7 +13,7 @@ namespace HearthAndDominion
         {
             new("Explore the sea", "Right click on the water to sail your ship. Look for an island rising from the mist.", SeesIsland),
             new("Found your Hearth", "Select your ship, press 1 and choose a shore. Crates adrift at sea are free: sail there to take them on board.", g => g.Human.Home && g.Human.Home.Complete),
-            new("Create 3 villagers", "Select the Hearth and press 1. Your ship unloads its goods there by itself. Every 30 seconds each person eats 1 food and drinks 3 litres of water.", g => g.Human.VillagerCount >= 3),
+            new("Create 3 villagers", "Select the Hearth and press 1. Your ship unloads its goods there by itself. Every 30 seconds each person eats 1 food and drinks 2 litres of water.", g => g.Human.VillagerCount >= 3),
             new("Dig a well", "Select a villager and build a Well close to the Hearth. Its builders start drawing water right away.", g => Any(g, BuildingKind.Well)),
             new("Gather food and wood", "Right click berry bushes and trees. The meal timer at the top shows what the next meal needs.", g => g.Human.Gatherers(ResourceKind.Wood) > 0 && g.Human.Gatherers(ResourceKind.Food) > 0),
             new("Build a house", "Every house makes room for 5 more people.", g => Any(g, BuildingKind.House)),
@@ -25,6 +25,7 @@ namespace HearthAndDominion
             new("Raise an army", "Build a Barracks or an Archery Range and train 6 soldiers. Spears stop riders, archers beat spears, riders beat archers.", g => g.Human.Soldiers.Count() >= 6),
             new("Forge better weapons", "Build a Smithy. Blades and armor help all your troops.", g => g.Human.Upgrades.Any(u => Balance.Upgrades[u].At == BuildingKind.Smithy)),
             new("Reach the Stronghold Age", "Mine gold and stone, grow to 18 people and build your second landmark.", g => g.Human.Age >= Age.Stronghold),
+            new("Keep water close", "From now on archers set buildings on fire. Dig a second well, so that every building lies in the circle of one, and let villagers work at both. They put out fires around their well on their own.", g => g.Human.Buildings.Count(b => b.Complete && b.Kind == BuildingKind.Well && b.Source.Workers > 0) >= 2),
             new("Guard your town", "Build a wall of stone with a gate. Press where it begins and pull to where it ends. Archers can climb it, and towers fit where two pieces meet.", g => g.Human.Buildings.Count(b => b.Complete && b.Info.Part == WallPart.Piece && b.Info.Stone) >= 3 && Any(g, BuildingKind.Gate)),
             new("Rule the waves", "Build a Dock and a transport. Select troops, right click the ship to board, then right click land to go ashore.", g => g.Human.Ships.Any(s => s.Kind == UnitKind.Transport)),
             new("Pray for faith", "Build a temple and train monks. They pray, heal, win over enemies and carry relics home.", g => g.Human.Monks.Any(m => m.IsPraying)),

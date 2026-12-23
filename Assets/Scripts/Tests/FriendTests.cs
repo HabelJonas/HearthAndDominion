@@ -48,6 +48,10 @@ namespace HearthAndDominion.Tests
         IEnumerator Says(string part) => Until(() => { foreach (var a in actors) a.Listen(); return Shown(part); }, $"\"{part}\" on the screen, only " + string.Join(" | ", Root.Query<Label>().ToList().Where(l => l.worldBound.width > 0).Select(l => l.text)));
         static int MatchNumber(Actor a) => a.Last('M').Int();
 
+        /// <summary>Two games on one computer, or one that has not quite closed yet: each needs a port of its own, or one of them hears nothing.</summary>
+        [Test]
+        public void TwoHostsOnOneComputerDoNotShareAPort() { using var a = NetPort.Host(Invite.New(), 27470); using var b = NetPort.Host(Invite.New(), 27470); Assert.AreNotEqual(a.Port, b.Port); }
+
         [UnityTest]
         public IEnumerator HostsAMatch()
         {

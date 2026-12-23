@@ -5,8 +5,8 @@ namespace HearthAndDominion
     /// <summary>Orders for everyone who fights: march, attack on the way, attack one target or hold the ground.</summary>
     public abstract partial class Fighter : Unit
     {
-        protected enum Order { None, March, AttackMove, Attack }
-        protected Order order; protected Vector3 post; Entity target, foe; Vector3 goal; float look, walled, search, closest; int tries; Building breach; public bool Holds { get; private set; }
+        protected enum Order { None, March, AttackMove, Attack, Douse }
+        protected Order order; protected Vector3 post; Entity target, foe; Vector3 goal; float look, walled, search, closest; int tries; Building breach, perch; public bool Holds { get; private set; }
         public Entity Foe => foe;
         public bool IsIdle => order == Order.None && !foe && !IsBoarding && !(Bound && !OnTop) && Present && Errands.Count == 0;
         /// <summary>Nothing left to finish before the next order of the queue.</summary>
@@ -16,7 +16,7 @@ namespace HearthAndDominion
         bool Armed => Info.Attack > 0; static Footprint FootOf(Entity e) => e is Building b ? b.Foot : null;
 
         protected override void Prepare() { post = goal = transform.position; look = Noise.Hash(Id, 3, 5) * .5f; }
-        protected override void DropOrders() { order = Order.None; target = foe = null; breach = null; walled = search = 0; Pace = null; Passes = false; StopBoarding(); ForgetWall(); }
+        protected override void DropOrders() { order = Order.None; target = foe = null; breach = null; walled = search = 0; Pace = null; Passes = false; perch = null; StopBoarding(); ForgetWall(); DropBucket(); }
         /// <summary>When walls close every way to the goal, the one that is easiest to get through has to fall first.</summary>
         bool BreakIn(Vector3 to, Footprint side, float dt)
         {
@@ -30,6 +30,13 @@ namespace HearthAndDominion
         public virtual void Assault(Entity e) { if (!Armed || !e.Here()) return; DropOrders(); order = Order.Attack; target = foe = e; }
         public virtual void Stop() { DropOrders(); Halt(); post = transform.position; }
         public void Hold() { Stop(); Holds = true; }
+        /// <summary>Helps to put out a fire and goes back to the old place afterwards, also to the top of a wall.</summary>
+        public override bool Douse(Building b, bool ordered)
+        {
+            if (!CanDouse || !b.Here() || !b.Burning || b.Owner != Owner || Aboard) return false; if (order == Order.Douse) { if (TakeBucket(b, true)) return true; order = Order.None; return false; }
+            var back = order == Order.None && !foe ? post : transform.position; var wall = OnTop ? Wall : null; DropOrders(); post = back; if (!TakeBucket(b, true)) return false; order = Order.Douse; perch = wall; return true;
+        }
+        void AfterFire() { order = Order.None; Halt(); if (Errands.Count > 0) return; if (perch.Here() && Man(perch)) return; if (!Holds) return; MoveTo(post); Holds = true; }
         protected override void Ashore(Vector3 p) { goal = post = p; order = Order.AttackMove; look = 0; }
 
         protected override void Describe(ref Mood m) { m.Angry = foe || order == Order.AttackMove; m.Calm &= !m.Angry; }
@@ -41,6 +48,7 @@ namespace HearthAndDominion
             switch (order)
             {
                 case Order.March: if (Advance(dt) || Crowded(dt)) { Halt(); order = Order.None; post = transform.position; Pace = null; } return;
+                case Order.Douse: if (!TickBucket(dt)) AfterFire(); return;
                 case Order.Attack: if (target.Here()) { if (breach.Here() && target.Distance(transform.position) > Reach) { if (BreakIn(target.transform.position, FootOf(target), dt)) return; } if (Engage(target, dt)) return; if (Shut) { walled = 6; if (BreakIn(target.transform.position, FootOf(target), dt)) return; } } order = Order.None; target = foe = null; post = transform.position; Halt(); return;
             }
             bool stays = Holds || OnTop; if (Armed && look <= 0) { look = .4f; if (!foe || foe is Building || (!IsStriking && foe.Distance(transform.position) > Reach)) foe = Game.NearestFoe(this, stays || walled > 0 ? Reach : Mathf.Max(Reach + 4, Balance.AggroRange), order == Order.AttackMove && !Passes) ?? foe; }
@@ -66,6 +74,6 @@ namespace HearthAndDominion
             if (Phalanx && (ranks -= dt) < 0) { ranks = 1; int n = 0; foreach (var e in Owner.Entities) if (e != this && e is Soldier { Present: true } s && s.Phalanx && Game.Flat(s.transform.position, transform.position) < 4.5f && ++n == 3) break; neighbours = n; }
             if (Info.Docks && TickDock(dt)) return; base.Tick(dt);
         }
-        public string Status => IsBoarding ? "Going on board" : Aboard ? "On board" : Docked ? "The bridge is down" : berth ? "Rolling to the wall" : Crossing ? "Crossing the bridge" : Bound && !OnTop ? "Climbing the wall" : OnTop && !IsAttacking ? "On the wall" : Breach && (!IsAttacking || order == Order.Attack) ? "Breaking through" : IsAttacking ? "Fighting" : order == Order.AttackMove ? "Marching, ready to fight" : order == Order.March ? "Marching" : Holds ? "Holding the ground" : "On guard";
+        public string Status => IsBoarding ? "Going on board" : Aboard ? "On board" : Dousing ? BucketStatus : Docked ? "The bridge is down" : berth ? "Rolling to the wall" : Crossing ? "Crossing the bridge" : Bound && !OnTop ? "Climbing the wall" : OnTop && !IsAttacking ? "On the wall" : Breach && (!IsAttacking || order == Order.Attack) ? "Breaking through" : IsAttacking ? "Fighting" : order == Order.AttackMove ? "Marching, ready to fight" : order == Order.March ? "Marching" : Holds ? "Holding the ground" : "On guard";
     }
 }

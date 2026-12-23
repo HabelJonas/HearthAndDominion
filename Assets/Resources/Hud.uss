@@ -203,3 +203,8 @@
 .notice-text { font-size: 21px; white-space: normal; -unity-text-align: middle-center; -unity-font-definition: resource("Fonts/HudBold"); }
 .notice .option { margin: 11px 6px 0 6px; }
 .saves .choice { margin-right: 24px; }
+/* over a building of your own that burns: buckets that are still needed, and people who help */
+.firetag { position: absolute; translate: -50% -100%; flex-direction: row; align-items: center; padding: 2px 9px 2px 5px; border-width: 1px; border-color: #ff9a5c; border-radius: 9px; background-color: rgba(84, 22, 12, 0.88); }
+.firetag .icon { width: 27px; height: 27px; }
+.firetag-count { font-size: 18px; margin: 0 7px 0 3px; -unity-font-definition: resource("Fonts/HudBold"); }
+.firetag-count.low { color: #ff9f86; }

@@ -16,6 +16,7 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
         _FogRise ("Rise Out Of The Fog", Range(0, 1)) = 0
         _Built ("Built", Range(0, 1)) = 1
         _Ruin ("Ruin", Float) = 0
+        _Char ("Blackened By Fire", Range(0, 1)) = 0
     }
     SubShader
     {
@@ -36,6 +37,7 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             half _FogRise;
             float _Built;
             float _Ruin;
+            half _Char;
         CBUFFER_END
         #include "HDCommon.hlsl"
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float2 piece : TEXCOORD0; float2 spotXZ : TEXCOORD1; float2 spotY : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -86,6 +88,12 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
                 half hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)); half stone = smoothstep(.30, .16, (hi - lo) / max(hi, .01)) * smoothstep(.07, .13, hi) * lerp(1, .35, smoothstep(.5, .7, hi)); if (up > .25 || stone <= 0) return c;
                 float r2 = p.y / .62, row2 = floor(r2), f2 = min(frac(r2), 1 - frac(r2)) * .62, a2 = u / 1.15 + HDHash(row2) * 3, s2 = floor(a2), g2 = min(frac(a2), 1 - frac(a2)) * 1.15; half tone2 = (HDHash(float2(row2, s2)) - .5) * .24, joint = 1 - smoothstep(.015, .05 + px, min(f2, g2)); return c * (1 + near * stone * (tone2 - joint * .22));
             }
+            // Large dark patches with ragged edges that grow together, and between them the paint loses its colour.
+            half3 Soot(half3 c, float3 p)
+            {
+                float3 q = p * .42; float a = sin(q.x * 1.7 + sin(q.z * 1.3 + 2) * 1.6) + sin(q.z * 1.9 + sin(q.y * 1.5) * 1.4) + sin(q.y * 2.3 + q.x * .7), b = HDHash(floor(p.xz * 2.6) + floor(p.y * 2.6) * 7.3); half dark = smoothstep(-.35, .35, _Char * 3.4 - 1.5 - a * .55 + (b - .5) * .5 + p.y * .02);
+                return lerp(lerp(c, dot(c, half3(.3, .55, .15)), _Char * .5), half3(.016, .014, .013) + c * .07, dark * saturate(.35 + _Char));
+            }
             Varyings Vert(Attributes v)
             {
                 Varyings o = (Varyings)0; o.place = float4(v.positionOS.xyz, v.spotY.x > .02 && v.spotY.y <= 0); UNITY_SETUP_INSTANCE_ID(v); UNITY_TRANSFER_INSTANCE_ID(v, o); Assemble(v); o.positionWS = WorldPosition(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS); o.normalWS = TransformObjectToWorldNormal(v.normalOS);
@@ -94,7 +102,7 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             half4 Frag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i); half3 v = GetWorldSpaceNormalizeViewDir(i.positionWS), n = normalize(i.normalWS); n = dot(n, v) < 0 ? -n : n;
-                HDSurface s = (HDSurface)0; s.albedo = i.color * _Tint.rgb; float3 dx = ddx(i.place.xyz), dy = ddy(i.place.xyz); if (i.place.w > .99 && _Glow <= 0 && _Metallic < .2 && i.color.g < max(i.color.r, i.color.b) * 1.04) s.albedo = Masonry(s.albedo, i.place.xyz, dx, dy); s.normal = n; s.occlusion = 1; s.wrap = .06 + _Translucency * .3; s.translucent = _Translucency; s.smoothness = _Smoothness; s.metallic = _Metallic; s.rim = .9;
+                HDSurface s = (HDSurface)0; s.albedo = i.color * _Tint.rgb; float3 dx = ddx(i.place.xyz), dy = ddy(i.place.xyz); if (i.place.w > .99 && _Glow <= 0 && _Metallic < .2 && i.color.g < max(i.color.r, i.color.b) * 1.04) s.albedo = Masonry(s.albedo, i.place.xyz, dx, dy); if (_Char > 0) s.albedo = Soot(s.albedo, i.place.xyz); s.normal = n; s.occlusion = 1; s.wrap = .06 + _Translucency * .3; s.translucent = _Translucency; s.smoothness = _Smoothness; s.metallic = _Metallic; s.rim = .9;
                 half3 c = HDShade(s, i.positionWS, i.positionCS) + s.albedo * _Glow; return half4(HDApplyFog(c, i.positionWS), 1);
             }
             ENDHLSL

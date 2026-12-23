@@ -70,10 +70,12 @@ namespace HearthAndDominion
 
         // ---------- public helpers ----------
         public bool IsPointerOver(Vector2 screen) { var panel = root?.panel; return panel != null && panel.Pick(RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screen.x, Screen.height - screen.y))) != null; }
-        public void Toast(string text)
+        public void Toast(string text) => Toast(text, 4500);
+        /// <summary>Up to three messages at a time. The same one never stands there twice, and a fire is not pushed out by other news.</summary>
+        Label Toast(string text, long stays)
         {
-            if (toasts == null) return; while (toasts.childCount >= 3) toasts.RemoveAt(0);
-            var t = Text(toasts, "panel toast", text); t.schedule.Execute(() => t.style.opacity = 0).StartingIn(4500); t.schedule.Execute(() => t.RemoveFromHierarchy()).StartingIn(5100);
+            if (toasts == null) return null; foreach (var same in toasts.Query<Label>().Where(l => l.text == text).ToList()) same.RemoveFromHierarchy(); while (toasts.childCount >= 3) toasts.RemoveAt(toasts[0] == fireNews ? 1 : 0);
+            var t = Text(toasts, "panel toast", text); t.schedule.Execute(() => t.style.opacity = 0).StartingIn(stays); t.schedule.Execute(() => t.RemoveFromHierarchy()).StartingIn(stays + 600); return t;
         }
         // ---------- floating numbers ----------
         sealed class Float { public Label Label; public Vector3 At; public float Age; }
@@ -92,7 +94,26 @@ namespace HearthAndDominion
             }
         }
 
-        void Alarm(Vector3 at, string text) { Sounds.Alarm(at, text.StartsWith("Wild")); pings.Add((at, Time.unscaledTime)); Toast(text + " Z shows you where."); if (toasts.childCount > 0) toasts[toasts.childCount - 1].AddToClassList("alarm"); }
+        // ---------- fires ----------
+        readonly List<(VisualElement box, Label buckets, Label people)> tags = new();
+        /// <summary>Over every burning building of the own people: how many buckets it still needs, and how many people help.</summary>
+        void MoveTags()
+        {
+            int n = 0; var cam = Rig.GetComponent<Camera>(); foreach (var b in Game.Human.Buildings)
+            {
+                if (!b.Burning || !b.Present) continue; if (n == tags.Count) { var made = Box(floats, "firetag"); Picture(made, "icon-douse"); var needed = Text(made, "firetag-count"); Picture(made, IconOf(UnitKind.Villager, Game.Human)); tags.Add((made, needed, Text(made, "firetag-count"))); }
+                var (box, buckets, people) = tags[n++]; buckets.text = b.Fire.ToString(); people.text = b.Helpers.Count.ToString(); people.EnableInClassList("low", b.Helpers.Count == 0); var s = cam.WorldToScreenPoint(b.transform.position + Vector3.up * (b.Height * 1.15f + 3)); var p = Panel(new Vector2(s.x, s.y)); box.style.left = p.x; box.style.top = p.y; Show(box, s.z > 0 && p.y > 104 && s.y > 0 && s.x > 0 && s.x < cam.pixelWidth);
+            }
+            if (n == 0) fireNews?.RemoveFromHierarchy(); for (int i = n; i < tags.Count; i++) Show(tags[i].box, false);
+        }
+
+        Label fireNews;
+        /// <summary>Danger: a sound, a mark on the map, and a message that leads there with a click. All fires together have only one message.</summary>
+        void Alarm(Vector3 at, string text, Peril peril)
+        {
+            Sounds.Alarm(at, peril); pings.Add((at, Time.unscaledTime)); if (peril == Peril.Fire) fireNews?.RemoveFromHierarchy(); var t = Toast(text + " Z or a click here shows you where.", peril == Peril.Fire ? 9000 : 5500); if (t == null) return;
+            if (peril == Peril.Fire) fireNews = t; t.AddToClassList("alarm"); t.pickingMode = PickingMode.Position; t.RegisterCallback<PointerDownEvent>(_ => Rig.Focus(at));
+        }
         readonly List<(Vector3 at, float since)> pings = new();
 
         public void TogglePause() { if (Blocking) return; if (Shares) { Session.Current.TogglePause(); return; } bool on = Time.timeScale > 0; Time.timeScale = on ? 0 : 1; Show(paused, on); }
@@ -116,7 +137,7 @@ namespace HearthAndDominion
             SettingKeys(); TickSaves(); TickFriends(); if (!Game.Running) return; Measure(); Rig.Free = Blocking;
             if (Controls.DragBox is { } r) { var a = Panel(new Vector2(r.xMin, r.yMax)); var b = Panel(new Vector2(r.xMax, r.yMin)); box.style.left = a.x; box.style.top = a.y; box.style.width = b.x - a.x; box.style.height = b.y - a.y; Show(box, true); } else Show(box, false);
             var hint = Controls.PlacementHint ?? Controls.HoverText; Show(hover, hint != null); if (hint != null && UnityEngine.InputSystem.Mouse.current is { } mouse) { hover.text = hint; var p = Panel(mouse.position.ReadValue()); hover.style.left = p.x + 20; hover.style.top = p.y + 16; }
-            MoveFloats();
+            MoveFloats(); MoveTags();
             if ((timer -= Time.unscaledDeltaTime) < 0) { timer = .12f; Refresh(); }
             if ((mapTimer -= Time.unscaledDeltaTime) < 0) { mapTimer = .2f; DrawMap(); }
         }
@@ -171,19 +192,22 @@ namespace HearthAndDominion
                 case Building b:
                     icon = IconOf(b.Kind, b.Owner); name = b.Title; text = b.Info.Description; numbers = StatsOf(b); key = b.Kind.ToString() + mine + b.Complete + me.Age + me.Upgrades.Count + (b.Making != null) + (b.Queued > 0) + (me.Home == b) + (mine && b.Info.Merchants ? string.Join(",", Balance.Trades.Select((_, i) => me.PriceOf(i))) : "");
                     if (!b.Complete) { progress = b.Progress; text = b.Kind == BuildingKind.Hearth ? "Your crew is building" : b.Builders > 0 ? $"Under construction, {b.Builders} at work" : "Needs a villager to build it"; }
+                    else if (b.Burning) { int n = b.Helpers.Count; text = !mine ? "On fire!" : $"On fire! {b.Fire} bucket{(b.Fire == 1 ? "" : "s")} of water still needed, {(n == 0 ? "nobody helps yet" : n == 1 ? "1 person helps" : $"{n} people help")}"; }
                     else if (!mine) { }
                     else if (b.Queued > 0) { progress = b.TrainProgress; text = b.HousingFull ? "Build a house to make room" : $"{me.Info(b.Queue[0]).Name} in training, {b.Queued} in queue"; }
                     else if (b.Making is { } u) { progress = b.MakeProgress; text = $"Working on {Balance.Upgrades[u].Name}"; }
                     else if (b.Info.Prayers) text = $"{b.Praying}/{Balance.PrayerPlaces} praying here{(b.Relics.Count > 0 ? $", {b.Relics.Count} relic{(b.Relics.Count == 1 ? "" : "s")}" : "")}"; else if (b.Kind == BuildingKind.ForesterLodge) text = $"{b.TreesAround} trees around. New ones are planted and grow by themselves";
-                    else if (b.Info.Walk > 0) text = $"{b.Guards.Count(g => g.Here() && g.OnTop)}/{b.Posts} archers on top. Select archers and right click the wall to send them up"; else if (b.Source) text = $"{b.Source.Workers}/{b.Source.Slots} villagers working here"; else if (b.Kind == BuildingKind.Hearth) text = "Right click a resource to set where new villagers go"; else if (b.Trains.Any()) text = "Right click to set where new troops gather"; break;
+                    else if (b.Info.Walk > 0) text = $"{b.Guards.Count(g => g.Here() && g.OnTop)}/{b.Posts} archers on top. Select archers and right click the wall to send them up"; else if (b.Kind == BuildingKind.Well) text = $"{b.Source.Workers}/{b.Source.Slots} villagers draw water here and put out fires up to {Game.WellArea(me):0} m away.{WaterHere(b.Yield)}"; else if (b.Source) text = $"{b.Source.Workers}/{b.Source.Slots} villagers working here"; else if (b.Kind == BuildingKind.Hearth) text = "Right click a resource to set where new villagers go"; else if (b.Trains.Any()) text = "Right click to set where new troops gather"; break;
                 default: return;
             }
             if (mine && !many && list[0] is Unit { Errands: { Count: > 0 } later }) text += $"\nThen: {string.Join(", ", later.Take(3).Select(e => e.Text))}{(later.Count > 3 ? $" and {later.Count - 3} more" : "")}";
             title.text = name; status.text = text; Show(status, text != ""); stats.text = numbers; Show(stats, numbers != ""); portrait.style.backgroundImage = Icon(icon); Show(bar, progress >= 0); if (progress >= 0) fill.style.width = Length.Percent(progress * 100); Show(mix, many); if (many) ShowMix(list); ShowHold(mine && !many ? list[0] as Ship : null);
-            if (key + mine != shown) { shown = key + mine; BuildActions(mine); }
+            if (mine && c.Own<Unit>().Any(u => u.CanDouse) && Game.Fires(me) > 0) key += "fire"; if (key + mine != shown) { shown = key + mine; BuildActions(mine); }
             foreach (var a in actions) Mark(a); if (hovered != null) ShowTip(hovered); if (selection.layout.height > 10) tooltip.style.bottom = selection.layout.height + 22;
         }
 
+        /// <summary>What the ground does to a well.</summary>
+        public static string WaterHere(float yield) => yield > 1 ? $" Wet ground: {yield * 100:0}% water." : yield < 1 ? $" Dry ground: only {yield * 100:0}% water." : "";
         string held;
         /// <summary>What lies in the hold of the selected ship.</summary>
         void ShowHold(Ship ship)
@@ -228,6 +252,7 @@ namespace HearthAndDominion
             if (c.Own<Ship>().Any() && me.Home) Action("Unload", "Sails to the closest Hearth or Dock and carries all goods ashore. A right click on a harbour does the same, and a ship that lies at anchor there unloads by itself.", "icon-cart", default, () => c.Own<Ship>().All(s => s.Loaded < 1) ? "The hold is empty" : null, c.UnloadSelected);
             if (c.Own<Soldier>().Any()) Action("Hold", "They stay where they are and fight only what comes close. Key G.", "icon-hold", default, () => null, c.HoldSelected);
             if (c.Selection.All(e => e is Building { Kind: not BuildingKind.Hearth })) Action("Tear down", "Press twice, and it is gone. Half of what it cost comes back. Key Delete.", "icon-raze", default, () => null, c.RazeSelected);
+            if (Game.Fires(me) > 0 && c.Own<Unit>().Any(u => u.CanDouse)) Action("Put out the fire", "They fetch water from the closest well and run to the closest fire. A right click on a burning building does the same.", "icon-douse", default, () => Game.HasWater(me) ? null : "You need a finished well", c.DouseFires);
             if (first is Fighter or Monk) Action("Stop", "Drop everything. Key X.", "icon-stop", default, () => null, c.StopSelected);
         }
 

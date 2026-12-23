@@ -124,6 +124,19 @@ namespace HearthAndDominion
             (0, Soft, Kneel.Bend(28, 6).Look(44).R(.2f, .5f, .28f).Hold(-.1f, -.5f, .85f, 0, -.85f, -.5f).L(-.14f, .38f, .56f)), (.3f, In, Kneel.Bend(33, -8).Look(46).R(.02f, .32f, .6f).Hold(-.3f, -.6f, .74f, 0, -.8f, -.6f).L(-.18f, .36f, .54f)), (.5f, Out, Kneel.Bend(27, 10).Look(44).R(.26f, .42f, .34f).Hold(-.5f, -.4f, .76f, 0, -.9f, -.4f).L(-.2f, .42f, .46f)),
             (.8f, In, Kneel.Bend(34, -10).Look(48).R(-.04f, .3f, .5f).Hold(-.6f, -.5f, .6f, 0, -.8f, -.6f).L(-.22f, .4f, .5f)), (1, Soft, Kneel.Bend(28, 6).Look(44).R(.2f, .5f, .28f).Hold(-.1f, -.5f, .85f, 0, -.85f, -.5f).L(-.14f, .38f, .56f)));
 
+        // ---------- fire ----------
+        static readonly Pose Hasty = S.Feet(-.2f, .3f, .22f, -.2f, 0, 14);
+        /// <summary>The bucket goes over the rim, dips into the water and comes up full.</summary>
+        public static readonly Clip Dip = Loop(1.25f, H(.46f),
+            (0, Soft, Hasty.At(0, -.03f, 0).Bend(6, 6).Look(16).R(.4f, .92f, .3f).Hold(0, 1, 0, 0, 0, 1)), (.26f, Soft, Hasty.At(0, -.05f, .06f).Hips(6, -4).Bend(16, -10).Look(34).R(.24f, 1.36f, .66f).Hold(0, .95f, .3f, 0, -.3f, .95f).Both(0, -.42f, .2f)),
+            (.46f, In, Hasty.At(0, -.16f, .1f).Hips(14, -6).Bend(34, -12).Look(48).R(.16f, .98f, .8f).Hold(0, .5f, .86f, 0, -.86f, .5f).Both(0, -.4f, .18f)), (.58f, Out, Hasty.At(0, -.15f, .08f).Hips(13, -4).Bend(32, -8).Look(46).R(.16f, .98f, .76f).Hold(0, .96f, .2f, 0, -.2f, .96f).L(-.3f, .98f, .6f)),
+            (.84f, Soft, Hasty.At(0, -.04f, -.04f).Hips(-2, 6).Bend(-2, 10, 4).Look(18).R(.28f, 1.34f, .5f).Hold(0, 1, 0, 0, 0, 1).L(-.48f, 1.1f, .3f)), (1, Soft, Hasty.At(0, -.05f, 0).Bend(4, 8, 6).Look(8).R(.46f, .9f, .16f).Hold(0, 1, 0, 0, 0, 1).L(-.6f, 1.06f, .1f)));
+        /// <summary>A swing from far behind with both hands, and the water flies into the flames.</summary>
+        public static readonly Clip Douse = Loop(1.25f, H(.46f),
+            (0, Soft, Hasty.At(0, -.04f, 0).Bend(4, 8, 5).Look(2).R(.46f, .86f, .12f).Hold(0, 1, 0, 0, 0, 1).L(-.4f, 1, .2f)), (.24f, Soft, Hasty.At(.04f, -.1f, -.08f).Hips(2, 26).Bend(6, 38, 4).Look(0, -8).R(.52f, .98f, -.26f).Hold(-.1f, .92f, -.34f, 0, .34f, .92f).Both(-.05f, -.5f, .04f)),
+            (.32f, Soft, Hasty.At(.05f, -.11f, -.1f).Hips(2, 30).Bend(6, 44, 4).Look(-2, -10).R(.54f, 1, -.32f).Hold(-.1f, .9f, -.4f, 0, .4f, .9f).Both(-.05f, -.5f, .04f)), (.46f, In, Hasty.At(0, -.08f, .14f).Hips(2, -8).Bend(6, -16).Look(-10).R(.16f, 1.42f, .72f).Hold(0, .42f, .9f, 0, -.9f, .42f).Both(0, -.5f, .04f)),
+            (.6f, Out, Hasty.At(0, -.06f, .16f).Hips(0, -14).Bend(4, -26).Look(-12).R(.08f, 1.62f, .74f).Hold(0, -.1f, 1, 0, -1, -.1f).Both(0, -.5f, .04f)), (.84f, Soft, Hasty.At(0, -.05f, .02f).Bend(6, -4).Look(0).R(.36f, 1.06f, .34f).Hold(0, .9f, .4f, 0, -.4f, .9f).L(-.36f, 1, .26f)), (1, Soft, Hasty.At(0, -.03f, 0).Bend(4, 4).Look(4).R(.44f, .9f, .14f).Hold(0, 1, 0, 0, 0, 1).L(-.4f, .9f, .1f)));
+
         // ---------- faith ----------
         static readonly Pose Knees = S.Feet(-.15f, -.42f, .15f, -.42f, 70, 70).At(0, -.46f, .02f).Elbows(.8f, -.6f, -.3f);
         public static readonly Clip Pray = Loop(9, H(),

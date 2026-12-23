@@ -30,12 +30,24 @@ def berries(g):
 def stone(g):
     for x, y, r in ((0, 0, 1.7), (1.9, .7, 1.1), (-1.5, 1.1, 1.05), (.6, -1.6, .9)): g.ico(r, '#a7a5a8', (x, y, r*.35), (1.1, 1, .95), .2, 1, '#77757c')
 
-def bucket(g, x, y, z, s=1.):
+def bucket(g, x, y, z, s=1., full=True):
     with g.at(x, y, z, sc=s):
         g.cyl(.3, .4, .62, 9, '#a87a4c', cap=False); g.cyl(.3, .3, .05, 9, '#8a5a30'); g.cyl(.37, .39, .08, 9, '#4a4f55', (0, 0, .14), cap=False); g.cyl(.4, .41, .08, 9, '#4a4f55', (0, 0, .46), cap=False)
-        with g.mat(emit=.2): g.cyl(.37, .37, .05, 9, '#4cc4e0', (0, 0, .5))
+        if full:
+            with g.mat(emit=.2): g.cyl(.37, .37, .05, 9, '#4cc4e0', (0, 0, .5))
+        else: g.cyl(.31, .31, .05, 9, '#5b3a22', (0, 0, .1))
         g.beam((-.4, 0, .6), (0, 0, .98), .03, '#4a4f55'); g.beam((.4, 0, .6), (0, 0, .98), .03, '#4a4f55')
 def well_bucket(g): bucket(g, 0, 0, -.98, .9); g.beam((0, 0, -.1), (0, 0, 2.2), .035, '#d9c79a')
+def fire_bucket(full): return lambda g: bucket(g, 0, 0, -.69, .7, full) # carried by the handle, origin in the hand
+def burning_arrow(g): # rags and pitch burn behind the head, the wind lays the flame back
+    arrow(g); g.cyl(.075, .075, .2, 6, '#5a4632', (0, -.36, -.1))
+    with g.at(0, -.42, 0, rx=-1.15): fire(g, 0, 0, -.12, .42)
+def roof_fire(g): # a bundle of tongues that lean together, open below, to stand on a roof or lick out of a window
+    for i, (x, y, w, h, n) in enumerate(((0, 0, .46, 2.0, 6), (.46, .16, .36, 1.35, 5), (-.36, .34, .36, 1.55, 5), (.12, -.46, .35, 1.2, 5), (-.5, -.24, .3, .95, 5))):
+        lean = (-x*.45+g.r.uniform(-.16, .16), -y*.45+g.r.uniform(-.16, .16)); turn = g.r.uniform(0, 1)
+        for q, top, c, e in ((1, .62, '#ff6a0c', .7), (.76, .83, '#ff9c18', .95), (.46, 1, '#ffdb52', 1.25)):
+            ring = lambda z, r: [(x+lean[0]*max(0, z)**1.4+r*math.cos(turn+q*2+2*PI*k/n), y+lean[1]*max(0, z)**1.4+r*math.sin(turn+q*2+2*PI*k/n), z*h if z > 0 else z) for k in range(n)]
+            with g.mat(emit=e): g.loft([ring(-.4, w*q*.85), ring(.2*top, w*q*1.08), ring(.55*top, w*q*.66), ring(top, .015)], c)
 def load_wood(g): # carried on the shoulder, origin at the shoulder
     for y, z in ((-.13, 0), (.13, 0), (0, .22)): g.beam((-.85, y, z), (.85, y, z), .125, '#8a5a34', 7); g.beam((-.87, y, z), (-.86, y, z), .1, '#ecc68c', 7); g.beam((.86, y, z), (.87, y, z), .1, '#ecc68c', 7)
 def load_food(g): # basket on the back
@@ -69,7 +81,7 @@ def flotsam(g): # floats, the waterline is z=0
 def walls(): return {**{'German'+k: civ_buildings.build(f, 'German'+k) for k, f in fortress.GERMAN_WALLS.items()}, **{'Greek'+k: civ_buildings.build(f, 'Greek'+k) for k, f in fortress.GREEK_WALLS.items()}}
 def models():
     N = nature.nature()
-    P = dict(WellBucket=geo(well_bucket, 'a'), LoadWood=geo(load_wood, 'a'), LoadFood=geo(load_food, 'a'), LoadWater=geo(load_water, 'a'), LoadStone=geo(load_stone, 'a'), Flotsam=geo(flotsam, 'a'), ConstructionSite=geo(site, 'a'), **{'Tool'+k.title(): geo(tool(k), 'a') for k in ('axe', 'pick', 'rod', 'hammer', 'hoe', 'scythe', 'basket')}, **{k: geo(f, 'a') for k, f in {**WEAPONS, **PROPS, **fortress.PARTS}.items()})
+    P = dict(WellBucket=geo(well_bucket, 'a'), LoadWood=geo(load_wood, 'a'), LoadFood=geo(load_food, 'a'), LoadWater=geo(load_water, 'a'), LoadStone=geo(load_stone, 'a'), Flotsam=geo(flotsam, 'a'), ConstructionSite=geo(site, 'a'), ToolBucket=geo(fire_bucket(False), 'a'), ToolBucketFull=geo(fire_bucket(True), 'a'), FireArrow=geo(burning_arrow, 'a'), RoofFire=geo(roof_fire, 'a'), **{'Tool'+k.title(): geo(tool(k), 'a') for k in ('axe', 'pick', 'rod', 'hammer', 'hoe', 'scythe', 'basket')}, **{k: geo(f, 'a') for k, f in {**WEAPONS, **PROPS, **fortress.PARTS}.items()})
     return {'Buildings': {**civ_buildings.buildings(), **walls()}, 'Siege': {k: geo(f, 'a') for k, f in siege.ENGINES.items()}, 'Units': {k: geo(f, 'a') for k, f in U.items()}, 'Nature': N, 'Props': P, 'Ships': {**ships(), 'Hearthbearer': ship()}}
 def ship(): return turned(hd_ships.hearthbearer().obj('Hearthbearer', False))
 
@@ -236,7 +248,13 @@ else:
     def raze(g): # a sledgehammer over a broken wall
         [g.box(.9, .8, .55, STONE[(i+k) % 3], (-1.35+.95*i+.3*(k % 2), .4, k*.58), .95) for k, n in enumerate((4, 3, 1)) for i in range(n)]; [g.box(.5, .5, .4, STONE[i % 3], (x, y, 0), .8) for i, (x, y) in enumerate(((1.75, -.5), (1.1, -.9), (-1.6, -.8)))]
         with g.at(.45, -.55, .5, ry=-.75): g.beam((0, 0, 0), (0, 0, 3.), .13, '#8a6238', 7); g.box(1.5, .7, .75, IRON, (0, 0, 2.7), .95); [g.box(.16, .76, .82, '#8f98a5', (x, 0, 2.67)) for x in (-.68, .68)]
-    ic('thickwalls', thick); ic('battlements', battle); ic('winches', gear); ic('siegecraft', craft); ic('man', ladder_i); ic('raze', raze)
+    def brigade(g): # flames behind two buckets of water
+        fire(g, -.55, .9, 0, 1.5); fire(g, .75, 1.1, 0, 1.15); bucket(g, -.75, -.7, 0, 1.75); bucket(g, .85, -.45, 0, 1.5)
+    def douse(g): # a bucket is emptied over a flame
+        fire(g, -1.05, .1, 0, 1.25)
+        with g.at(.75, 0, 2.2, ry=-1.95): bucket(g, 0, 0, -.35, 1.7, False)
+        with g.mat(emit=.35): [g.ico(r, c, (x, -.35, z), (1, .7, 1.15), .05, 1) for x, z, r, c in ((-.35, 2.35, .42, '#7fdcf4'), (-.85, 2.05, .34, '#58c8ec'), (-1.25, 1.55, .27, '#3fb0dc'), (-.2, 1.75, .2, '#7fdcf4'), (-.75, 1.4, .17, '#58c8ec'))]
+    ic('thickwalls', thick); ic('brigade', brigade); ic('douse', douse); ic('battlements', battle); ic('winches', gear); ic('siegecraft', craft); ic('man', ladder_i); ic('raze', raze)
     part = sys.argv[-1].split('/') if '/' in sys.argv[-1] and sys.argv[-1][0].isdigit() else ('0', '1'); S = {k: o for i, (k, o) in enumerate(S.items()) if i % int(part[1]) == int(part[0])}
     s = bpy.context.scene; s.render.engine = 'CYCLES'; p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.get_devices()
     for d in p.devices: d.use = d.type == 'OPTIX'

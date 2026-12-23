@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    public enum Deed { Walk, Attack, Board, Land, Unload, Gather, Work, Return, Fetch, Heal, Pray, Man }
+    public enum Deed { Walk, Attack, Board, Land, Unload, Gather, Work, Return, Fetch, Heal, Pray, Man, Douse }
 
     /// <summary>One order: what to do, where, and with whom. It can wait in a queue and in a saved game.</summary>
     public sealed partial class Errand
@@ -30,6 +30,7 @@ namespace HearthAndDominion
                 case Deed.Heal: if (u is not Monk h || Who is not Unit hurt || !hurt.Here()) return false; h.HealUnit(hurt); return true;
                 case Deed.Pray: return u is Monk o && Who is Building temple && (o.Carrying ? o.BringRelic(temple) : o.Pray(temple));
                 case Deed.Man: return Who is Building wall && (u is Villager bow ? bow.Guard(wall) : u.Man(wall));
+                case Deed.Douse: return u.Douse(Who as Building, true);
                 default: return false;
             }
         }
@@ -39,6 +40,6 @@ namespace HearthAndDominion
             if (!Who.Here()) return false; if (u is Fighter f) f.Assault(Who); else if (u is Villager w) w.Fight(Who); return true;
         }
         /// <summary>Builds or repairs, and works there once it stands.</summary>
-        static bool Work(Villager v, Building b) { if (!b.Here()) return false; if (b.Complete && b.Life >= 1) return b.Source && v.Gather(b.Source); v.Build(b); return v.Task == VillagerTask.Building; }
+        static bool Work(Villager v, Building b) { if (!b.Here()) return false; if (b.Burning) return v.Douse(b, true); if (b.Complete && b.Life >= 1) return b.Source && v.Gather(b.Source); v.Build(b); return v.Task == VillagerTask.Building; }
     }
 }

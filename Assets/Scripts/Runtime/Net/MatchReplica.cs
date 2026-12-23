@@ -96,7 +96,7 @@ namespace HearthAndDominion
                 case Told.Till: { var farm = r.Who<Building>(g); int plant = Id(), f = r.Byte(); if (now && farm && farm.Field) farm.Field.Told(plant, (f & 1) != 0, (f & 2) != 0); break; }
                 case Told.Say: { string text = r.Text(400); if (now) g.Heard(text); break; }
                 case Told.Popup: { var at = r.Vector(); string text = r.Text(60); var kind = r.Pick<ResourceKind>(); bool gain = r.Bool(); if (now) g.Heard(at, text, kind, gain); break; }
-                case Told.Alarm: { var at = r.Spot(); string text = r.Text(200); if (now) g.Heard(at, text); break; }
+                case Told.Alarm: { var at = r.Spot(); string text = r.Text(200); var peril = r.Pick<Peril>(); if (now) g.Heard(at, text, peril); break; }
                 case Told.Razed: { var b = r.Who<Building>(g); if (now) g.Raze(b); break; }
                 case Told.Ended: { var side = Side(); if (now) g.Finish(side); break; }
             }
@@ -134,7 +134,7 @@ namespace HearthAndDominion
         internal void Seen(Player p, Blessing kind, Vector3 at) { var b = Balance.Blessings[kind]; if (b.Perks.Length > 0) p.Bless(b.Perks, b.Seconds); ShowBlessing(p, kind, Map.OnGround(at)); }
         internal void Heard(string text) => Message?.Invoke(text);
         internal void Heard(Vector3 at, string text, ResourceKind kind, bool gain) => PopupShown?.Invoke(at, text, kind, gain);
-        internal void Heard(Vector3 at, string text) => ShowAlarm(Human, Map.OnGround(at), text);
+        internal void Heard(Vector3 at, string text, Peril peril) => ShowAlarm(Human, Map.OnGround(at), text, peril);
         internal void Finish(Player winner) { if (Winner != null) return; Winner = winner; Ended?.Invoke(); }
         internal void Risen(Player p) => AgeUp?.Invoke(p);
 

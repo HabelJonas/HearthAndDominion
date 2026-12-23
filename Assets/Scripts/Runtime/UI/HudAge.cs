@@ -51,7 +51,7 @@ namespace HearthAndDominion
                 var i = Balance.Buildings[kind]; var b = Add(marks, "mark", new Button(() => Choose(kind)) { focusable = false, name = i.Name }); Picture(b, IconOf(kind, me)); Text(b, "goal", i.Name); Text(b, "mark-text", i.Description);
             }
             var built = Balance.BuildMenu.Where(k => Balance.Buildings[k].Age == next).Select(k => me.Civ.NameOf(k)).ToList(); int better = Balance.Upgrades.Values.Count(u => u.Age == next); var troops = System.Enum.GetValues(typeof(UnitKind)).Cast<UnitKind>().Where(k => k != UnitKind.Hearthbearer && me.Info(k).Age == next && me.Info(k).Class != UnitClass.Civilian).Select(k => me.Info(k).Name);
-            ageOpens.text = $"The {Balance.AgeName(next)} opens up: {string.Join(", ", built.Concat(troops).Distinct())}{(built.Count > 0 || troops.Any() ? " and " : "")}{better} improvements. All work gets faster.";
+            ageOpens.text = $"The {Balance.AgeName(next)} opens up: {string.Join(", ", built.Concat(troops).Distinct())}{(built.Count > 0 || troops.Any() ? " and " : "")}{better} improvements. All work gets faster.{(next == Age.Stronghold ? " Archers set buildings on fire." : "")}";
             void Need(ResourceKind? kind, string icon) { var row = Box(needs, "need"); Picture(row, icon); needRows.Add((Text(row, "need-text"), row, kind)); }
         }
 

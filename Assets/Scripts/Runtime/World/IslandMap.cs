@@ -184,6 +184,13 @@ namespace HearthAndDominion
         }
         public Color32 CoverAt(Vector3 p) => Cover[Mathf.Clamp(Mathf.RoundToInt((p.z + Half) / Step), 0, Resolution - 1) * Resolution + Mathf.Clamp(Mathf.RoundToInt((p.x + Half) / Step), 0, Resolution - 1)];
 
+        /// <summary>How much water a well gives here: more close to lakes and marshes, less on dry meadows and heath.</summary>
+        public float WellAt(Vector3 p)
+        {
+            var c = CoverAt(p); if (p.y <= 15 && c.b > 64) return Balance.WetGround; if (Closest(p.x, p.z) is { } isle) foreach (var l in isle.Lakes) if (Vector2.Distance(new Vector2(p.x, p.z), l.Center) - l.Radius < Balance.NearLake) return Balance.WetGround;
+            return c.g > Balance.DryFrom ? Balance.DryGround : 1;
+        }
+
         public float HeightAt(float x, float z)
         {
             float gx = Mathf.Clamp((x + Half) / Step, 0, Resolution - 1.001f), gz = Mathf.Clamp((z + Half) / Step, 0, Resolution - 1.001f);

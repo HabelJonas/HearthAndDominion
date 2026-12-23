@@ -17,7 +17,7 @@ namespace HearthAndDominion
     public sealed partial class NetPort : IDisposable
     {
         /// <summary>The port of a host, if it is free. Both sides need the same version of the protocol.</summary>
-        public const int Usual = 27440, Protocol = 2; const int Hello = 1 + 1 + 1 + 16 + KeyPair.Size + 32, Welcome = 1 + 16 + 4 + 16 + KeyPair.Size + 32;
+        public const int Usual = 27440, Protocol = 3; const int Hello = 1 + 1 + 1 + 16 + KeyPair.Size + 32, Welcome = 1 + 16 + 4 + 16 + KeyPair.Size + 32;
         sealed class Call { public NetLink Link; public byte[] Nonce, Door; public readonly List<IPEndPoint> To = new(); public double Next, Until; }
         sealed class Knock { public IPEndPoint To; public double Next, Until; }
 
@@ -52,6 +52,7 @@ namespace HearthAndDominion
             try
             {
                 s = new Socket(family, SocketType.Dgram, ProtocolType.Udp) { Blocking = false }; if (v6) s.SetSocketOption(SocketOptionLevel.IPv6, SocketOptionName.IPv6Only, true); else s.EnableBroadcast = true;
+                s.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, false); // Mono lets two games on one computer share a port otherwise, and only the second one hears anything
                 s.ReceiveBufferSize = s.SendBufferSize = 1 << 20; if (Environment.OSVersion.Platform == PlatformID.Win32NT) s.IOControl(-1744830452, new byte[4], null); // Windows would otherwise report an error when somebody has gone
                 s.Bind(new IPEndPoint(v6 ? IPAddress.IPv6Any : IPAddress.Any, port)); return s;
             }

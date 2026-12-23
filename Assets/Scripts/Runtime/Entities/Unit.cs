@@ -38,7 +38,7 @@ namespace HearthAndDominion
         // ---------- walking ----------
         protected readonly List<Vector3> path = new(); protected int next; float stuck, stride0, ghost, recheck; int detours, seen; bool planned; Vector3 heading; Footprint towards;
         protected virtual bool Sails => false;
-        protected virtual float Speed => Info.Speed * (Pace is { } p ? Mathf.Min(1, p / Info.Speed) : 1) * (Class == UnitClass.Cavalry ? Owner.Of(Stat.RiderSpeed) : 1);
+        protected virtual float Speed => Info.Speed * (Pace is { } p ? Mathf.Min(1, p / Info.Speed) : 1) * (Class == UnitClass.Cavalry ? Owner.Of(Stat.RiderSpeed) : 1) * (Dousing ? Owner.Of(Stat.FireRuns) : 1);
         protected virtual float TurnRate => Info.Legs == 4 ? 330 : 620;
         /// <summary>A group walks together at the speed of its slowest member.</summary>
         public float? Pace;
@@ -95,7 +95,7 @@ namespace HearthAndDominion
 
         // ---------- keeping apart ----------
         /// <summary>Standing in a crowd pushes people apart. Workers at their place are left alone.</summary>
-        public virtual bool Crowds => rung == Rung.Ground;
+        public virtual bool Crowds => rung == Rung.Ground && !Dousing;
         public void Shove(Vector3 by)
         {
             var p = transform.position + by; if (rung != Rung.Ground) return; int side = Owner.Index; if (Sails ? !Game.Map.Nav.IsSailable(p) : !Game.Map.Nav.IsWalkable(p, side) && Game.Map.Nav.IsWalkable(transform.position, side)) return; if (!Sails) p = Game.Map.Nav.PushOut(p, .45f, default, side); transform.position = Place(p);
@@ -106,7 +106,11 @@ namespace HearthAndDominion
         protected float HighGround => OnTop ? Balance.WallReach + Owner.Of(Stat.WallRange) : 0;
         public virtual float Reach => Info.Range + (Class == UnitClass.Ranged ? Owner.Of(Stat.ArcherRange) : 0) + HighGround;
         public virtual float Attack => (Info.Attack + (Class == UnitClass.Ranged ? Owner.Of(Stat.ArcherAttack) : 0)) * (IsSoldier || Class == UnitClass.Ship ? Owner.Of(Stat.Attack) : Class == UnitClass.Siege ? Owner.Of(Stat.SiegePower) : 1);
-        public virtual float Power(Entity t) => Attack * (t.Class == Info.BonusAgainst ? Info.Bonus : 1) * (Class == UnitClass.Ranged && (t.Class == UnitClass.Building || t.Class == UnitClass.Ship) ? Owner.Of(Stat.ArcherSiege) : 1);
+        public virtual float Power(Entity t) => Attack * (t.Class == Info.BonusAgainst ? Info.Bonus : 1) * (Class == UnitClass.Ranged && t.Class == UnitClass.Ship ? Owner.Of(Stat.ArcherSiege) : 1);
+        /// <summary>From the Stronghold Age on, archers shoot burning arrows at buildings.</summary>
+        /// <summary>From the Stronghold Age on, archers shoot burning arrows at buildings.</summary>
+        public bool LightsFires => Kind == UnitKind.Archer && Owner.Age >= Age.Stronghold;
+        string MissileFor(Entity t) => t is Building && LightsFires ? "FireArrow" : Info.Missile;
         protected float cooldown, windup = -1; Entity struck; float chase; int misses; protected float struckAt = -9;
         public bool IsStriking => Game.Clock - struckAt < Info.Interval + .3f;
 
@@ -114,7 +118,7 @@ namespace HearthAndDominion
         void Strike(Entity t)
         {
             if (!t.Here()) return; float power = Power(t); bool charge = Info.Charge > 1 && Run > 9; if (charge) power *= Info.Charge;
-            Run = 0; if (Reach > 6) Game.Shoot(this, Muzzle, t, power, Info.Missile, 0, Info.Splash, Attack); else Game.Blow(this, t, power, Info.Splash, charge);
+            Run = 0; if (Reach > 6) Game.Shoot(this, Muzzle, t, power, MissileFor(t), 0, Info.Splash, Attack); else Game.Blow(this, t, power, Info.Splash, charge);
         }
 
         /// <summary>Walks into range and fights. False when the target is gone or cannot be reached.</summary>
@@ -160,7 +164,9 @@ namespace HearthAndDominion
 
         // ---------- the body ----------
         protected Limbs body; protected int blows; [Unsaved] Vector3 last; [field: Unsaved] protected float Pacing { get; private set; }
-        protected virtual void BuildBody() { Visual.localScale = Vector3.one * Info.Scale; body = Limbs.For(Game.Assets, Info.Model, Visual, Owner.IsWild ? null : Owner, Id, Info.Scale); last = transform.position; }
+        protected virtual void BuildBody() { Visual.localScale = Vector3.one * Info.Scale; body = Limbs.For(Game.Assets, Info.Model, Visual, Owner.IsWild ? null : Owner, Id, Info.Scale); body.Struck = Struck; last = transform.position; }
+        /// <summary>A tool hits something, or water leaves a bucket.</summary>
+        protected virtual void Struck() { if (Dousing) Splash(); }
         public override void ChangeOwner(Player owner) { base.ChangeOwner(owner); if (body) body.Side = owner; }
         /// <summary>Hands the body over, so that it can fall down after this unit is gone.</summary>
         public Limbs GiveBody() { var b = body; body = null; return b; }
@@ -171,7 +177,7 @@ namespace HearthAndDominion
         }
         protected virtual void Animate(float dt, float moved)
         {
-            if (!body) return; float blow = Game.Clock - struckAt; var m = new Mood { Dt = dt, Moved = moved, Speed = Pacing, Rate = 1, Weapon = Info.Weapon, Blow = blow, Interval = Info.Interval, Blows = blows, Hurt = Game.Clock - HurtAt, Shown = true, Calm = true, Focus = transform.position + transform.forward }; if (Info.Attack > 0 && blow < Info.Interval + .4f) { m.Act = Reach > 6 ? Act.Shoot : Act.Fight; m.Calm = false; } Describe(ref m); body.Step(m);
+            if (!body) return; float blow = Game.Clock - struckAt; var m = new Mood { Dt = dt, Moved = moved, Speed = Pacing, Rate = 1, Weapon = Info.Weapon, Blow = blow, Interval = Info.Interval, Blows = blows, Hurt = Game.Clock - HurtAt, Shown = true, Calm = true, Focus = transform.position + transform.forward }; if (Info.Attack > 0 && blow < Info.Interval + .4f) { m.Act = Reach > 6 ? Act.Shoot : Act.Fight; m.Calm = false; } Describe(ref m); if (Dousing) ShowBucket(ref m); body.Step(m);
         }
         /// <summary>What the body cannot know by itself: work, loads and tools.</summary>
         protected virtual void Describe(ref Mood m) { }

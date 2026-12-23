@@ -30,6 +30,11 @@ namespace HearthAndDominion
             }
             return true;
         }
+        /// <summary>How far two buildings stand apart, from wall to wall.</summary>
+        public float Gap(Footprint o)
+        {
+            if (Overlaps(o)) return 0; float best = float.MaxValue; for (int i = 0; i < 4; i++) { float x = (i & 1) == 0 ? -1 : 1, z = i < 2 ? -1 : 1; best = Mathf.Min(best, Mathf.Min(o.Distance(World(x * X, z * Z)), Distance(o.World(x * o.X, z * o.Z)))); } return best;
+        }
         /// <summary>Position along the wall and across it, measured from the middle.</summary>
         public Vector2 Inside(Vector3 p) => Local(p);
 

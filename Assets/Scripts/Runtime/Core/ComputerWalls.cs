@@ -142,11 +142,12 @@ namespace HearthAndDominion
         }
 
         // ---------- people on the walls ----------
-        /// <summary>Some archers always keep watch over the gates. In danger more of them go up where the enemy is.</summary>
+        readonly Dictionary<int, float> grounded = new();
+        /// <summary>Some archers always keep watch over the gates. In danger more of them go up where the enemy is. Whoever finds no way up is not asked again for a while.</summary>
         void Garrison()
         {
-            if (Me.Age < Age.Stronghold) return; int want = (level == Difficulty.Easy ? 2 : (int)Me.Age * 2) * (alarmed ? 2 : 1); if (Me.Soldiers.Count(s => s.Bound) >= want) return; var archer = Me.Soldiers.FirstOrDefault(s => s.CanMan && s.Present && !s.Bound && (s.IsIdle || alarmed && !s.IsAttacking) && !force.Contains(s) && game.SameLand(s.transform.position, Me.Home.Doorstep)); if (!archer) return;
-            Building best = null; float bd = float.MaxValue; foreach (var b in Me.Buildings) { if (!b.Complete || b.Info.Walk <= 0 || b.Guards.Count >= b.Posts) continue; float d = b.Guards.Count * 9 + (alarmed ? Game.Flat(b.transform.position, alarmAt) : (b.Kind == BuildingKind.Gate ? 0 : 30) + Game.Flat(b.transform.position, archer.transform.position) * .2f); if (d < bd) { bd = d; best = b; } } if (best && (!alarmed || bd < 90)) archer.Man(best);
+            if (Me.Age < Age.Stronghold) return; int want = (level == Difficulty.Easy ? 2 : (int)Me.Age * 2) * (alarmed ? 2 : 1); if (Me.Soldiers.Count(s => s.Bound) >= want) return; var archer = Me.Soldiers.FirstOrDefault(s => s.CanMan && s.Present && !s.Bound && (s.IsIdle || alarmed && !s.IsAttacking) && !force.Contains(s) && grounded.GetValueOrDefault(s.Id) <= game.Clock && game.SameLand(s.transform.position, Me.Home.Doorstep)); if (!archer) return;
+            Building best = null; float bd = float.MaxValue; foreach (var b in Me.Buildings) { if (!b.Complete || b.Info.Walk <= 0 || b.Guards.Count >= b.Posts) continue; float d = b.Guards.Count * 9 + (alarmed ? Game.Flat(b.transform.position, alarmAt) : (b.Kind == BuildingKind.Gate ? 0 : 30) + Game.Flat(b.transform.position, archer.transform.position) * .2f); if (d < bd) { bd = d; best = b; } } if (best && (!alarmed || bd < 90) && !(Way(archer.transform.position, Me.Home.Doorstep) && archer.Man(best))) grounded[archer.Id] = game.Clock + 30;
         }
 
         // ---------- siege weapons ----------
