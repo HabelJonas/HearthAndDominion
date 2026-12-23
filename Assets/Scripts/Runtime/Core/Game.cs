@@ -189,7 +189,7 @@ namespace HearthAndDominion
         public void AgeReached(Player p) { Notify(p, $"You reached the {Balance.AgeName(p.Age)}!"); Spread(p, $" has reached the {Balance.AgeName(p.Age)}."); AgeUp?.Invoke(p); }
         public void Finished(Building b)
         {
-            if (b.Kind == BuildingKind.Hearth) Notify(b.Owner, "Your Hearth is lit. Create villagers to start your settlement!"); else Notify(b.Owner, $"{b.Title} finished.");
+            if (b.Kind == BuildingKind.Hearth) Notify(b.Owner, "Your Hearth is lit. Create villagers to start your settlement!"); else if (!b.Info.Closes || b.Info.Part == WallPart.Gate) Notify(b.Owner, $"{b.Title} finished."); else if (!b.Owner.Buildings.Any(o => o.Info.Closes && !o.Complete)) Notify(b.Owner, "Your walls are finished.");
             if (b.Info.Landmark) { Spread(b.Owner, $" has completed the {b.Title}."); b.Owner.Reach(b.Info.Age); }
         }
         public void Trained(Building at, Unit u) { if (u is not Villager) Notify(at.Owner, $"{u.Title} ready."); }
@@ -210,7 +210,7 @@ namespace HearthAndDominion
         /// <summary>With clear, resources in the way do not matter: they are lost when the building is placed.</summary>
         public bool CanPlace(Player player, BuildingKind kind, Vector3 p, Quaternion turn, out string reason, bool clear = false)
         {
-            var info = Balance.Buildings[kind]; reason = WhyNot(player, kind); if (reason != null) return false;
+            var info = Balance.Buildings[kind]; if (info.Part != WallPart.None) return CanPlaceWall(player, kind, p, turn, 0, out reason, clear); reason = WhyNot(player, kind); if (reason != null) return false;
             if (!player.Stock.Has(info.Cost)) reason = "Not enough resources";
             else if (!Knows(player, p)) reason = "Unexplored";
             else if (!Settled(player, p)) reason = "Bring villagers to this island first";
@@ -218,10 +218,10 @@ namespace HearthAndDominion
             if (Map.OnBridge(p, Mathf.Max(info.Foot.x, info.Foot.y))) { reason = "The land bridge must stay free"; return false; }
             if (Balance.AtShore(kind)) { if (!Map.TryShoreSite(p, out var sea)) { reason = "Must stand right at the shore"; return false; } if (kind == BuildingKind.Dock && !(Map.Nav.Nearest(p + sea * Vector3.forward * 30, true, 30, out var w) && Map.Nav.SameRegion(w, Map.Starts[player.Index % 2]))) { reason = "Ships cannot reach this shore"; return false; } }
             else if (!FlatEnough(p, Mathf.Max(info.Foot.x, info.Foot.y) + .8f, out reason)) return false;
-            foreach (var o in Players) foreach (var b in o.Buildings) if (Flat(b.transform.position, p) < b.Info.Radius + info.Radius + 1.5f || (b.Kind == BuildingKind.Hearth && Flat(b.transform.position + b.transform.forward * 24, p) < 11 + info.Radius)) { reason = "Too close to another building"; return false; }
+            var ground = new Footprint(p, turn, info, true); foreach (var o in Players) foreach (var b in o.Buildings) if ((b.IsWall ? ground.Overlaps(b.Foot, .7f) : Flat(b.transform.position, p) < b.Info.Radius + info.Radius + 1.5f) || (b.Kind == BuildingKind.Hearth && Flat(b.transform.position + b.transform.forward * 24, p) < 11 + info.Radius)) { reason = "Too close to another building"; return false; }
             if (!clear && InTheWay(kind, p, turn) > 0) { reason = "Resources are in the way"; return false; }
             foreach (var r in Relics) if (!r.Home && !r.Carrier && Flat(r.transform.position, p) < info.Radius + 3) { reason = "A holy place is in the way"; return false; }
-            if (Map.Nav.Seals(new Footprint(p, turn, info, true))) { reason = "This would block the only way through"; return false; }
+            if (Map.Nav.Seals(ground)) { reason = "This would block the only way through"; return false; }
             return true;
         }
 
@@ -253,7 +253,7 @@ namespace HearthAndDominion
         public Building PlaceBuilding(Player player, BuildingKind kind, Vector3 p, Quaternion rotation, bool clear = false)
         {
             if (kind == BuildingKind.Hearth || !CanPlace(player, kind, p, rotation, out _, clear) || !player.Stock.Pay(Balance.Buildings[kind].Cost)) return null;
-            var b = Construct(player, kind, p, rotation, Balance.AtShore(kind) ? 1.6f : Mathf.Max(1.6f, Map.HeightAt(p))); if (b.Info.Landmark) Spread(player, $" has started to build the {b.Title}."); return b;
+            if (Balance.Buildings[kind].Part != WallPart.None) return RaiseWall(player, kind, p, rotation, 0); var b = Construct(player, kind, p, rotation, Balance.AtShore(kind) ? 1.6f : Mathf.Max(1.6f, Map.HeightAt(p))); if (b.Info.Landmark) Spread(player, $" has started to build the {b.Title}."); return b;
         }
 
         Building Construct(Player player, BuildingKind kind, Vector3 p, Quaternion rotation, float level)
@@ -263,12 +263,13 @@ namespace HearthAndDominion
             for (int i = decor.Count - 1; i >= 0; i--) if (Flat(decor[i].what.Position, p) < room + 1) { World.Forest.Remove(decor[i].handle); decor.RemoveAt(i); }
             Map.Flatten(p, pad, level); World.Rebuild(p, pad * 1.5f); World.Paths.Yard(p, hearth ? 13 : info.Radius * .95f);
             foreach (var n in Nodes) if (!n.Owner && Flat(n.Position, p) < pad * 1.6f) n.Settle();
-            var b = Spawn<Building>(info.Name, player, p); b.transform.rotation = rotation; b.Setup(kind); Map.Nav.Block(b.Foot);
-            foreach (var side in Sides) foreach (var e in side.Entities) if (e is Unit { Present: true } u && u is not Ship && b.Foot.Solid && b.Foot.Contains(u.transform.position, .4f)) u.transform.position = Map.OnGround(b.Foot.Edge(u.transform.position, .6f)); // nobody gets walled in
-            Echo?.Born(b, level); return b;
+            var b = Spawn<Building>(info.Name, player, p); b.transform.rotation = rotation; b.Setup(kind); b.Block(true); MakeRoom(b); Echo?.Born(b, level); return b;
         }
 
-        public void RemoveBuilding(Building b) { Map.Nav.Unblock(b.Foot); decks.RemoveAll(d => d.Owner == b); if (b.Owner.Hearth == b) b.Owner.Hearth = null; }
+        /// <summary>Nobody gets walled in.</summary>
+        void MakeRoom(Building b) { if (b.Foot.Solid) foreach (var side in Sides) foreach (var e in side.Entities) if (e is Unit { Present: true, OnTop: false } u && u is not Ship && b.Foot.Contains(u.transform.position, .4f)) u.transform.position = Map.OnGround(b.Foot.Edge(u.transform.position, .6f)); }
+
+        public void RemoveBuilding(Building b) { b.Block(false); decks.RemoveAll(d => d.Owner == b); if (b.Owner.Hearth == b) b.Owner.Hearth = null; }
 
         public ResourceNode FindNode(Player player, ResourceKind kind, Vector3 near, float range, ResourceNode except = null, bool meatOnly = false)
         {

@@ -7,10 +7,31 @@ namespace HearthAndDominion
     public sealed class Footprint
     {
         public readonly Vector3 Center, Right, Forward; public readonly float X, Z; public readonly bool Solid;
-        public Footprint(Vector3 position, Quaternion turn, BuildingInfo info, bool solid)
+        /// <summary>Who has to walk around it: one bit for each side, the third one for the wild. The door of a gate leaves out its own people.</summary>
+        public int Shuts = 7;
+        /// <summary>Whose wall this is. Others can break through it. -1 for everything that is not a wall.</summary>
+        public int Side = -1;
+        public bool Bars(int side) => Solid && (Shuts >> side & 1) != 0;
+
+        /// <param name="length">For pieces of a wall, which are not all equally long.</param>
+        public Footprint(Vector3 position, Quaternion turn, BuildingInfo info, bool solid, float length = 0)
         {
-            Forward = turn * Vector3.forward; Forward.y = 0; Forward.Normalize(); Right = new Vector3(Forward.z, 0, -Forward.x); position.y = 0; Center = position - Forward * info.FootBack; X = info.Foot.x; Z = info.Foot.y; Solid = solid;
+            Forward = turn * Vector3.forward; Forward.y = 0; Forward.Normalize(); Right = new Vector3(Forward.z, 0, -Forward.x); position.y = 0; Center = position - Forward * info.FootBack; X = length > 0 ? length / 2 : info.Foot.x; Z = info.Foot.y; Solid = solid;
         }
+        /// <summary>A part of a larger one, such as the tower beside a gate.</summary>
+        public Footprint(Footprint whole, float x, float halfX, float halfZ, int side) { Forward = whole.Forward; Right = whole.Right; Center = whole.World(x, 0); X = halfX; Z = halfZ; Solid = whole.Solid; Side = side; }
+
+        /// <summary>Do two buildings stand in each other's way? Gap: how far apart they have to be. Ends: how much of the length of both does not count, for walls that meet.</summary>
+        public bool Overlaps(Footprint o, float gap = 0, float ends = 0, float otherEnds = 0)
+        {
+            float x = Mathf.Max(.1f, X - ends), ox = Mathf.Max(.1f, o.X - otherEnds); var d = o.Center - Center; for (int i = 0; i < 4; i++)
+            {
+                var n = i == 0 ? Right : i == 1 ? Forward : i == 2 ? o.Right : o.Forward; float mine = x * Mathf.Abs(Vector3.Dot(Right, n)) + Z * Mathf.Abs(Vector3.Dot(Forward, n)), other = ox * Mathf.Abs(Vector3.Dot(o.Right, n)) + o.Z * Mathf.Abs(Vector3.Dot(o.Forward, n)); if (Mathf.Abs(Vector3.Dot(d, n)) >= mine + other + gap) return false;
+            }
+            return true;
+        }
+        /// <summary>Position along the wall and across it, measured from the middle.</summary>
+        public Vector2 Inside(Vector3 p) => Local(p);
 
         Vector2 Local(Vector3 p) { p.y = 0; p -= Center; return new Vector2(Vector3.Dot(p, Right), Vector3.Dot(p, Forward)); }
         public Vector3 World(float x, float z) => Center + Right * x + Forward * z;

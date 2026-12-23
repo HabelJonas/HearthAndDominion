@@ -15,7 +15,7 @@ namespace HearthAndDominion
     public sealed partial class Game
     {
         struct NodePart { public NodeSpawn Spawn; public float Growth, Size, Turn; }
-        struct HousePart { public int Side, Id; public BuildingKind Kind; public bool Complete; public Vector3 At; public Quaternion Turn; }
+        struct HousePart { public int Side, Id; public BuildingKind Kind; public bool Complete; public Vector3 At; public Quaternion Turn; public float Length; }
         /// <summary>Look: the people this unit once came from. Whoever was won over keeps clothes and weapons.</summary>
         struct UnitPart { public int Side, Id; public UnitKind Kind; public CivKind Look; public AnimalKind? Beast; public Vector3 At; public Quaternion Turn; }
         struct RelicPart { public Vector3 Shrine, At; }
@@ -50,7 +50,7 @@ namespace HearthAndDominion
             var bones = new Skeleton
             {
                 Setup = Setup, Land = Map.Sample, Works = Map.Works, Ages = Players.ConvertAll(p => p.Age), Decor = decor.ConvertAll(d => d.what),
-                Houses = Houses.Select(b => new HousePart { Side = Side(b), Id = b.Id, Kind = b.Kind, Complete = b.Complete, At = b.transform.localPosition, Turn = b.transform.localRotation }).ToList(),
+                Houses = Houses.Select(b => new HousePart { Side = Side(b), Id = b.Id, Kind = b.Kind, Complete = b.Complete, At = b.transform.localPosition, Turn = b.transform.localRotation, Length = b.Length }).ToList(),
                 Units = Units.Select(u => new UnitPart { Side = Side(u), Id = u.Id, Kind = u.Kind, Look = LookOf(u), Beast = u is Animal a ? a.Animal_ : null, At = u.transform.localPosition, Turn = u.transform.localRotation }).ToList(),
                 Nodes = Nodes.Where(n => !n.Owner).Select(n => new NodePart { Spawn = n.Spawn, Growth = n.Growth, Size = n.Lying.size, Turn = n.Lying.turn }).ToList(),
                 Relics = Relics.ConvertAll(r => new RelicPart { Shrine = r.Shrine, At = r.transform.localPosition }), Crates = Flotsam.ConvertAll(f => new CratePart { Kind = f.Kind, Amount = f.Amount, At = f.transform.localPosition })
@@ -66,7 +66,7 @@ namespace HearthAndDominion
             for (int i = 0; i < Map.Sample.Length; i++) if (bones.Land.Length != Map.Sample.Length || Mathf.Abs(Map.Sample[i] - bones.Land[i]) > .05f) throw new InvalidOperationException("The islands of this game have changed since then.");
             foreach (var (center, radius, height) in bones.Works) Map.Flatten(center, radius, height); Build(); for (int i = 0; i < Players.Count; i++) Players[i].Age = bones.Ages[i];
             Player Side(int i) => i < Players.Count ? Players[i] : Wild;
-            foreach (var h in bones.Houses) { lastId = h.Id - 1; var b = Spawn<Building>(Balance.Buildings[h.Kind].Name, Side(h.Side), h.At); b.transform.localRotation = h.Turn; b.Setup(h.Kind); if (h.Complete) b.Furnish(); Map.Nav.Block(b.Foot); }
+            foreach (var h in bones.Houses) { lastId = h.Id - 1; var b = Spawn<Building>(Balance.Buildings[h.Kind].Name, Side(h.Side), h.At); b.transform.localRotation = h.Turn; b.Setup(h.Kind, h.Length); if (h.Complete) b.Furnish(); b.Block(true); }
             foreach (var u in bones.Units) { lastId = u.Id - 1; Unit made = u.Beast is { } beast ? Animal.Revive(this, beast, u.At) : SpawnUnit(Side(u.Side), u.Kind, u.At, Civilization.Of(u.Look)[u.Kind]); made.transform.localRotation = u.Turn; }
             foreach (var n in bones.Nodes) if (n.Size > 0) AddCarcass(n.Spawn, (n.Size, n.Turn), null); else AddNode(n.Spawn, n.Growth);
             foreach (var r in bones.Relics) AddRelic(r.Shrine).transform.localPosition = r.At; foreach (var c in bones.Crates) AddFlotsam(c.At, c.Kind, c.Amount); foreach (var d in bones.Decor) AddDecor(d);

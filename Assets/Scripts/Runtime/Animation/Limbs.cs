@@ -12,7 +12,7 @@ namespace HearthAndDominion
         public float Dt, Speed, Moved, Rate; public Act Act; public string Weapon, Tool, Load;
         /// <summary>Seconds since the last blow began, seconds between two blows, and which blow it was.</summary>
         public float Blow, Interval; public int Blows;
-        public float Hurt; public bool Angry, Shown, Calm; public Vector3 Focus;
+        public float Hurt; public bool Angry, Shown, Calm, /* the bridge of a siege tower is down */ Docked; public Vector3 Focus;
     }
 
     /// <summary>Moves a figure. Visual only: the game itself never looks at it.</summary>
@@ -24,7 +24,7 @@ namespace HearthAndDominion
 
         public static Limbs For(GameAssets assets, string model, Transform visual, Player owner, int id, float scale)
         {
-            var f = Figure.Make(assets, model, visual, owner); var go = f.gameObject; Limbs b = f.Find("S0") >= 0 ? go.AddComponent<Serpent>() : f.Find("Hips") >= 0 ? go.AddComponent<Person>() : go.AddComponent<FourLegs>();
+            var f = Figure.Make(assets, model, visual, owner); var go = f.gameObject; Limbs b = f.Find("S0") >= 0 ? go.AddComponent<Serpent>() : f.Find("Hips") >= 0 ? go.AddComponent<Person>() : f.Find("Hull") >= 0 || f.Find("Turn") >= 0 ? go.AddComponent<Engine>() : go.AddComponent<FourLegs>();
             b.Figure = f; b.assets = assets; b.size = scale; b.side = owner; b.own = Noise.Hash(id, 7, 1); b.clock = b.own * 20; b.enabled = false; b.Prepare(); return b;
         }
         protected abstract void Prepare();

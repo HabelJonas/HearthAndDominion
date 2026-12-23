@@ -89,10 +89,42 @@ namespace HearthAndDominion
         public void StartPlacing(BuildingKind kind)
         {
             StopPlacing(); StopAiming(); if (Game.WhyNot(Game.Human, kind) is { } why && kind != BuildingKind.Hearth) { Hud.Toast(why + "."); return; } if (!Game.Human.Stock.Has(Balance.Buildings[kind].Cost)) { Hud.Toast("Not enough resources."); return; }
-            Placing = kind; ghost = Game.Assets.Spawn(Building.ModelOf(kind, Game.Human.Civ, Game.Human.Age), transform); lastSearch = Vector3.one * 9999; Paint(false);
+            Placing = kind; spots.Clear(); lineFrom = null; ghost = Game.Assets.Spawn(Building.ModelOf(kind, Game.Human.Civ, Game.Human.Age), transform); lastSearch = Vector3.one * 9999; Paint(false);
             foreach (var r in ghost.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        public void StopPlacing() { Placing = null; PlacementHint = null; if (ghost) Destroy(ghost); }
+        public void StopPlacing() { Placing = null; PlacementHint = null; if (ghost) Destroy(ghost); foreach (var g in fence) Destroy(g.go); fence.Clear(); lineFrom = null; }
+
+        // ---------- lines of walls ----------
+        readonly List<(GameObject go, Renderer[] parts)> fence = new(); List<WallSpot> spots = new(); Vector3? lineFrom; Vector2 lineAt; Vector3 lineTo; float nextLine; int payable;
+        /// <summary>Press where the wall begins and let go where it ends, or click both places.</summary>
+        void UpdateWall(bool hit, Vector3 p, Vector2 mouse, Mouse m, bool later)
+        {
+            var kind = Placing.Value; var me = Game.Human; if (m.rightButton.wasPressedThisFrame) { if (lineFrom != null) lineFrom = null; else { StopPlacing(); return; } } if (!hit) return;
+            bool begins = m.leftButton.wasPressedThisFrame && lineFrom == null, ends = lineFrom != null && (m.leftButton.wasPressedThisFrame || m.leftButton.wasReleasedThisFrame && (mouse - lineAt).magnitude > 24); if (begins) { Game.NearJoint(me, p, 3.6f, out var start); lineFrom = start; lineAt = mouse; }
+            var from = lineFrom ?? p; if (lineFrom == null) { if (Game.NearJoint(me, p, 3.6f, out var j)) from = p = j; else { from = p - view.transform.right * 3; p += view.transform.right * 3; } }
+            if (Game.Flat(p, lineTo) > .4f || Time.unscaledTime > nextLine || begins || ends) { lineTo = p; nextLine = Time.unscaledTime + .25f; spots = Game.WallLine(me, kind, from, p); ShowFence(kind); }
+            var cost = Balance.Buildings[kind].Cost; int wanted = spots.Count(s => !s.Stands), good = spots.Count(s => !s.Stands && s.Problem == null); string problem = spots.FirstOrDefault(s => s.Problem != null).Problem; var sum = cost * good; string price = string.Join(", ", new[] { (sum.Wood, "wood"), (sum.Stone, "stone"), (sum.Gold, "gold") }.Where(x => x.Item1 > 0).Select(x => $"{x.Item1:0} {x.Item2}"));
+            PlacementHint = lineFrom == null ? "Press where the wall begins and drag to where it ends. Right click when you are done" : wanted == 0 ? "A wall stands here already" : good == 0 ? problem : payable < good ? $"{good} pieces, {price}. You can pay for {payable}" : $"{good} {(good == 1 ? "piece" : "pieces")}, {price}{(problem != null ? $". Red: {problem.ToLowerInvariant()}" : "")}";
+            if (!ends) return; if (good == 0 || payable == 0) { Hud.Toast((payable == 0 && good > 0 ? "Not enough resources" : PlacementHint) + "."); lineFrom = null; return; }
+            var builders = Builders(p, 1 + good / 5); if (Game.Orders.Wall(kind, from, p, builders, later)) { if (!gateHint && me.Buildings.Count(b => b.Info.Part == WallPart.Piece) > 8 && !me.Buildings.Any(b => b.Info.Part == WallPart.Gate)) { gateHint = true; Hud.Toast("Remember a gate. Place it on the wall, and it opens for your people."); } } lineFrom = null; nextLine = 0; if (!me.Stock.Has(cost)) StopPlacing();
+        }
+        bool gateHint;
+        void ShowFence(BuildingKind kind)
+        {
+            var cost = Balance.Buildings[kind].Cost; payable = 999; foreach (var r in Balance.Resources) if (cost[r] > 0) payable = Mathf.Min(payable, Mathf.FloorToInt(Game.Human.Stock[r] / cost[r])); if (ghost.activeSelf) ghost.SetActive(false); float wide = Balance.Buildings[kind].Foot.x * 2; int left = payable;
+            while (fence.Count < spots.Count) { var g = Game.Assets.Spawn(Building.ModelOf(kind, Game.Human.Civ, Game.Human.Age), transform); var parts = g.GetComponentsInChildren<Renderer>(); foreach (var r in parts) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; fence.Add((g, parts)); }
+            for (int i = 0; i < fence.Count; i++) { bool on = i < spots.Count && !spots[i].Stands; fence[i].go.SetActive(on); if (!on) continue; var s = spots[i]; bool fine = s.Problem == null && left-- > 0; fence[i].go.transform.SetPositionAndRotation(s.At, s.Turn); fence[i].go.transform.localScale = new Vector3(s.Length / wide, 1, 1); foreach (var r in fence[i].parts) r.sharedMaterials = Enumerable.Repeat(fine ? good : bad, r.sharedMaterials.Length).ToArray(); }
+        }
+        /// <summary>Those who are selected, or the ones closest by who have the least to do.</summary>
+        List<Villager> Builders(Vector3 near, int count) { var men = SelectedVillagers.Where(v => !v.IsHunter).ToList(); return men.Count > 0 ? men : Game.Human.Villagers.Where(v => v.Present && !v.IsHunter).OrderBy(v => v.IsIdle ? 0 : 1 + v.Errands.Count).ThenBy(v => Game.Flat(v.transform.position, near)).Take(count).ToList(); }
+
+        /// <summary>Gates jump onto a straight wall, towers to where two pieces meet.</summary>
+        void UpdateGate(Vector3 point)
+        {
+            if (Keyboard.current.rKey.wasPressedThisFrame) ghostTurn += 45; var me = Game.Human; var kind = Placing.Value; var info = Balance.Buildings[kind]; ghostPoint = Game.Map.OnGround(point); var away = me.Home ? ghostPoint - me.Home.transform.position : Vector3.forward; away.y = 0; var turn = Quaternion.LookRotation(away.sqrMagnitude > 1 ? away : Vector3.forward) * Quaternion.Euler(0, ghostTurn, 0);
+            bool snapped = Game.SnapToWall(me, kind, ref ghostPoint, ref turn, out float length), valid = Game.CanPlaceWall(me, kind, ghostPoint, turn, length, out var reason); float wide = info.Foot.x * 2; ghostPoint.y = Game.WallLevel(kind, ghostPoint, turn, length > 0 ? length : wide); ghost.transform.SetPositionAndRotation(ghostPoint, turn); ghost.transform.localScale = new Vector3(length > 0 ? length / wide : 1, 1, 1);
+            if (valid != ghostValid) Paint(valid); PlacementHint = !valid ? reason : info.Part == WallPart.Gate ? snapped ? "Click to put the gate into this wall" : "Click to build. On a straight wall it takes the place of two pieces. R to rotate" : snapped ? "Click to build the tower on this wall" : "Click to build. It can also stand where two pieces of a wall meet. R to rotate";
+        }
         void PlaceShoreGhost(Vector3 point)
         {
             if ((point - lastSearch).sqrMagnitude > 1) { lastSearch = point; shoreFound = Game.Map.FindShoreSite(point, 18, out shore, out shoreTurn); }
@@ -114,7 +146,7 @@ namespace HearthAndDominion
                 }
                 return;
             }
-            if (Balance.AtShore(Placing.Value)) { PlaceShoreGhost(point); return; }
+            if (Balance.AtShore(Placing.Value)) { PlaceShoreGhost(point); return; } if (Balance.Buildings[Placing.Value].Part != WallPart.None) { UpdateGate(point); return; }
             if (Keyboard.current.rKey.wasPressedThisFrame) ghostTurn += 45;
             cleared = 0; var kind = Placing.Value; ghostPoint = Game.Map.OnGround(point); bool valid = Game.CanPlace(Game.Human, kind, ghostPoint, Turn(ghostPoint), out var reason);
             if (!valid && Game.WhyNot(Game.Human, kind) == null && Game.Human.Stock.Has(Balance.Buildings[kind].Cost)) // slide to the closest free place, a landmark further than a hut
@@ -188,9 +220,9 @@ namespace HearthAndDominion
             }
             if (enemy || entity is Animal)
             {
-                bool any = false; var at = entity.transform.position; string foe = entity.Title.ToLowerInvariant(); foreach (var f in Own<Fighter>()) if (f.Info.Attack > 0 && Game.CanFight(f, entity)) { Game.Orders.Give(f, new Errand { Deed = Deed.Attack, Who = entity, At = at, Text = $"attack the {foe}" }, queue); any = true; }
+                bool any = false; var at = entity.transform.position; string foe = entity.Title.ToLowerInvariant(); foreach (var f in Own<Fighter>()) if (f.Info.Attack > 0 && Game.CanFight(f, entity) || f.Info.Docks && building && building.Info.Walk > 0) { Game.Orders.Give(f, new Errand { Deed = Deed.Attack, Who = entity, At = at, Text = $"attack the {foe}" }, queue); any = true; }
                 foreach (var v in SelectedVillagers) if (Game.CanFight(v, entity)) { Game.Orders.Give(v, new Errand { Deed = Deed.Attack, Who = entity, At = at, Text = entity is Animal ? $"hunt the {foe}" : $"fight the {foe}" }, queue); any = true; } foreach (var m in Own<Monk>()) if (entity is Unit target && (queue ? Monk.CanConvert(target) : true) && Game.Orders.Give(m, new Errand { Deed = Deed.Attack, Who = target, At = at, Text = $"preach to the {foe}" }, queue)) any = true;
-                if (any) ShowMarker(entity.transform.position); else Hud.Toast(entity is Animal || land.Count == 0 ? "They cannot do that." : "They cannot reach it. Bring them there by ship."); return;
+                if (any) ShowMarker(entity.transform.position); else Hud.Toast(land.Exists(u => u.Info.Breaks) && !building ? "Rams only break walls and buildings." : land.Exists(u => u.Info.Docks) ? "A siege tower needs a wall of stone to lean on." : land.Exists(u => u.Info.Near > 0 && entity.Distance(u.transform.position) < u.Info.Near) ? "Too close to shoot." : entity is Animal || land.Count == 0 ? "They cannot do that." : "They cannot reach it. Bring them there by ship."); return;
             }
             if (ships.Count > 0 && land.Count == 0 && Ship.IsHarbour(building) && building.Owner == me && !ships.Exists(s => s.Passengers.Count > 0) && ships.Exists(s => s.Loaded > 0)) // goods go ashore at the Hearth or a Dock
             {
@@ -209,6 +241,7 @@ namespace HearthAndDominion
                 else if (entity is Unit { Life: < 1 } hurt && hurt is not Ship) { foreach (var m in monks) if (m != hurt) { Game.Orders.Give(m, new Errand { Deed = Deed.Heal, Who = hurt, At = hurt.transform.position, Text = $"heal the {hurt.Title.ToLowerInvariant()}" }, queue); rest.Remove(m); } }
                 else if (building && building.Info.Prayers && building.Complete) { foreach (var m in monks) if (Game.Orders.Give(m, new Errand { Deed = Deed.Pray, Who = building, At = building.transform.position, Text = "pray" }, queue)) rest.Remove(m); if (rest.Count == monks.Count) Hud.Toast($"Only {Balance.PrayerPlaces} can pray here at once."); }
             }
+            if (building && building.Owner == me && building.Complete && building.Info.Walk > 0) { foreach (var u in land) if (u.CanMan) { Send(u, building); rest.Remove(u); workers.Remove(u as Villager); } if (rest.Count == 0) { ShowMarker(building.transform.position); return; } void Send(Unit u, Building wall) => Game.Orders.Give(u, new Errand { Deed = Deed.Man, Who = wall, At = wall.transform.position, Text = "climb the wall" }, queue); }
             if (workers.Count > 0 && node) {
                 var spot = node.transform.position; var sort = node.Kind; foreach (var v in workers) { rest.Remove(v); if (v.IsHunter && !node.IsCarcass) Hud.Toast("Hunters only hunt."); else Game.Orders.Give(v, new Errand { Deed = Deed.Gather, Node = node, Kind = sort, At = spot, Text = Verb(node) }, queue); } ShowMarker(spot);
             }
@@ -217,6 +250,15 @@ namespace HearthAndDominion
             if (rest.Count == 0 || ground is not { } p) return;
             if (Game.Map.HeightAt(p) > .5f && !Game.SameLand(p, queue ? rest[0].PlanEnd : rest[0].transform.position) && Game.Map.Nav.IsWalkable(p)) { Hud.Toast("Another island. Take a ship: right click it to go on board."); return; } March(rest, p, fight, queue); ShowMarker(p);
         }
+
+        /// <summary>All selected archers climb the closest walls.</summary>
+        public void ManWalls()
+        {
+            int sent = 0; var walls = Game.Human.Buildings.Where(b => b.Complete && b.Info.Walk > 0).ToList(); if (walls.Count == 0) { Hud.Toast("You have no wall of stone to stand on."); return; } foreach (var u in Own<Unit>().Where(u => u.CanMan && !u.Bound).ToList()) { Building best = null; float bd = 220; foreach (var w in walls) { float d = Game.Flat(w.transform.position, u.transform.position); if (d < bd && Game.SameLand(w.transform.position, u.transform.position)) { bd = d; best = w; } } if (best) { sent++; Game.Orders.Give(u, new Errand { Deed = Deed.Man, Who = best, At = best.transform.position, Text = "climb the wall" }, false); } } Hud.Toast(sent > 0 ? "They climb the walls." : "There is no wall close by.");
+        }
+        float razeAt = -9; int razing;
+        /// <summary>Asks once, and tears down on the second time.</summary>
+        public void RazeSelected() { var mine = Own<Building>().Where(b => b.Kind != BuildingKind.Hearth).ToList(); if (mine.Count == 0) return; if (Time.unscaledTime - razeAt > 3.5f || razing != mine[0].Id) { razeAt = Time.unscaledTime; razing = mine[0].Id; Hud.Toast($"Press again to tear down {(mine.Count > 1 ? mine.Count + " buildings" : "the " + mine[0].Title)}."); return; } razeAt = -9; foreach (var b in mine) Game.Orders.Raze(b); }
 
         /// <summary>Every selected ship brings its goods to the closest harbour.</summary>
         public void UnloadSelected() { bool any = false, goods = false; foreach (var s in Own<Ship>()) { if (s.Loaded <= 0) continue; goods = true; any |= Game.Orders.Unload(s); } Hud.Toast(any ? "The goods go ashore at the closest harbour." : goods ? "There is no harbour to unload at." : "The hold is empty."); }
@@ -235,8 +277,8 @@ namespace HearthAndDominion
         public void March(List<Unit> units, Vector3 to, bool fight, bool queue = false)
         {
             if (units.Count == 0) return; if (units.Count == 1) { Send(units[0], to, null); return; }
-            var mid = units.Aggregate(Vector3.zero, (s, u) => s + (queue ? u.PlanEnd : u.transform.position)) / units.Count; var front = to - mid; front.y = 0; front = front.sqrMagnitude > 4 ? front.normalized : Vector3.forward; var side = new Vector3(front.z, 0, -front.x); float gap = units[0] is Ship ? 17 : units.Exists(u => u.Info.Legs == 4) ? 3.4f : 2.5f, pace = units.Min(u => u.Info.Speed);
-            int wide = Mathf.CeilToInt(Mathf.Sqrt(units.Count * 1.8f)); var order = units.OrderBy(u => u is Monk or Villager ? 2 : u.Class == UnitClass.Ranged ? 1 : 0).ToList();
+            var mid = units.Aggregate(Vector3.zero, (s, u) => s + (queue ? u.PlanEnd : u.transform.position)) / units.Count; var front = to - mid; front.y = 0; front = front.sqrMagnitude > 4 ? front.normalized : Vector3.forward; var side = new Vector3(front.z, 0, -front.x); float gap = units[0] is Ship ? 17 : units.Exists(u => u.Class == UnitClass.Siege) ? 5.5f : units.Exists(u => u.Info.Legs == 4) ? 3.4f : 2.5f, pace = units.Min(u => u.Info.Speed);
+            int wide = Mathf.CeilToInt(Mathf.Sqrt(units.Count * 1.8f)); var order = units.OrderBy(u => u.Class == UnitClass.Siege ? 3 : u is Monk or Villager ? 2 : u.Class == UnitClass.Ranged ? 1 : 0).ToList();
             for (int row = 0; row * wide < order.Count; row++) { var line = order.Skip(row * wide).Take(wide).OrderBy(u => Vector3.Dot(u.transform.position - mid, side)).ToList(); for (int i = 0; i < line.Count; i++) { var p = to + side * ((i - (line.Count - 1) / 2f) * gap) - front * (row * gap); if (line[i] is not Ship && !Game.Map.Nav.IsWalkable(p)) p = to; Send(line[i], p, pace); } }
             void Send(Unit u, Vector3 p, float? speed) => Game.Orders.Give(u, new Errand { Deed = Deed.Walk, At = p, Fight = fight, Pace = speed, Text = u is Ship ? "sail" : fight && u is Fighter ? "march and attack" : "walk" }, queue);
         }
@@ -254,13 +296,13 @@ namespace HearthAndDominion
             if (Hud.Blocking) { pressed = false; DragBox = null; return; }
             var mouse = m.position.ReadValue(); bool overUi = Hud.IsPointerOver(mouse), ctrl = k.ctrlKey.isPressed, alt = k.altKey.isPressed, shift = k.shiftKey.isPressed;
             if (k.hKey.wasPressedThisFrame) SelectHearth(); if (k.periodKey.wasPressedThisFrame) SelectIdleVillager(); if (k.tKey.wasPressedThisFrame) SelectArmy(); if (k.pKey.wasPressedThisFrame) Hud.TogglePause(); if (k.spaceKey.wasPressedThisFrame) { if (Selection.Count > 0) Rig.Focus(Selection[0].transform.position); else if (Game.LastAlarm is { } a) Rig.Focus(a); }
-            if (k.zKey.wasPressedThisFrame && Game.LastAlarm is { } danger) Rig.Focus(danger); if (k.fKey.wasPressedThisFrame && Own<Fighter>().Any(f => f.Info.Attack > 0)) StartAiming(Aim.AttackMove); if (k.gKey.wasPressedThisFrame && Own<Soldier>().Any()) HoldSelected(); if (k.xKey.wasPressedThisFrame) StopSelected();
+            if (k.zKey.wasPressedThisFrame && Game.LastAlarm is { } danger) Rig.Focus(danger); if (k.fKey.wasPressedThisFrame && Own<Fighter>().Any(f => f.Info.Attack > 0)) StartAiming(Aim.AttackMove); if (k.gKey.wasPressedThisFrame && Own<Soldier>().Any()) HoldSelected(); if (k.xKey.wasPressedThisFrame) StopSelected(); if (k.deleteKey.wasPressedThisFrame) RazeSelected();
             for (int i = 0; i < 9; i++) if (k[Key.Digit1 + i].wasPressedThisFrame) { if (ctrl) { groups[i] = Selection.Where(e => e.Owner == Game.Human).ToArray(); if (groups[i].Length > 0) Hud.Toast($"Group {i + 1} saved. Alt+{i + 1} selects it."); } else if (alt) { if (groups[i] is { } g && g.Any(e => e.Here())) { bool again = Selection.Count > 0 && Selection.All(g.Contains); Select(g); if (again) Rig.Focus(Selection[0].transform.position); } } else Hud.Trigger(shift ? i + 9 : i); }
 
             if (Aiming != Aim.None) { UpdateAim(mouse, overUi, m, shift); pressed = false; DragBox = null; return; }
             if (Placing != null)
             {
-                bool hit = GroundPoint(mouse, out var p); UpdateGhost(hit && !overUi, p);
+                bool hit = GroundPoint(mouse, out var p); if (Balance.Buildings[Placing.Value].Part == WallPart.Piece) { UpdateWall(hit && !overUi, p, mouse, m, shift); pressed = false; DragBox = null; return; } UpdateGhost(hit && !overUi, p);
                 if (m.rightButton.wasPressedThisFrame) StopPlacing(); else if (m.leftButton.wasPressedThisFrame && !overUi) ConfirmPlacement(shift);
                 pressed = false; DragBox = null; return;
             }

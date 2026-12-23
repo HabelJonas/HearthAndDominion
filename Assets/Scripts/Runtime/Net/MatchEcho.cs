@@ -5,7 +5,7 @@ using UnityEngine;
 namespace HearthAndDominion
 {
     /// <summary>What can happen in a match, as a friend's computer hears about it. Zero ends the list.</summary>
-    enum Told : byte { Nothing, Unit, Beast, House, Source, Decor, Crate, CrateLeft, Used, Dead, Gone, Won, Blow, Shot, Toss, Blessing, Till, Say, Popup, Alarm, Ended }
+    enum Told : byte { Nothing, Unit, Beast, House, Source, Decor, Crate, CrateLeft, Used, Dead, Gone, Won, Blow, Shot, Toss, Blessing, Till, Say, Popup, Alarm, Ended, Razed }
 
     /// <summary>
     /// Runs beside the match of the host and tells a friend's computer about it, about 14 times a second: everything that happened since the last time, who moved where, and whatever has changed.
@@ -30,7 +30,7 @@ namespace HearthAndDominion
             int look = 0; if (u is Animal a) { int herd = game.Herds.IndexOf(a.Herd); if (herd < 0) return; var b = On(Told.Beast); b.Number(u.Id); b.Number(herd); b.Spot(u.transform.position); return; }
             for (int i = 0; i < Civilization.All.Length; i++) if (ReferenceEquals(Civilization.All[i][u.Kind], u.Info)) look = i; var w = On(Told.Unit); w.Number(u.Id); w.Byte(u.Owner.Index); w.Byte((int)u.Kind); w.Byte(look); w.Spot(u.transform.position);
         }
-        public void Born(Building b, float level) { var w = On(Told.House); w.Number(b.Id); w.Byte(b.Owner.Index); w.Byte((int)b.Kind); w.Vector(b.transform.position); w.Float(b.transform.eulerAngles.y); w.Float(level); }
+        public void Born(Building b, float level) { var w = On(Told.House); w.Number(b.Id); w.Byte(b.Owner.Index); w.Byte((int)b.Kind); w.Vector(b.transform.position); w.Float(b.transform.eulerAngles.y); w.Float(level); w.Float(b.Length); }
         public void Born(ResourceNode n) { Know(n); var w = On(Told.Source); w.Number(n.Id); w.Text(n.Spawn.Model); w.Byte((int)n.Kind); w.Vector(n.Spawn.Position); w.Float(n.Spawn.Amount); w.Float(n.Growth); }
         public void Know(ResourceNode n) => n.Sent = n.Rounded;
         public void Born(DecorSpawn d) { var w = On(Told.Decor); w.Text(d.Model); w.Vector(d.Position); w.Float(d.Size); w.Float(d.Turn); }
@@ -38,6 +38,7 @@ namespace HearthAndDominion
         public void Left(Flotsam f) { var w = On(Told.CrateLeft); w.Number(f.Id); w.Number(Mathf.Max(0, f.Amount)); }
         public void Used(ResourceNode n) => On(Told.Used).Number(n.Id);
         public void Dead(Entity e) { var w = On(Told.Dead); w.Number(e.Id); w.Number(e is Animal { Carcass: { } meat } && meat ? meat.Id : 0); tracks.Remove(e.Id); }
+        public void Razed(Building b) { On(Told.Razed).Who(b); tracks.Remove(b.Id); }
         public void Gone(Unit u) { On(Told.Gone).Number(u.Id); tracks.Remove(u.Id); }
         public void Won(Unit u, Player to) { var w = On(Told.Won); w.Number(u.Id); w.Byte(to.Index); }
         public void Blow(Unit from, Entity t, bool wide, bool charge) { var w = On(Told.Blow); w.Who(from); w.Who(t); w.Byte((wide ? 1 : 0) | (charge ? 2 : 0)); }

@@ -66,6 +66,7 @@ namespace HearthAndDominion
             float s = Mathf.Sin(phase * Mathf.PI * 2) * go, c = Mathf.Cos(phase * Mathf.PI * 2) * go, y = p.Hip.y, r = run * go; if (rides) y = 0;
             switch (m.Load)
             {
+                case "Push": float crank = clock * 5.5f, still = 1 - go; p.HandR = new(.27f, 1.12f + y + Mathf.Sin(crank) * .17f * still, .56f + Mathf.Cos(crank) * .15f * still + s * .03f); p.HandL = new(-.27f, 1.12f + y - Mathf.Sin(crank) * .17f * still, .56f - Mathf.Cos(crank) * .15f * still - s * .03f); p.ElbowR = new(.7f, -.5f, -.4f); p.ElbowL = new(-.7f, -.5f, -.4f); p.Chest.y *= .3f; p.Chest.x += 8 + 13 * go; p.HipTurn.x += 6 * go; return;
                 case "LoadWood": p.HandR = new(.4f, 1.72f + y, .3f); p.ElbowR = new(.9f, -.3f, .1f); p.Chest += new Vector3(2, 0, -4); p.Chest.y *= .5f; return;
                 case "LoadWater": p.HandR = new(.62f, 1.56f + y, .06f); p.HandL = new(-.62f, 1.56f + y, .06f); p.ElbowR = new(.3f, -1, .2f); p.ElbowL = new(-.3f, -1, .2f); p.Chest.y *= .35f; p.Chest.x += 3; return;
                 case "LoadFood" or "LoadStone" or "LoadGold": bool heavy = m.Load != "LoadFood"; float low = heavy ? .92f : 1; p.HandR = new(.3f, low + y, .4f + c * .01f); p.HandL = new(-.3f, low + y, .4f - c * .01f); p.ElbowR = new(.6f, -.3f, -.7f); p.ElbowL = new(-.6f, -.3f, -.7f); p.Chest.y *= .35f; p.Chest.x -= heavy ? 9 : 5; p.HipTurn.x -= heavy ? 3 : 0; return;
@@ -114,7 +115,7 @@ namespace HearthAndDominion
         void Hold(in Mood m, in Pose p)
         {
             string tool = m.Tool, arms = act == Act.Throw && round is > .3f and < .95f ? null : m.Weapon; bool busy = tool != null || m.Load != null || act is Act.Pray or Act.Berries or Act.Haul; string r = tool != null ? InLeft(tool) ? null : tool : busy || InLeft(arms) ? null : arms, l = tool != null && InLeft(tool) ? tool : !busy && InLeft(arms) ? arms : null;
-            Give(ref right, ref rightName, r, SizeOf(r)); Give(ref left, ref leftName, l, SizeOf(l)); Give(ref back, ref backName, busy && arms == "Bow" ? "Bow" : null, .85f); Give(ref load, ref loadName, m.Load);
+            Give(ref right, ref rightName, r, SizeOf(r)); Give(ref left, ref leftName, l, SizeOf(l)); Give(ref back, ref backName, busy && arms == "Bow" ? "Bow" : null, .85f); Give(ref load, ref loadName, m.Load == "Push" ? null : m.Load);
         }
 
         void Things(in Mood m, in Pose p)

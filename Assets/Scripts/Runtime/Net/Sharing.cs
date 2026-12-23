@@ -41,12 +41,12 @@ namespace HearthAndDominion
         const int MostErrands = 30;
         internal override void Write(Wire w, Player viewer)
         {
-            base.Write(w, viewer); w.Float(this is Monk ? 0 : struckAt); w.Number(blows); w.Who(Aboard); w.Who(boarding); w.Bool(IsMoving); if (IsMoving) w.Spot(Destination);
+            base.Write(w, viewer); w.Float(this is Monk ? 0 : struckAt); w.Number(blows); w.Who(Aboard); w.Who(boarding); w.Bool(IsMoving); if (IsMoving) w.Spot(Destination); w.Byte((int)rung | (bound ? 8 : 0)); if (rung != Rung.Ground || bound) { w.Who(Wall); w.Who(bound); w.Byte(place); w.Who(bridge); }
             int n = Owner == viewer ? Mathf.Min(Errands.Count, MostErrands) : 0; w.Number(n); for (int i = 0; i < n; i++) Errands[i].Write(w);
         }
         internal override void Read(Wire r)
         {
-            base.Read(r); struckAt = r.Float(); blows = r.Number(int.MaxValue, "blows"); var ship = r.Who<Ship>(Game); var ahead = r.Who<Ship>(Game); path.Clear(); next = 0; if (r.Bool()) path.Add(r.Spot());
+            base.Read(r); struckAt = r.Float(); blows = r.Number(int.MaxValue, "blows"); var ship = r.Who<Ship>(Game); var ahead = r.Who<Ship>(Game); path.Clear(); next = 0; if (r.Bool()) path.Add(r.Spot()); int f = r.Byte(); var was = rung; rung = (Rung)Mathf.Min(f & 7, (int)Rung.Over); Building on = null, to = null; if (rung != Rung.Ground || (f & 8) != 0) { on = r.Who<Building>(Game); to = r.Who<Building>(Game); place = r.Byte(); bridge = r.Who<Soldier>(Game); } else bridge = null; Wall = on; if (bound != to) { if (bound) bound.Release(this); bound = to; } if (bound) bound.Expect(this); if (rung == Rung.Top && was != Rung.Top && Wall) { var p = transform.position; p.y = Wall.Top; transform.position = p; }
             if (ship != Aboard) { if (Aboard) { Aboard.Passengers.Remove(this); Aboard = null; transform.SetParent(Game.transform, true); transform.localScale = Vector3.one; } if (ship) ship.TakeAboard(this); }
             boarding = ahead; Errands.Clear(); for (int n = r.Number(MostErrands, "orders"); n > 0; n--) Errands.Add(Errand.Read(r, Game));
         }
@@ -82,13 +82,13 @@ namespace HearthAndDominion
 
     public abstract partial class Fighter
     {
-        internal override void Write(Wire w, Player viewer) { base.Write(w, viewer); w.Byte((int)order | (Holds ? 8 : 0)); w.Who(foe); }
-        internal override void Read(Wire r) { base.Read(r); int f = r.Byte(); order = (Order)(f & 3); Holds = (f & 8) != 0; foe = r.Who<Entity>(Game); }
+        internal override void Write(Wire w, Player viewer) { base.Write(w, viewer); w.Byte((int)order | (Holds ? 8 : 0)); w.Who(foe); w.Who(breach); }
+        internal override void Read(Wire r) { base.Read(r); int f = r.Byte(); order = (Order)(f & 3); Holds = (f & 8) != 0; foe = r.Who<Entity>(Game); breach = r.Who<Building>(Game); }
     }
     public sealed partial class Soldier
     {
-        internal override void Write(Wire w, Player viewer) { base.Write(w, viewer); w.Byte(neighbours); }
-        internal override void Read(Wire r) { base.Read(r); neighbours = r.Byte(); }
+        internal override void Write(Wire w, Player viewer) { base.Write(w, viewer); w.Byte(neighbours); if (Info.Docks) { w.Who(Docked); w.Who(berth); w.Bool(Lowers); } }
+        internal override void Read(Wire r) { base.Read(r); neighbours = r.Byte(); if (Info.Docks) { Docked = r.Who<Building>(Game); berth = r.Who<Building>(Game); lowered = r.Bool() ? 1 : 0; } }
     }
 
     public sealed partial class Monk
@@ -150,7 +150,7 @@ namespace HearthAndDominion
         {
             float before = Life; base.Read(r); bool done = r.Bool(); float part = Mathf.Min(1, r.Short() / 1000f); if (part != Progress) { Progress = part; ShowProgress(); }
             if (done) { BuiltAt = r.Float(); int make = r.Byte(); if (make > Balance.Upgrades.Count) throw new InvalidDataException("improvement"); Making = make == 0 ? null : (Upgrade)(make - 1); MakeProgress = r.Byte() / 200f; TrainProgress = r.Byte() / 200f; Queue.Clear(); for (int n = r.Number(Balance.MaxQueue, "queue"); n > 0; n--) Queue.Add(r.Pick<UnitKind>()); RallyNode = r.Source(Game); RallyPoint = r.Bool() ? Game.Map.OnGround(r.Spot()) : null; }
-            if (done && !Complete) { Complete = true; if (Shown) Game.Effects.Dust(transform.position, Info.Foot.x, 14, 1.8f); Furnish(); Smoke(); ShowBanner(); Owner.Recount(); } if (Life != before) ShowFire();
+            if (done && !Complete) { Complete = true; if (Shown) Game.Effects.Dust(transform.position, Foot.X, IsWall ? 7 : 14, 1.8f); Furnish(); Smoke(); ShowBanner(); Owner.Recount(); } if (Life != before) ShowFire();
         }
         internal void Expect(Villager v) => builders[v] = -1;
         internal void Kneel(Monk m) { if (!praying.Contains(m)) praying.Add(m); }

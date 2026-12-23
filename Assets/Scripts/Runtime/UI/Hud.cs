@@ -133,7 +133,17 @@ namespace HearthAndDominion
         }
 
         static string Signed(float v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
-        static string StatsOf(Entity e) => e is Unit u ? $"Health {Mathf.CeilToInt(u.Health)}/{u.MaxHealth:0}" + (u.Info.Attack > 0 && u.Class != UnitClass.Civilian || u.Kind == UnitKind.Hunter && u is Villager ? $"\u00b7 Attack {Signed(u.Attack)}{(u.Reach > 6 ? $" \u00b7 Range {u.Reach:0}" : "")}".Insert(0, " ") : "") + (u.IsSoldier || u is Ship ? $"\nArmor {Signed(u.Armor(false))}, against arrows {Signed(u.Armor(true))}" : "") : $"Health {Mathf.CeilToInt(e.Health)}/{e.MaxHealth:0}" + (e is Building { Arrows: > 0 } b ? $" \u00b7 {b.Arrows} arrow{(b.Arrows == 1 ? "" : "s")}" : "");
+        static string StatsOf(Entity e)
+        {
+            string s = $"Health {Mathf.CeilToInt(e.Health)}/{e.MaxHealth:0}"; const string dot = " \u00b7 ";
+            if (e is Unit u)
+            {
+                if (u.Info.Attack > 0 && u.Class != UnitClass.Civilian || u.Kind == UnitKind.Hunter && u is Villager) s += $"{dot}Attack {Signed(u.Attack)}{(u.Info is { BonusAgainst: UnitClass.Building, Bonus: > 1 } ? $", {u.Attack * u.Info.Bonus:0} on buildings" : "")}{(u.Reach > 6 ? $"{dot}Range {u.Reach:0}" : "")}";
+                return s + (u.IsSoldier || u is Ship ? $"\nArmor {Signed(u.Armor(false))}, against arrows {Signed(u.Armor(true))}" : "");
+            }
+            if (e is not Building b) return s; if (b.Info.Arm is { } arm) s += $"{dot}{arm.Text}: {arm.Attack:0} every {arm.Seconds:0.#} s\nRange {(arm.Near > 0 ? $"{arm.Near:0} to " : "")}{arm.Range:0}"; else if (b.Arrows > 0) s += $"{dot}{b.Arrows} arrow{(b.Arrows == 1 ? "" : "s")}{(b.Info.Stone ? $"\nRange {Balance.ArrowRange:0}" : "")}";
+            return s + (b.IsWall ? $"{(s.Contains('\n') ? dot : "\n")}Armor {Signed(b.Armor(false))}, against arrows {Signed(b.Armor(true))}" : "");
+        }
 
         void RefreshSelection()
         {
@@ -156,7 +166,7 @@ namespace HearthAndDominion
                     else if (b.Queued > 0) { progress = b.TrainProgress; text = b.HousingFull ? "Build a house to make room" : $"{me.Info(b.Queue[0]).Name} in training, {b.Queued} in queue"; }
                     else if (b.Making is { } u) { progress = b.MakeProgress; text = $"Working on {Balance.Upgrades[u].Name}"; }
                     else if (b.Info.Prayers) text = $"{b.Praying}/{Balance.PrayerPlaces} praying here{(b.Relics.Count > 0 ? $", {b.Relics.Count} relic{(b.Relics.Count == 1 ? "" : "s")}" : "")}"; else if (b.Kind == BuildingKind.ForesterLodge) text = $"{b.TreesAround} trees around. New ones are planted and grow by themselves";
-                    else if (b.Source) text = $"{b.Source.Workers}/{b.Source.Slots} villagers working here"; else if (b.Kind == BuildingKind.Hearth) text = "Right click a resource to set where new villagers go"; else if (b.Trains.Any()) text = "Right click to set where new troops gather"; break;
+                    else if (b.Info.Walk > 0) text = $"{b.Guards.Count(g => g.Here() && g.OnTop)}/{b.Posts} archers on top. Select archers and right click the wall to send them up"; else if (b.Source) text = $"{b.Source.Workers}/{b.Source.Slots} villagers working here"; else if (b.Kind == BuildingKind.Hearth) text = "Right click a resource to set where new villagers go"; else if (b.Trains.Any()) text = "Right click to set where new troops gather"; break;
                 default: return;
             }
             if (mine && !many && list[0] is Unit { Errands: { Count: > 0 } later }) text += $"\nThen: {string.Join(", ", later.Take(3).Select(e => e.Text))}{(later.Count > 3 ? $" and {later.Count - 3} more" : "")}";
@@ -200,14 +210,15 @@ namespace HearthAndDominion
             if (c.SelectedVillagers.Any(v => !v.IsHunter) && c.Selection.All(e => e is Villager))
             {
                 void Site(BuildingKind kind, Age? need) { var i = Balance.Buildings[kind]; Action(me.Civ.NameOf(kind), i.Description, IconOf(kind, me), i.Cost, () => Game.WhyNot(me, kind), () => c.StartPlacing(kind), "", need); }
-                Group("Build"); foreach (var kind in Balance.BuildMenu) if (Balance.Buildings[kind].Age <= me.Age) Site(kind, null); Group($"Next age: choose one", "gold");
+                Group("Build"); foreach (var kind in Balance.BuildMenu) if (Balance.Buildings[kind].Age <= me.Age && !Balance.Military(kind)) Site(kind, null); Group("Army"); foreach (var kind in Balance.BuildMenu) if (Balance.Buildings[kind].Age <= me.Age && Balance.Military(kind)) Site(kind, null); Group("Walls and towers"); foreach (var kind in Balance.WallMenu) if (Balance.Buildings[kind].Age <= me.Age) Site(kind, null); Group($"Next age: choose one", "gold");
                 if (me.NextAge != me.Age) foreach (var kind in me.LandmarksFor(me.NextAge)) { var i = Balance.Buildings[kind]; Action(i.Name, $"Landmark: brings you to the {Balance.AgeName(i.Age)}. {i.Description} You can build only one landmark for each age.", IconOf(kind, me), i.Cost, () => Game.WhyNot(me, kind), () => c.StartPlacing(kind), "landmark", null, () => me.LandmarkInWork is { } work ? work.Kind == kind ? "In work" : "Not now" : me.People < i.People ? $"{i.People} people" : null); }
-                for (var later = me.Age + 1; later <= Age.Dominion; later++) { GroupFor(later); foreach (var kind in Balance.BuildMenu) if (Balance.Buildings[kind].Age == later) Site(kind, later); }
+                for (var later = me.Age + 1; later <= Age.Dominion; later++) { GroupFor(later); foreach (var kind in Balance.BuildMenu.Concat(Balance.WallMenu)) if (Balance.Buildings[kind].Age == later) Site(kind, later); }
             }
-            Group("Orders"); if (c.Own<Fighter>().Any(f => f.Info.Attack > 0)) Action("Attack", "Click a place: they march there and attack everything on the way. Key F, or Ctrl and right click.", "icon-attack", default, () => null, () => c.StartAiming(Aim.AttackMove));
+            Group("Orders"); if (c.Own<Unit>().Any(u => u.CanMan)) Action("Climb the walls", "Archers and hunters go up the closest wall of stone. From there they shoot further and are hard to hit. A right click on one wall does the same.", "icon-man", default, () => me.Buildings.Any(w => w.Complete && w.Info.Walk > 0) ? null : "Build a wall of stone first", c.ManWalls); if (c.Own<Fighter>().Any(f => f.Info.Attack > 0)) Action("Attack", "Click a place: they march there and attack everything on the way. Key F, or Ctrl and right click.", "icon-attack", default, () => null, () => c.StartAiming(Aim.AttackMove));
             if (c.Own<Ship>().Any(s => s.Passengers.Count > 0)) Action("Land", "Choose a place on land. The ship finds the closest shore and everybody goes ashore. A right click on land does the same.", "icon-unload", default, () => null, () => c.StartAiming(Aim.Land));
             if (c.Own<Ship>().Any() && me.Home) Action("Unload", "Sails to the closest Hearth or Dock and carries all goods ashore. A right click on a harbour does the same, and a ship that lies at anchor there unloads by itself.", "icon-cart", default, () => c.Own<Ship>().All(s => s.Loaded < 1) ? "The hold is empty" : null, c.UnloadSelected);
             if (c.Own<Soldier>().Any()) Action("Hold", "They stay where they are and fight only what comes close. Key G.", "icon-hold", default, () => null, c.HoldSelected);
+            if (c.Selection.All(e => e is Building { Kind: not BuildingKind.Hearth })) Action("Tear down", "Press twice, and it is gone. Half of what it cost comes back. Key Delete.", "icon-raze", default, () => null, c.RazeSelected);
             if (first is Fighter or Monk) Action("Stop", "Drop everything. Key X.", "icon-stop", default, () => null, c.StopSelected);
         }
 
@@ -220,7 +231,7 @@ namespace HearthAndDominion
         void Mark(ActionItem a)
         {
             var me = Game.Human; bool early = a.Need > me.Age, no = !a.Done && !early && a.WhyNot() != null, poor = !a.Done && !early && !me.Stock.Has(a.Cost); var e = a.Button; e.EnableInClassList("early", early); e.EnableInClassList("done", a.Done); e.EnableInClassList("off", no); e.EnableInClassList("poor", poor && !no);
-            string tag = a.Done ? "Done" : early ? "Age " + Balance.Roman(a.Need.Value) : a.Note?.Invoke() ?? ""; a.Tag.text = tag; Show(a.Tag, tag != "");
+            string tag = a.Done ? "Done" : early ? "Age " + Balance.Roman(a.Need.Value) : a.Note?.Invoke() ?? ""; a.Tag.text = tag; Show(a.Tag, tag != "" && !early);
             string lacking = poor ? string.Join(",", Balance.Resources.Where(k => me.Stock[k] < a.Cost[k])) : ""; if (lacking == a.Lacking) return; a.Lacking = lacking; a.Lacks.Clear(); if (poor) foreach (var k in lacking.Split(',')) Picture(a.Lacks, "icon-" + k.ToLowerInvariant());
         }
 
