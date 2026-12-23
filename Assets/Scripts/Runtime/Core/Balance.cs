@@ -9,24 +9,29 @@ namespace HearthAndDominion
     public enum BuildingKind
     {
         Hearth, House, Well, Storehouse, FisherHut, ForesterLodge, HunterLodge, Workshop, Lookout, Farm, Barracks, ArcheryRange, Dock, Smithy, Stable, Temple,
-        Palatinate, Corvey, Marksburg, Kontor, Armoury, CologneCathedral, AachenCathedral, SwanCastle, Agora, Delphi, LionGate, Pharos, Theatre, Parthenon, Colossus, ZeusOlympia
+        Palatinate, Corvey, Marksburg, Kontor, Armoury, CologneCathedral, AachenCathedral, SwanCastle, Agora, Delphi, LionGate, Pharos, Theatre, Parthenon, Colossus, ZeusOlympia,
+        Palisade, PalisadeGate, Wall, Gate, ArrowTower, BallistaTower, CatapultTower, FireTower, SiegeWorkshop, Castle
     }
-    public enum UnitKind { Villager, Hunter, Monk, Spearman, Archer, Rider, Champion, Beast, Transport, Warship, Hearthbearer }
-    public enum UnitClass { Civilian, Infantry, Ranged, Cavalry, Myth, Ship, Building, Animal }
+    public enum UnitKind { Villager, Hunter, Monk, Spearman, Archer, Rider, Champion, Beast, Transport, Warship, Hearthbearer, Ram, Ballista, Catapult, SiegeTower }
+    public enum UnitClass { Civilian, Infantry, Ranged, Cavalry, Myth, Ship, Building, Animal, Siege }
+    /// <summary>What a building is in a line of defence. Pieces stand side by side, gates let their own people through, towers stand on the joints.</summary>
+    public enum WallPart { None, Piece, Gate, Tower }
     public enum Upgrade
     {
         Boots, TownWatch, GreatFire, FamilyRooms, Cellars, DeepShaft, Cisterns, Baskets, Handcarts, Nets, Nursery, HuntingBows, GameKeeping, Axes, Picks, Masonry, SteelTools, Spyglass, ArrowSlits, Plough, CropRotation,
-        ShieldWall, Drill, Fletching, FireArrows, Breeding, Stirrups, Blades1, Blades2, Blades3, Armor1, Armor2, Armor3, Devotion, Herbs, Sermons, StrongHulls, BigSails
+        ShieldWall, Drill, Fletching, FireArrows, Breeding, Stirrups, Blades1, Blades2, Blades3, Armor1, Armor2, Armor3, Devotion, Herbs, Sermons, StrongHulls, BigSails,
+        ThickWalls, Battlements, SiegeCraft, Winches
     }
     public enum Blessing { Harvest, Healing, Wrath, Gift, Thunder, Storm }
 
-    /// <summary>What improvements, landmarks and civilizations change. Stats before InfantryArmor multiply, the others add up.</summary>
+    /// <summary>What improvements, landmarks and civilizations change. Most of them multiply, those from InfantryArmor to WallRange add up.</summary>
     public enum Stat
     {
         Work, Wood, Stone, Food, Water, Farm, Fish, Hunt, Carry, Walk, Build, Training, Recruiting, SoldierCost, ResearchCost, ShipSpeed, ShipCost, ShipHealth, InfantryHealth, RiderHealth, RiderSpeed, SoldierHealth, Attack, BuildingHealth, LookoutSight, MealFood, MealWater, Faith, Healing, Converting, Planting, Breeding, ArcherSiege,
-        InfantryArmor, Armor, ArcherRange, ArcherAttack, HuntRange, HouseRoom, HearthArrows, LookoutArrows
+        InfantryArmor, Armor, ArcherRange, ArcherAttack, HuntRange, HouseRoom, HearthArrows, LookoutArrows, WallRange,
+        WallHealth, SiegePower, TowerSpeed
     }
-    public readonly struct Perk { public readonly Stat Stat; public readonly float Value; public Perk(Stat stat, float value) { Stat = stat; Value = value; } public static bool Adds(Stat s) => s >= Stat.InfantryArmor; }
+    public readonly struct Perk { public readonly Stat Stat; public readonly float Value; public Perk(Stat stat, float value) { Stat = stat; Value = value; } public static bool Adds(Stat s) => s is >= Stat.InfantryArmor and <= Stat.WallRange; }
 
     public readonly struct Cost
     {
@@ -40,12 +45,22 @@ namespace HearthAndDominion
     {
         public string Name, Description, Model; public Cost Cost; public float Seconds, Radius, Sight = 32, Health = 600, FootBack; public Vector2 Foot; public int Housing, People, Arrows; public Age Age;
         public ResourceKind[] Stores = System.Array.Empty<ResourceKind>(); public UnitKind[] Trains = System.Array.Empty<UnitKind>(); public Perk[] Perks = System.Array.Empty<Perk>();
-        public bool Landmark, Prayers, Merchants; public float HealRadius, FaithPerSecond, GoldPerSecond;
+        public bool Landmark, Prayers, Merchants; public float HealRadius, FaithPerSecond, GoldPerSecond, Armor = Balance.BuildingArmor, ArrowArmor = Balance.BuildingArrowArmor;
+        /// <summary>Walk: how high people stand on top, 0 when nobody can. Arm: the weapon on the platform of a tower.</summary>
+        public WallPart Part; public float Walk; public TowerArm Arm; public bool Stone;
+        /// <summary>Pieces and gates close the way, towers alone do not.</summary>
+        public bool Closes => Part is WallPart.Piece or WallPart.Gate;
     }
+    /// <summary>A weapon that stands on a tower and turns towards its target.</summary>
+    public sealed class TowerArm { public string Model, Missile, Text; public float Attack, Seconds, Range, Near, Splash, German, Greek; public UnitClass BonusAgainst = UnitClass.Building; public float Bonus = 1; }
 
     public sealed class UnitInfo
     {
-        public string Name, Description, Model; public UnitClass Class; public Cost Cost; public float Seconds, Health, Attack, Interval = 1.5f, Range = 1.8f, Speed = 6.5f, Armor, ArrowArmor, Size = 1.3f, Sight = 34, Bonus = 1, Splash, Charge = 1; public UnitClass BonusAgainst = UnitClass.Building; public Age Age; public int People = 1, Limit, Cargo, Hold;
+        public string Name, Description, Model; public UnitClass Class; public Cost Cost; /// <summary>Near: closer than this it cannot shoot. Windup: seconds from the first movement to the hit.</summary>
+        public float Near, Windup;
+        /// <summary>Breaks: only for walls and buildings. Docks: brings your people over a wall.</summary>
+        public bool Breaks, Docks;
+        public float Seconds, Health, Attack, Interval = 1.5f, Range = 1.8f, Speed = 6.5f, Armor, ArrowArmor, Size = 1.3f, Sight = 34, Bonus = 1, Splash, Charge = 1; public UnitClass BonusAgainst = UnitClass.Building; public Age Age; public int People = 1, Limit, Cargo, Hold;
         // looks: how many legs, how large, and what is in the hand
         public string Weapon, Missile = "Arrow"; public int Legs = 2; public float Scale = 1.35f;
         public bool Shoots => Range > 6;
@@ -82,6 +97,8 @@ namespace HearthAndDominion
         public const float PrayerFaith = .22f, RelicFaith = .12f, RelicGold = .35f, HealPerSecond = 4, HealRange = 14, ConvertSeconds = 7, ConvertRange = 15, ConvertPause = 18; public const int PrayerPlaces = 5;
         // fighting
         public const float SiegeFactor = .55f, BuildingArmor = 4, BuildingArrowArmor = 5, ArrowDamage = 9, ArrowSeconds = 2.2f, ArrowRange = 34, RepairSeconds = 60, AggroRange = 27, LeashRange = 36;
+        // walls: pieces are about 6 m long, and those who stand on top see and shoot further and are hard to hit
+        public const float WallPiece = 6, GateLength = 12, WallReach = 6, WallCover = 5, ClimbSeconds = 1.7f, TumbleDamage = 30; public const int MostPieces = 60;
 
         public static string Unit(ResourceKind k) => k == ResourceKind.Water ? " L" : "";
         public static string NameOf(ResourceKind k) => k == ResourceKind.Water ? "litres of water" : k.ToString().ToLowerInvariant();
@@ -113,6 +130,18 @@ namespace HearthAndDominion
             [BuildingKind.Stable] = new() { Name = "Stable", Description = "Trains fast riders, who run down archers.", Cost = new(150, stone: 50), Seconds = 30, Radius = 8.5f, Foot = new(7, 5.5f), Age = Age.Stronghold, Health = 1200, Trains = new[] { UnitKind.Rider } },
             [BuildingKind.Temple] = new() { Name = "Temple", Description = "Trains monks. Up to 5 monks pray here for faith, which pays for blessings. Relics kept here bring faith and gold.", Cost = new(140, stone: 120, gold: 30), Seconds = 34, Radius = 8.5f, Foot = new(5.5f, 7), Age = Age.Stronghold, Health = 1400, Prayers = true, HealRadius = 16, Trains = new[] { UnitKind.Monk } },
 
+            // walls, gates, towers and what breaks them
+            [BuildingKind.Palisade] = new() { Name = "Palisade", Description = "A fence of sharpened logs. Cheap and quick to build, but it does not hold out long.", Cost = new(8), Seconds = 3.5f, Radius = 3, Foot = new(3, .75f), Sight = 16, Health = 420, Age = Age.Settlement, Part = WallPart.Piece, Armor = 3, ArrowArmor = 14 },
+            [BuildingKind.PalisadeGate] = new() { Name = "Palisade Gate", Description = "A wooden gate. It opens for your people and stays shut for everyone else.", Cost = new(45), Seconds = 9, Radius = 6, Foot = new(6, 1.9f), Sight = 24, Health = 900, Age = Age.Settlement, Part = WallPart.Gate, Armor = 3, ArrowArmor = 14 },
+            [BuildingKind.Wall] = new() { Name = "Wall", Description = "A strong wall of stone. Archers and hunters can stand on top: right click the wall. There they shoot further and are hard to hit.", Cost = new(stone: 14), Seconds = 6, Radius = 3, Foot = new(3, 1.55f), Sight = 18, Health = 1700, Age = Age.Stronghold, Part = WallPart.Piece, Walk = 5, Armor = 7, ArrowArmor = 16, Stone = true },
+            [BuildingKind.Gate] = new() { Name = "Gate", Description = "A gatehouse with two towers. It opens for your people and stays shut for everyone else. Place it on a straight wall or on open ground.", Cost = new(50, stone: 90), Seconds = 22, Radius = 6, Foot = new(6, 2.7f), Sight = 30, Health = 3000, Age = Age.Stronghold, Part = WallPart.Gate, Walk = 7.2f, Armor = 7, ArrowArmor = 16, Stone = true },
+            [BuildingKind.ArrowTower] = new() { Name = "Arrow Tower", Description = "Shoots 4 arrows at a time. Stands alone or where two pieces of a wall meet.", Cost = new(60, stone: 100), Seconds = 24, Radius = 3.6f, Foot = new(2.8f, 2.8f), Sight = 64, Health = 1700, Age = Age.Stronghold, Part = WallPart.Tower, Arrows = 4, Armor = 6, ArrowArmor = 14, Stone = true },
+            [BuildingKind.BallistaTower] = new() { Name = "Ballista Tower", Description = "A giant crossbow on a tower. Its bolts go through armor and break siege weapons, but it aims slowly.", Cost = new(110, stone: 130, gold: 50), Seconds = 30, Radius = 3.8f, Foot = new(3, 3), Sight = 68, Health = 1900, Age = Age.Stronghold, Part = WallPart.Tower, Armor = 6, ArrowArmor = 14, Stone = true, Arm = new() { Model = "TowerBallista", Missile = "BallistaBolt", Text = "Bolts", Attack = 62, Seconds = 3.2f, Range = 47, German = 9.5f, Greek = 9.5f, BonusAgainst = UnitClass.Siege, Bonus = 1.35f } },
+            [BuildingKind.CatapultTower] = new() { Name = "Catapult Tower", Description = "Throws stones that hit everyone around the place where they land. Reaches very far, but nothing right below it.", Cost = new(130, stone: 180, gold: 90), Seconds = 38, Radius = 4, Foot = new(3.2f, 3.2f), Sight = 72, Health = 2000, Age = Age.Kingdom, Part = WallPart.Tower, Armor = 6, ArrowArmor = 14, Stone = true, Arm = new() { Model = "TowerCatapult", Missile = "Boulder", Text = "Stones", Attack = 48, Seconds = 5.2f, Range = 56, Near = 11, Splash = 4.8f, German = 9, Greek = 9, BonusAgainst = UnitClass.Siege, Bonus = 1.5f } },
+            [BuildingKind.FireTower] = new() { Name = "Fire Tower", Description = "Hurls fire at everyone who comes close. The best guard for a gate.", Cost = new(120, stone: 150, gold: 110), Seconds = 34, Radius = 3.8f, Foot = new(3, 3), Sight = 60, Health = 1900, Age = Age.Kingdom, Part = WallPart.Tower, Armor = 6, ArrowArmor = 14, Stone = true, Arm = new() { Model = "TowerFire", Missile = "FirePot", Text = "Fire", Attack = 36, Seconds = 1.9f, Range = 24, Splash = 3.4f, German = 9.1f, Greek = 9.5f } },
+            [BuildingKind.SiegeWorkshop] = new() { Name = "Siege Workshop", Description = "Builds rams, catapults and everything else that brings down walls. Siege weapons close to it are repaired.", Cost = new(190, stone: 70), Seconds = 34, Radius = 10, Foot = new(8, 6.8f), Age = Age.Stronghold, Health = 1400, HealRadius = 18, Trains = new[] { UnitKind.Ram, UnitKind.Ballista, UnitKind.SiegeTower, UnitKind.Catapult } },
+            [BuildingKind.Castle] = new() { Name = "Castle", Description = "The strongest fortress of your people. Shoots 8 arrows, trains every kind of soldier and has room for 10 people. Walls can join its corners.", Cost = new(250, stone: 600, gold: 180), Seconds = 95, Radius = 14.5f, Foot = new(12.6f, 12.6f), Sight = 80, Age = Age.Kingdom, Health = 5600, Housing = 10, Arrows = 8, Armor = 7, ArrowArmor = 14, Stone = true, Trains = Army },
+
             // Germans
             [BuildingKind.Palatinate] = Mark("Imperial Palatinate", "A royal hall. Works as a second Hearth: trains villagers, stores everything.", Age.Settlement, new Perk(Stat.Training, 1.25f)).With(b => { b.Stores = Everything; b.Trains = new[] { UnitKind.Villager }; }),
             [BuildingKind.Corvey] = Mark("Corvey Abbey", "Monks and faith long before others build a temple. Trains monks, brings faith by itself.", Age.Settlement).With(b => { b.Prayers = true; b.FaithPerSecond = .25f; b.HealRadius = 20; b.Trains = new[] { UnitKind.Monk }; b.Foot = new(8, 10); }),
@@ -133,7 +162,10 @@ namespace HearthAndDominion
             [BuildingKind.ZeusOlympia] = Mark("Throne of Zeus", "Zeus himself watches: a stream of faith, and all troops have 25% more health.", Age.Dominion, new Perk(Stat.SoldierHealth, 1.25f)).With(b => { b.Prayers = true; b.FaithPerSecond = 1; b.HealRadius = 40; b.Foot = new(10, 11); }),
         };
         static Balance() { foreach (var (kind, b) in Buildings) b.Model ??= kind.ToString(); }
-        public static readonly BuildingKind[] BuildMenu = { BuildingKind.House, BuildingKind.Well, BuildingKind.Storehouse, BuildingKind.FisherHut, BuildingKind.ForesterLodge, BuildingKind.HunterLodge, BuildingKind.Workshop, BuildingKind.Lookout, BuildingKind.Farm, BuildingKind.Barracks, BuildingKind.ArcheryRange, BuildingKind.Dock, BuildingKind.Smithy, BuildingKind.Stable, BuildingKind.Temple };
+        public static readonly BuildingKind[] BuildMenu = { BuildingKind.House, BuildingKind.Well, BuildingKind.Storehouse, BuildingKind.FisherHut, BuildingKind.ForesterLodge, BuildingKind.HunterLodge, BuildingKind.Workshop, BuildingKind.Lookout, BuildingKind.Farm, BuildingKind.Barracks, BuildingKind.ArcheryRange, BuildingKind.Dock, BuildingKind.Smithy, BuildingKind.Stable, BuildingKind.Temple, BuildingKind.SiegeWorkshop, BuildingKind.Castle };
+        /// <summary>What a town is defended with.</summary>
+        public static readonly BuildingKind[] WallMenu = { BuildingKind.Palisade, BuildingKind.PalisadeGate, BuildingKind.Wall, BuildingKind.Gate, BuildingKind.ArrowTower, BuildingKind.BallistaTower, BuildingKind.CatapultTower, BuildingKind.FireTower };
+        public static bool Military(BuildingKind k) => k is BuildingKind.Barracks or BuildingKind.ArcheryRange or BuildingKind.Stable or BuildingKind.Smithy or BuildingKind.SiegeWorkshop or BuildingKind.Castle;
         public static bool AtShore(BuildingKind k) => k is BuildingKind.FisherHut or BuildingKind.Dock;
 
         // ---------- improvements ----------
@@ -179,6 +211,10 @@ namespace HearthAndDominion
             [Upgrade.Sermons] = Better(BuildingKind.Temple, Age.Kingdom, "Great Sermons", "Monks win over enemies 50% faster.", "sermons", new(gold: 220), new Perk(Stat.Converting, 1.5f)),
             [Upgrade.StrongHulls] = Better(BuildingKind.Dock, Age.Settlement, "Strong Hulls", "Ships hold out 35% longer.", "hulls", new(180), new Perk(Stat.ShipHealth, 1.35f)),
             [Upgrade.BigSails] = Better(BuildingKind.Dock, Age.Stronghold, "Big Sails", "Ships are 20% faster.", "sails", new(160, gold: 50), new Perk(Stat.ShipSpeed, 1.2f)),
+            [Upgrade.ThickWalls] = Better(BuildingKind.Castle, Age.Kingdom, "Thick Walls", "Walls, gates and towers hold out 50% longer.", "thickwalls", new(stone: 320, gold: 80), new Perk(Stat.WallHealth, 1.5f)),
+            [Upgrade.Battlements] = Better(BuildingKind.Castle, Age.Kingdom, "High Battlements", "Archers on walls shoot another 5 m further.", "battlements", new(120, stone: 220), new Perk(Stat.WallRange, 5)),
+            [Upgrade.Winches] = Better(BuildingKind.SiegeWorkshop, Age.Stronghold, "Iron Winches", "The weapons on your towers shoot 30% faster.", "winches", new(140, stone: 60, gold: 80), new Perk(Stat.TowerSpeed, 1.3f)),
+            [Upgrade.SiegeCraft] = Better(BuildingKind.SiegeWorkshop, Age.Kingdom, "Siege Craft", "Siege weapons hit 30% harder.", "siegecraft", new(260, gold: 180), new Perk(Stat.SiegePower, 1.3f)),
         };
         public static IEnumerable<Upgrade> UpgradesAt(BuildingKind k) => Upgrades.Where(u => u.Value.At == k).Select(u => u.Key);
 

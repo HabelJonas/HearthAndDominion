@@ -97,6 +97,10 @@ namespace HearthAndDominion.Tests
     /// <summary>The computer plays both sides for a long time.</summary>
     public sealed class LongTests : MatchBase
     {
+        readonly List<Vector3> home = new();
+        /// <summary>People on the home island who cannot get to their Hearth, because walls or buildings are in the way.</summary>
+        int Locked(Player p) => !p.Home ? 0 : p.Entities.OfType<Unit>().Count(u => u.Present && u is not Ship && !u.OnTop && !u.Climbs && game.SameLand(u.transform.position, p.Home.Doorstep) && !(game.Map.Nav.FindPath(u.transform.position, p.Home.Doorstep, false, home, null, .8f, p.Index) && game.Map.Nav.Arrives));
+
         [UnityTest, Timeout(170000)]
         public IEnumerator ComputersPlayAWholeMatch([Values(1, 2, 3, 4, 5, 6)] int seed)
         {
@@ -105,7 +109,7 @@ namespace HearthAndDominion.Tests
             {
                 var nav = game.Map.Nav; int asked = nav.Searches; double before = nav.Milliseconds; float began = (float)watch.Elapsed.TotalSeconds; Run(10); float took = (float)watch.Elapsed.TotalSeconds - began; if (took > slowest) { slowest = took; slowAt = $"{took * 100:0} ms for every second at min {game.Clock / 60:0.0}, {nav.Searches - asked} path searches with {nav.Milliseconds - before:0} ms"; if (took > .6f) Debug.Log($"PLAYTEST seed {seed} SLOW {slowAt}"); }
                 for (int i = 0; i < 2; i++) { var p = game.Players[i]; int now = p.Home && p.Home.Complete ? (int)p.Age : -1; if (now > last[i]) { last[i] = now; times[i].Add($"{Balance.Roman((Age)now)} {game.Clock / 60:0.0}"); } } if (fought == 0 && game.Players.Any(p => p.Losses > 0 && p.Defeats > 0)) fought = game.Clock;
-                if (step % 60 == 59) for (int i = 0; i < 2; i++) { var p = game.Players[i]; Debug.Log($"PLAYTEST seed {seed} min {game.Clock / 60:00} {p.Name} {p.Civ.Kind}: {p.Age}, {p.VillagerCount} workers {p.Villagers.Count(v => v.IsIdle)} idle, {p.Soldiers.Count()} troops, {p.Ships.Count()} ships, {p.Monks.Count()} monks, {p.Buildings.Count()} buildings, {p.Upgrades.Count} improvements, stock {string.Join("/", Balance.Resources.Select(k => Mathf.RoundToInt(p.Stock[k])))}, lost {p.Losses} beat {p.Defeats}, {game.Computers.First(c => c.Me == p).Mood}"); } yield return null;
+                if (step % 60 == 59) for (int i = 0; i < 2; i++) { var p = game.Players[i]; Debug.Log($"PLAYTEST seed {seed} min {game.Clock / 60:00} {p.Name} {p.Civ.Kind}: {p.Age}, {p.VillagerCount} workers {p.Villagers.Count(v => v.IsIdle)} idle, {p.Soldiers.Count()} troops, {p.Ships.Count()} ships, {p.Monks.Count()} monks, {p.Buildings.Count()} buildings, {p.Upgrades.Count} improvements, stock {string.Join("/", Balance.Resources.Select(k => Mathf.RoundToInt(p.Stock[k])))}, lost {p.Losses} beat {p.Defeats}, {p.Buildings.Count(b => b.Info.Closes)} walls, {p.Buildings.Count(b => b.Info.Part == WallPart.Tower)} towers, {p.Soldiers.Count(s => s.IsSiege)} siege weapons, {p.Soldiers.Count(s => s.OnTop)} on walls, {Locked(p)} locked in, {game.Computers.First(c => c.Me == p).Mood}"); } yield return null;
             }
             Debug.Log($"PLAYTEST seed {seed} END {game.Clock / 60:0} min in {watch.Elapsed.TotalSeconds:0} s, winner {(game.Winner == null ? "none" : game.Winner.Name)}, first blood {fought / 60:0.0} | You {string.Join(", ", times[0])} | Rival {string.Join(", ", times[1])} | landings {string.Join("/", game.Computers.Select(c => c.Landings))} | slowest: {slowAt} | {game.Map.Nav.DeadEnds} dead ends");
             for (int i = 0; i < 2; i++) Assert.GreaterOrEqual(last[i], game.Winner != null ? 1 : 3, game.Players[i].Name + " grows through the ages: " + string.Join(", ", times[i])); Assert.Greater(game.Computers.Sum(c => c.Landings), 0, "somebody attacks");

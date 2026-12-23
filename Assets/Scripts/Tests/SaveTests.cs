@@ -94,6 +94,13 @@ namespace HearthAndDominion.Tests
         }
 
         [UnityTest]
+        public IEnumerator ASiegeGoesOn()
+        {
+            yield return Siege(4); Run(3); var data = Save("a siege"); var places = Places(); string Tell() => string.Join(", ", game.Players.SelectMany(p => p.Soldiers).OrderBy(s => s.Id).Select(s => $"{s.Id} {s.Status} {s.OnTop} {s.PostAt} {(s.Wall ? s.Wall.Id : 0)} {(s.Bound ? s.Bound.Id : 0)} {(s.Docked ? s.Docked.Id : 0)}")); string who = Tell(); int alive() => game.Players.Sum(p => p.Soldiers.Count()); Run(25); int later = alive();
+            yield return Resume(data); Same(data, Save("again")); SamePlaces(places); Assert.AreEqual(who, Tell()); Assert.IsTrue(Me.Soldiers.Any(s => s.OnTop) && Foe.Soldiers.Any(s => s.Docked)); foreach (var s in Me.Soldiers.Where(s => s.OnTop)) Assert.Contains(s, s.Wall.Guards.ToList(), "the wall knows its people"); Run(25); Assert.AreEqual(later, alive(), 3, "and goes on in much the same way");
+        }
+
+        [UnityTest]
         public IEnumerator TheFirstMinuteAtSea()
         {
             yield return Load(4); var site = game.Map.Islands.SelectMany(i => game.Map.HearthSites(i)).Where(s => game.Map.Nav.SameRegion(Me.Ship.transform.position, s.Anchorage)).OrderBy(s => Game.Flat(s.Anchorage, Me.Ship.transform.position)).First(); Assert.IsTrue(Me.Ship.Found(site)); Run(3);

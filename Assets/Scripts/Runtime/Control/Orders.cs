@@ -11,7 +11,7 @@ namespace HearthAndDominion
     /// </summary>
     public sealed class Orders
     {
-        enum Order : byte { Give, Stop, Hold, Approach, Unload, Found, Place, Train, Make, Cancel, Trade, Cast, Rally }
+        enum Order : byte { Give, Stop, Hold, Approach, Unload, Found, Place, Train, Make, Cancel, Trade, Cast, Rally, Wall, Raze }
         const int Most = 200; readonly Game game; public Orders(Game game) => this.game = game;
         bool Far => game.IsReplica; Player Me => game.Human;
         Wire Start(Order what) { var w = new Wire(64); w.Byte('O'); w.Byte(game.Replica.Number & 255); w.Byte((int)what); return w; }
@@ -34,6 +34,10 @@ namespace HearthAndDominion
         {
             if (!Far) return Place(Me, kind, at, turn, clear, builders, later); Send(Order.Place, builders, w => { w.Byte((int)kind); w.Vector(at); w.Float(turn.eulerAngles.y); w.Bool(clear); w.Bool(later); }); return true;
         }
+        /// <summary>Marks out a line of walls. The builders begin at different places.</summary>
+        public bool Wall(BuildingKind kind, Vector3 from, Vector3 to, List<Villager> builders, bool later) { if (!Far) return Wall(Me, kind, from, to, builders, later); Send(Order.Wall, builders, w => { w.Byte((int)kind); w.Vector(from); w.Vector(to); w.Bool(later); }); return true; }
+        /// <summary>Tears down something of your own.</summary>
+        public void Raze(Building b) { if (!Far) game.Demolish(b); else At(Order.Raze, b); }
         public void Train(Building b, UnitKind k) { if (!Far) b.Train(k); else At(Order.Train, b, w => w.Byte((int)k)); }
         public void Make(Building b, Upgrade u) { if (!Far) b.Make(u); else At(Order.Make, b, w => w.Byte((int)u)); }
         public void Cancel(Building b) { if (!Far) b.Cancel(); else At(Order.Cancel, b); }
@@ -54,7 +58,12 @@ namespace HearthAndDominion
         static void Halt(List<Unit> who) { foreach (var u in who) u.Forget(); foreach (var u in who) if (u is Fighter f) f.Stop(); else if (u is Villager v) v.Stop(); else if (u is Monk m) m.Stop(); }
         bool Place(Player p, BuildingKind kind, Vector3 at, Quaternion turn, bool clear, List<Villager> builders, bool later)
         {
-            var b = game.PlaceBuilding(p, kind, at, turn, clear); if (!b) return false; foreach (var v in builders) v.Give(new Errand { Deed = Deed.Work, Who = b, At = b.transform.position, Text = $"build {b.Title}" }, later); return true;
+            var b = Balance.Buildings[kind].Part is WallPart.Gate or WallPart.Tower ? game.PlaceGate(p, kind, at, turn, clear) : game.PlaceBuilding(p, kind, at, turn, clear); if (!b) return false; foreach (var v in builders) v.Give(new Errand { Deed = Deed.Work, Who = b, At = b.transform.position, Text = $"build {b.Title}" }, later); return true;
+        }
+
+        bool Wall(Player p, BuildingKind kind, Vector3 from, Vector3 to, List<Villager> builders, bool later)
+        {
+            var made = game.PlaceWall(p, kind, from, to); if (made.Count == 0) return false; for (int i = 0; i < builders.Count; i++) for (int k = 0, start = i * made.Count / builders.Count; k < made.Count; k++) { var b = made[(start + k) % made.Count]; builders[i].Give(new Errand { Deed = Deed.Work, Who = b, At = b.transform.position, Text = $"build {b.Title}" }, later || k > 0); } return true;
         }
 
         /// <summary>An order that has come from a friend's computer. Only their own people obey, and only orders that this person could have given here as well.</summary>
@@ -69,6 +78,8 @@ namespace HearthAndDominion
                 case Order.Unload: foreach (var s in Many<Ship>()) { s.Forget(); s.Unload(); } break;
                 case Order.Found: { var ship = Many<Ship>().FirstOrDefault(); var at = r.Vector(); if (ship && (!Inside(at) || !game.Map.TryHearthSite(at, out var site) || !ship.Found(site))) game.Notify(p, "Your ship cannot reach that shore."); break; }
                 case Order.Place: { var men = Many<Villager>().Where(v => !v.IsHunter).ToList(); var kind = r.Pick<BuildingKind>(); var at = r.Vector(); float turn = r.Real(); bool clear = r.Bool(), later = r.Bool(); if (!Inside(at)) return; string why = null; if (!Place(p, kind, at, Quaternion.Euler(0, turn, 0), clear && Balance.Buildings[kind].Landmark, men, later)) { game.CanPlace(p, kind, at, Quaternion.Euler(0, turn, 0), out why); game.Notify(p, (why ?? "This cannot be built there") + "."); } break; }
+                case Order.Wall: { var men = Many<Villager>().Where(v => !v.IsHunter).ToList(); var kind = r.Pick<BuildingKind>(); Vector3 from = r.Vector(), to = r.Vector(); bool later = r.Bool(); if (Inside(from) && Inside(to) && !Wall(p, kind, from, to, men, later)) game.Notify(p, "No wall can stand there."); break; }
+                case Order.Raze: { var b = r.Who<Building>(game); if (Mine(b)) game.Demolish(b); break; }
                 case Order.Train: { var b = r.Who<Building>(game); var k = r.Pick<UnitKind>(); if (Mine(b)) b.Train(k); break; }
                 case Order.Make: { var b = r.Who<Building>(game); var u = r.Pick<Upgrade>(); if (Mine(b)) b.Make(u); break; }
                 case Order.Cancel: { var b = r.Who<Building>(game); if (Mine(b)) b.Cancel(); break; }
@@ -81,7 +92,7 @@ namespace HearthAndDominion
         }
         static bool Fair(Player p, Unit u, Errand e) => e.Deed switch
         {
-            Deed.Attack => e.Who && e.Who.Owner != p, Deed.Work or Deed.Board or Deed.Heal or Deed.Pray => e.Who && e.Who.Owner == p, Deed.Gather => !(e.Node && e.Node.Owner && e.Node.Owner.Owner != p), _ => true
+            Deed.Attack => e.Who && e.Who.Owner != p, Deed.Work or Deed.Board or Deed.Heal or Deed.Pray or Deed.Man => e.Who && e.Who.Owner == p, Deed.Gather => !(e.Node && e.Node.Owner && e.Node.Owner.Owner != p), _ => true
         };
     }
 

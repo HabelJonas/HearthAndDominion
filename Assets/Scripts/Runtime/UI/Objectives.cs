@@ -25,10 +25,12 @@ namespace HearthAndDominion
             new("Raise an army", "Build a Barracks or an Archery Range and train 6 soldiers. Spears stop riders, archers beat spears, riders beat archers.", g => g.Human.Soldiers.Count() >= 6),
             new("Forge better weapons", "Build a Smithy. Blades and armor help all your troops.", g => g.Human.Upgrades.Any(u => Balance.Upgrades[u].At == BuildingKind.Smithy)),
             new("Reach the Stronghold Age", "Mine gold and stone, grow to 18 people and build your second landmark.", g => g.Human.Age >= Age.Stronghold),
+            new("Guard your town", "Build a wall of stone with a gate. Press where it begins and pull to where it ends. Archers can climb it, and towers fit where two pieces meet.", g => g.Human.Buildings.Count(b => b.Complete && b.Info.Part == WallPart.Piece && b.Info.Stone) >= 3 && Any(g, BuildingKind.Gate)),
             new("Rule the waves", "Build a Dock and a transport. Select troops, right click the ship to board, then right click land to go ashore.", g => g.Human.Ships.Any(s => s.Kind == UnitKind.Transport)),
             new("Pray for faith", "Build a temple and train monks. They pray, heal, win over enemies and carry relics home.", g => g.Human.Monks.Any(m => m.IsPraying)),
             new("Call upon the heavens", "Click the temple and spend faith on a blessing.", g => g.Human.Blessings > 0),
             new("Reach the Kingdom Age", "28 people and your third landmark. It unlocks the special troops of your people.", g => g.Human.Age >= Age.Kingdom),
+            new("Get past their walls", "Build a Siege Workshop and a ram. Rams and catapults break walls, a siege tower brings your troops over them.", g => g.Human.Soldiers.Any(s => s.Kind is UnitKind.Ram or UnitKind.Catapult or UnitKind.SiegeTower)),
             new("Reach the Dominion Age", "40 people and the last landmark, the pride of your people.", g => g.Human.Age >= Age.Dominion),
         };
         public int Index { get; private set; }

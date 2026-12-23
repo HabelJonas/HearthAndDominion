@@ -33,6 +33,8 @@ namespace HearthAndDominion
             if (!Present || damage <= 0) return; HurtAt = Game.Clock; if (by) HurtBy = by; Life -= damage / MaxHealth; if (Life < .0001f) { Life = 0; Game.Died(this, by); return; }
             OnHurt(by); Game.Alarm(this, by);
         }
+        /// <summary>Goes away without a fight.</summary>
+        internal void Vanish() => Life = 0;
         public virtual void Heal(float health) { if (Alive) Life = Mathf.Min(1, Life + health / MaxHealth); }
         protected virtual void OnHurt(Entity by) { }
         /// <summary>Called once when it is over, before the object goes away.</summary>

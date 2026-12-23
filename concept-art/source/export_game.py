@@ -6,8 +6,8 @@ from hd_kit import *; import hd_ships, hd_world
 real_person = hd_world.person; nothing = lambda *a, **k: None
 for m in (hd_ships, hd_world): m.smoke = nothing
 from hd_ships import *; from hd_world import *
-hd_world.person = hd_ships.person = nothing; import civ_buildings, civ_units, nature; from civ_units import *
-ROOT = os.path.join(HERE, '..', '..', 'Assets'); mode = sys.argv[sys.argv.index('--')+1]
+hd_world.person = hd_ships.person = nothing; import civ_buildings, civ_units, nature, fortress, siege; from civ_units import *
+ROOT = os.path.join(HERE, '..', '..', 'Assets'); mode = sys.argv[sys.argv.index('--')+1]; ONLY = os.environ.get('ONLY', '').split() # a few models or icons by name, all without it
 reset(); look(sun=(-.5, -.6, .7), sky_e=1., light_e=1., fog=1e-7); TEAM = '#c23b2c'
 
 def rename(o, n): o.name = n; o.data.name = n; return o
@@ -66,10 +66,11 @@ def flotsam(g): # floats, the waterline is z=0
     for a, b in (((-2.8, -1.3), (.2, -2.3)), ((-1.6, 2.2), (2.2, 2.5))): g.beam((*a, .05), (*b, .12), .17, '#96693e')
     g.beam((-.2, 1.2, -.4), (-.6, 1.5, 2.6), .1, '#5d4028', 6); g.face([(-.35, 1.3, 1.1), (-.55, 1.45, 2.5), (.9, 1.7, 2.1), (.8, 1.6, 1.2)], '#f1e6d2')
 
+def walls(): return {**{'German'+k: civ_buildings.build(f, 'German'+k) for k, f in fortress.GERMAN_WALLS.items()}, **{'Greek'+k: civ_buildings.build(f, 'Greek'+k) for k, f in fortress.GREEK_WALLS.items()}}
 def models():
     N = nature.nature()
-    P = dict(WellBucket=geo(well_bucket, 'a'), LoadWood=geo(load_wood, 'a'), LoadFood=geo(load_food, 'a'), LoadWater=geo(load_water, 'a'), LoadStone=geo(load_stone, 'a'), Flotsam=geo(flotsam, 'a'), ConstructionSite=geo(site, 'a'), **{'Tool'+k.title(): geo(tool(k), 'a') for k in ('axe', 'pick', 'rod', 'hammer', 'hoe', 'scythe', 'basket')}, **{k: geo(f, 'a') for k, f in {**WEAPONS, **PROPS}.items()})
-    return {'Buildings': civ_buildings.buildings(), 'Units': {k: geo(f, 'a') for k, f in U.items()}, 'Nature': N, 'Props': P, 'Ships': {**ships(), 'Hearthbearer': ship()}}
+    P = dict(WellBucket=geo(well_bucket, 'a'), LoadWood=geo(load_wood, 'a'), LoadFood=geo(load_food, 'a'), LoadWater=geo(load_water, 'a'), LoadStone=geo(load_stone, 'a'), Flotsam=geo(flotsam, 'a'), ConstructionSite=geo(site, 'a'), **{'Tool'+k.title(): geo(tool(k), 'a') for k in ('axe', 'pick', 'rod', 'hammer', 'hoe', 'scythe', 'basket')}, **{k: geo(f, 'a') for k, f in {**WEAPONS, **PROPS, **fortress.PARTS}.items()})
+    return {'Buildings': {**civ_buildings.buildings(), **walls()}, 'Siege': {k: geo(f, 'a') for k, f in siege.ENGINES.items()}, 'Units': {k: geo(f, 'a') for k, f in U.items()}, 'Nature': N, 'Props': P, 'Ships': {**ships(), 'Hearthbearer': ship()}}
 def ship(): return turned(hd_ships.hearthbearer().obj('Hearthbearer', False))
 
 RIGS = {}
@@ -111,7 +112,9 @@ if mode == 'nature':
     for n, o in nature.nature().items(): export(prepare(o, n), 'Nature')
 elif mode == 'models':
     for sub, d in models().items():
-        for n, o in d.items(): export(prepare(o, n, sub), sub)
+        for n, o in d.items():
+            prepare(o, n, sub)
+            if not ONLY or n in ONLY: export(o, sub)
     rows = ['            ["%s"] = new Bone[] { %s },' % (n, ', '.join('new("%s", %.3ff, %.3ff, %.3ff)' % (k, -x, z, -y) for k, (x, y, z) in B.items())) for n, B in RIGS.items()]
     open(os.path.join(ROOT, 'Scripts', 'Runtime', 'Animation', 'Rigs.cs'), 'w').write('using System.Collections.Generic;\n\nnamespace HearthAndDominion\n{\n    /// <summary>The joints of every figure and ship. Written by concept-art/source/export_game.py.</summary>\n    public static class Rigs\n    {\n        public static readonly Dictionary<string, Bone[]> All = new()\n        {\n' + '\n'.join(rows) + '\n        };\n    }\n}\n')
 else:
@@ -206,15 +209,42 @@ else:
     for k in U: ic(k.lower(), person_i(k))
     ic('gamekeeping', person_i('Deer'))
     for k, o in {**civ_buildings.buildings(), **ships(), 'Hearthbearer': ship()}.items(): S['icon-'+k.lower()] = o
+    # walls, towers with their weapons, siege weapons, and what they can learn
+    def above(o): # nothing below the ground
+        import bmesh; b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.bisect_plane(b, geom=b.verts[:]+b.edges[:]+b.faces[:], plane_co=(0, 0, -.05), plane_no=(0, 0, 1), clear_inner=True); b.to_mesh(o.data); b.free(); return o
+    WEAPON = dict(BallistaTower=('TowerBallista', 9.5, 9.5), CatapultTower=('TowerCatapult', 9., 9.), FireTower=('TowerFire', 9.1, 9.5))
+    def fort(side, k, f):
+        def h(g):
+            f(g)
+            if k in WEAPON:
+                w, a, b = WEAPON[k]
+                with g.at(0, 0, a if side == 'German' else b): siege.ENGINES[side+w](g)
+        return h
+    for side, d in (('German', fortress.GERMAN_WALLS), ('Greek', fortress.GREEK_WALLS)):
+        for k, f in d.items():
+            if k not in ('PalisadeB', 'WallB', 'WallC'): S['icon-'+(side+k).lower()] = above(geo(fort(side, k, f), 'icon-'+side+k))
+    for k, f in siege.ENGINES.items():
+        if 'Tower' not in k or 'SiegeTower' in k: ic(k.lower(), f)
+    def thick(g): [g.box(1.3, 1., .6, STONE[(i+k) % 3], (-.7+1.4*i+.35*(k % 2)-.1, y, k*.64), .96) for k in range(3) for i in range(2) for y in (-.55, .55)]; g.box(3.3, .3, .3, IRON, (.05, -1.15, .8)); [g.cyl(.2, .2, .1, 6, GOLD, (x, -1.35, .95)) for x in (-1.1, 0, 1.1)]
+    def battle(g): g.box(4., 1., 1.2, STONE[0], (0, 0, 0)); [g.box(.85, 1., 1.1, STONE[(i+1) % 3], (-1.55+1.55*i, 0, 1.2), .97) for i in range(3)]; [g.box(.16, .2, .7, '#2b2420', (-1.55+1.55*i, -.46, 1.35)) for i in range(3)]
+    def gear(g):
+        with g.at(0, 0, 1.4, rx=PI/2): g.cyl(1.15, 1.15, .5, 14, '#8a6238', (0, 0, -.25)); [g.box(.42, .42, .5, '#6b4426', (1.3*math.cos(a), 1.3*math.sin(a), -.25)) for a in [i*PI/5 for i in range(10)]]; g.cyl(.35, .35, .8, 9, IRON, (0, 0, -.4))
+    def craft(g): fortress.boulder('#a7a5a8', '#77757c')(g) or [g.ico(.75, c, (x, y, z), (1, 1, 1), .14, 1, '#77757c') for x, y, z, c in ((-.8, 0, .7, '#a7a5a8'), (.8, 0, .7, '#b7b4b2'), (0, -.7, .7, '#9d9ba0'), (0, -.2, 1.75, '#aeabac'))]
+    def ladder_i(g):
+        for x in (-.55, .55): g.beam((x, -.5, 0), (x, .6, 3.2), .1, '#8a6238', 5)
+        [g.beam((-.55, -.5+1.1*t, 3.2*t), (.55, -.5+1.1*t, 3.2*t), .08, '#b38a5e', 5) for t in (.12, .3, .48, .66, .84)]; g.box(2.6, .9, 2.6, STONE[0], (0, 1.1, 0)); [g.box(.7, .9, .7, STONE[1], (x, 1.1, 2.6)) for x in (-.95, .95)]
+    def raze(g): # a sledgehammer over a broken wall
+        [g.box(.9, .8, .55, STONE[(i+k) % 3], (-1.35+.95*i+.3*(k % 2), .4, k*.58), .95) for k, n in enumerate((4, 3, 1)) for i in range(n)]; [g.box(.5, .5, .4, STONE[i % 3], (x, y, 0), .8) for i, (x, y) in enumerate(((1.75, -.5), (1.1, -.9), (-1.6, -.8)))]
+        with g.at(.45, -.55, .5, ry=-.75): g.beam((0, 0, 0), (0, 0, 3.), .13, '#8a6238', 7); g.box(1.5, .7, .75, IRON, (0, 0, 2.7), .95); [g.box(.16, .76, .82, '#8f98a5', (x, 0, 2.67)) for x in (-.68, .68)]
+    ic('thickwalls', thick); ic('battlements', battle); ic('winches', gear); ic('siegecraft', craft); ic('man', ladder_i); ic('raze', raze)
     part = sys.argv[-1].split('/') if '/' in sys.argv[-1] and sys.argv[-1][0].isdigit() else ('0', '1'); S = {k: o for i, (k, o) in enumerate(S.items()) if i % int(part[1]) == int(part[0])}
     s = bpy.context.scene; s.render.engine = 'CYCLES'; p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.get_devices()
     for d in p.devices: d.use = d.type == 'OPTIX'
     s.cycles.device = 'GPU'; s.cycles.samples = 64; s.cycles.use_denoising = True; s.render.film_transparent = True; s.render.resolution_x = s.render.resolution_y = 192; s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_mode = 'RGBA'; s.view_settings.view_transform = 'Standard'
     cd = bpy.data.cameras.new('c'); cd.type = 'ORTHO'; cam = bpy.data.objects.new('c', cd); s.collection.objects.link(cam); s.camera = cam; out = os.path.abspath(os.path.join(ROOT, 'Resources', 'Icons')); os.makedirs(out, exist_ok=True)
     FRONT = [k.lower() for k in U if k not in ('Deer', 'Boar', 'Wolf')]+['axes', 'picks', 'attack', 'hold', 'shieldwall', 'blades', 'stop', 'thunder', 'healing', 'wrath', 'faith', 'unload', 'huntingbow', 'drill', 'armor', 'devotion', 'steeltools', 'arrowslits', 'nets', 'herbs', 'rotation', 'harvest', 'fletching', 'stirrups', 'firearrows', 'breeding', 'german', 'greek', 'sails']
-    only = os.environ.get('ONLY', '').split() # a few icons by name, all without it
     for n, o in S.items():
-        if only and n not in only: continue
+        if ONLY and n not in ONLY: continue
         s.collection.objects.link(o); V = np.array([v.co[:] for v in o.data.vertices]); v = Vector((.75, -1, .72)).normalized() if not any(n.endswith(q) for q in FRONT) else Vector((.35, -1, .16)).normalized(); cam.rotation_euler = v.to_track_quat('Z', 'Y').to_euler(); R = np.array(cam.rotation_euler.to_matrix())
         if 'hearth' in n and n[-1].isdigit(): V = V[V[:, 1] > -14]
         if n.endswith(('fisherhut', 'dock')): V = V[V[:, 1] > -8]

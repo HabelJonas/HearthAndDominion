@@ -61,7 +61,7 @@ namespace HearthAndDominion.Tests
             {
                 var at = Me.Buildings.First(b => b.Kind == Balance.Upgrades[u].At); float before = Sum(); Assert.IsTrue(at.Make(u), $"{u}: {at.WhyNot(u)}"); Assert.IsTrue(Run(90, () => Me.Upgrades.Contains(u)), u + " finishes"); Assert.AreNotEqual(before, Sum(), u + " changes something"); Assert.IsFalse(at.CanMake(u), "only once");
             }
-            Assert.AreEqual(38, Me.Upgrades.Count); foreach (UnitKind kind in System.Enum.GetValues(typeof(UnitKind)))
+            Assert.AreEqual(Balance.Upgrades.Count, Me.Upgrades.Count); foreach (UnitKind kind in System.Enum.GetValues(typeof(UnitKind)))
             {
                 if (kind == UnitKind.Hearthbearer) continue; var at = Me.Buildings.FirstOrDefault(b => b.Trains.Contains(kind)); Assert.IsNotNull(at, kind + " can be trained somewhere"); int had = Have(Me, kind); Assert.IsTrue(at.Train(kind), $"{kind}: {at.WhyNot(kind)}"); Assert.IsTrue(Run(120, () => Have(Me, kind) > had), $"{kind} arrives, {Me.People}/{Me.Housing} people"); var made = Me.Entities.OfType<Unit>().Last(u => u.Kind == kind);
                 var skin = made.Visual.GetComponentInChildren<SkinnedMeshRenderer>(); Assert.IsNotNull(skin, kind + " has a body"); Assert.Greater(skin.sharedMesh.vertexCount, 100, kind + " can be seen"); Assert.Greater(skin.bones.Length, 1, kind + " can move"); if (made is not Ship) Assert.IsTrue(game.Map.Nav.IsWalkable(made.transform.position), kind + " stands on free ground");

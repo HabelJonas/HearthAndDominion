@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -83,6 +84,33 @@ namespace HearthAndDominion.Tests
             var me = game.Human; var site = game.Map.Islands.SelectMany(i => game.Map.HearthSites(i)).Where(s => game.Map.Nav.SameRegion(me.Ship.transform.position, s.Anchorage)).OrderBy(s => Vector3.Distance(s.Anchorage, me.Ship.transform.position)).First(); me.KnowsMap = true; me.Ship.Found(site); Run(150); Assert.IsTrue(me.Home); foreach (var h in game.Herds) h.Members.Clear(); foreach (var e in game.Wild.Entities) Object.Destroy(e.gameObject); game.Wild.Entities.Clear(); yield return null;
         }
         Villager Worker(Vector3 near) { game.Map.Nav.NearestOn(near, game.Human.Home.Doorstep, 60, out var p); return (Villager)game.SpawnUnit(game.Human, UnitKind.Villager, game.Map.OnGround(p)); }
+
+        /// <summary>The list of buildings grows with every age, but it has to leave the world in sight.</summary>
+        [UnityTest]
+        public IEnumerator TheBuildMenuFitsTheScreen()
+        {
+            yield return Settle(); var me = game.Human; var man = Worker(me.Home.Doorstep); var panel = Object.FindAnyObjectByType<UIDocument>().panelSettings; var found = new List<(string text, bool fits)>(); foreach (Age age in System.Enum.GetValues(typeof(Age)))
+            {
+                me.Reach(age); controls.Select(); yield return null; controls.Select(man); foreach (var (w, h) in new[] { (1920, 1080), (1366, 768), (1280, 800) })
+                {
+                    var sheet = new RenderTexture(w, h, 24); panel.targetTexture = sheet; for (int i = 0; i < 6 || i < 60 && Root.Query<Button>(className: "action").ToList().Count < 10; i++) yield return null; var menu = Root.Q(className: "selection").worldBound; var goals = Root.Q(className: "goals").worldBound; found.Add(($"{age} at {w}x{h}: menu {menu.width:0} x {menu.height:0} of {Root.worldBound.width:0} x {Root.worldBound.height:0} with {Root.Query<Button>(className: "action").ToList().Count} buttons, it starts at {menu.yMin:0}, the goals end at {goals.yMax:0}", menu.yMin > goals.yMax && menu.height > 100)); panel.targetTexture = null; Object.Destroy(sheet);
+                }
+                yield return Shot("menu-" + age);
+            }
+            Debug.Log("PLAYTEST menu:\n  " + string.Join("\n  ", found.Select(f => f.text))); foreach (var (text, fits) in found) Assert.IsTrue(fits, text);
+        }
+
+        [UnityTest]
+        public IEnumerator DrawingWallsWithTheMouse()
+        {
+            yield return Settle(); var me = game.Human; me.Reach(Age.Kingdom); foreach (var k in Balance.Resources) me.Stock.Add(k, 5000); Vector3 at = default; for (int i = 0; i < 2000; i++) { var q = me.Home.Doorstep + Quaternion.Euler(0, i * 41, 0) * Vector3.forward * (36 + i * .03f); if (game.WallLine(me, BuildingKind.Palisade, q - Vector3.right * 15, q + Vector3.right * 15).All(s => s.Problem == null) && game.WallLine(me, BuildingKind.Palisade, q + new Vector3(-9, 0, -7), q + new Vector3(9, 0, -7)).All(s => s.Problem == null)) { at = game.Map.OnGround(q); break; } } Assert.AreNotEqual(default(Vector3), at);
+            var men = new[] { Worker(at), Worker(at + Vector3.right * 4) }; Run(1); controls.Select(men); yield return Show(at - Vector3.forward * 16, 90); Vector3 a = game.Map.OnGround(at - Vector3.right * 12), b = game.Map.OnGround(at + Vector3.right * 12); controls.StartPlacing(BuildingKind.Wall); Assert.AreEqual(BuildingKind.Wall, controls.Placing);
+            yield return Point(At(a)); yield return Point(At(a), MouseButton.Left); yield return Point(At(at), MouseButton.Left); yield return Point(At(b), MouseButton.Left); { var hud = Object.FindAnyObjectByType<Hud>(); Assert.IsFalse(hud.IsPointerOver(At(b)), "free view"); Assert.IsTrue(controls.GroundPoint(At(b), out var g)); StringAssert.Contains("4 pieces, 56 stone", controls.PlacementHint, $"from {a} to {b}, pointer at {g} {At(b)} of {Screen.width}x{Screen.height}"); } yield return Point(At(b)); Assert.AreEqual(4, me.Buildings.Count(x => x.Kind == BuildingKind.Wall), "a drag builds a line: " + controls.PlacementHint); Assert.AreEqual(BuildingKind.Wall, controls.Placing, "one can go on at once"); Assert.IsTrue(men.All(m => m.Site), "both build");
+            yield return Click(At(b)); Assert.AreEqual(4, me.Buildings.Count(x => x.Kind == BuildingKind.Wall), "the first click only begins"); yield return Click(At(game.Map.OnGround(b + Vector3.forward * 6))); Assert.AreEqual(5, me.Buildings.Count(x => x.Kind == BuildingKind.Wall), "two clicks do the same: " + controls.PlacementHint); yield return Point(At(at), MouseButton.Right); yield return Point(At(at)); Assert.IsNull(controls.Placing, "right click ends it");
+            Run(60); Assert.IsTrue(me.Buildings.Where(x => x.IsWall).All(x => x.Complete), "all of it is built: " + string.Join(", ", men.Select(m => m.Status))); controls.Select(men[0]); controls.StartPlacing(BuildingKind.Gate); yield return Point(At(at)); StringAssert.Contains("into this wall", controls.PlacementHint); yield return Click(At(at)); var gate = me.Buildings.SingleOrDefault(x => x.Kind == BuildingKind.Gate); Assert.IsNotNull(gate, controls.PlacementHint); Assert.IsNull(controls.Placing); Assert.AreEqual(3, me.Buildings.Count(x => x.Kind == BuildingKind.Wall)); Run(60); Assert.IsTrue(gate.Complete);
+            var bow = (Soldier)game.SpawnUnit(me, UnitKind.Archer, game.Map.OnGround(at - Vector3.forward * 7)); var wall = me.Buildings.First(x => x.Kind == BuildingKind.Wall); controls.Select(bow); yield return Show(at - Vector3.forward * 16, 90); yield return Click(At(wall.transform.position + Vector3.up * 2.5f), MouseButton.Right); Assert.IsNotNull(bow.Bound, "right click on a wall sends archers up: " + bow.Status); Run(25); Assert.IsTrue(bow.OnTop); yield return Click(At(game.Map.OnGround(at - Vector3.forward * 9)), MouseButton.Right); Run(15); Assert.IsFalse(bow.OnTop, "and a click on the ground brings them down");
+            controls.Select(wall); yield return Press(Key.Delete); Assert.IsTrue(wall.Here(), "asks first"); yield return Press(Key.Delete); Assert.IsFalse(wall.Here(), "and tears it down"); LogAssert.NoUnexpectedReceived();
+        }
 
         [UnityTest]
         public IEnumerator ShiftRightClickQueuesOrders()

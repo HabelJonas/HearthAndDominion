@@ -14,19 +14,19 @@ namespace HearthAndDominion
         public override bool Crowds => Task is VillagerTask.Idle or VillagerTask.Fighting && !swinging;
 
         public VillagerTask Task { get; private set; }
-        public bool IsIdle => Task == VillagerTask.Idle && !IsBoarding && Present && Errands.Count == 0;
+        public bool IsIdle => Task == VillagerTask.Idle && !IsBoarding && !Bound && Present && Errands.Count == 0;
         public float Carrying { get; private set; }
         public ResourceKind CarryKind { get; private set; }
         public bool IsWorkingAt(ResourceNode n) => node == n && step == Step.Working && Task == VillagerTask.Gathering;
         public ResourceKind? GatheringKind => Task == VillagerTask.Gathering ? kind : Task == VillagerTask.Hunting ? ResourceKind.Food : null;
         public Building Site => Task == VillagerTask.Building ? site : null;
         public Vector3 WorkPoint { get; private set; }
-        Step step; ResourceNode node, resume; Building site, store; ResourceKind kind; ResourceKind? resumeKind; Vector3 lastSpot; int retries, slot; float lean, seek; int rounds; bool homeward; Building unfinished; bool swinging, guards, mows; Animal prey; Entity foe;
+        Step step; ResourceNode node, resume; Building site, store; ResourceKind kind; ResourceKind? resumeKind; Vector3 lastSpot; int retries, slot, vain; float lean, seek; int rounds; bool homeward; Building unfinished; bool swinging, guards, mows; Animal prey; Entity foe;
 
         protected override void Prepare() { lean = Noise.Hash(Id, 4, 2); lastSpot = transform.position; }
 
         // ---------- orders ----------
-        void Drop() { if (node) node.Leave(this); node = null; if (site) site.LeaveSite(this); site = store = null; prey = null; foe = null; retries = 0; swinging = false; StopBoarding(); Pace = null; }
+        void Drop() { if (node) node.Leave(this); node = null; if (site) site.LeaveSite(this); site = store = null; prey = null; foe = null; retries = 0; swinging = false; StopBoarding(); ForgetWall(); Pace = null; }
         /// <summary>The place at work is free again.</summary>
         public override void Fall() => Drop();
         protected override void DropOrders() { Drop(); resume = null; resumeKind = null; unfinished = null; Task = VillagerTask.Idle; }
@@ -48,6 +48,8 @@ namespace HearthAndDominion
             DropOrders(); guards = false; prey = target; kind = ResourceKind.Food; lastSpot = target.Herd.Home; Task = VillagerTask.Hunting; if (Carrying > 0 && (CarryKind != kind || Carrying >= Capacity(kind))) { Task = VillagerTask.Gathering; Deliver(); }
         }
 
+        /// <summary>A hunter on a wall stays there and does not run after game.</summary>
+        public bool Guard(Building wall) { if (!Man(wall)) return false; guards = true; return true; }
         public void Fight(Entity e) { if (!e.Here()) return; Keep(); foe = e; Task = VillagerTask.Fighting; }
 
         /// <summary>Builds or repairs. The way leads to the closest side, and several builders spread out along the walls.</summary>
@@ -70,7 +72,7 @@ namespace HearthAndDominion
         {
             if (!by.Here() || Task is VillagerTask.Fighting or VillagerTask.Fleeing or VillagerTask.Moving || IsBoarding) return;
             if (by is Animal || (IsHunter && by is Unit)) { if (Task != VillagerTask.Hunting || by is Animal { Dangerous: true }) Fight(by); return; }
-            var home = Owner.Home; if (!home || home.Foot.Distance(transform.position) < 14) return; var work = Site; Keep(); unfinished = work; Task = VillagerTask.Fleeing; seek = 9; RouteTo(home);
+            if (Bound) return; var home = Owner.Home; if (!home || home.Foot.Distance(transform.position) < 14) return; var work = Site; Keep(); unfinished = work; Task = VillagerTask.Fleeing; seek = 9; RouteTo(home);
         }
         void Resume()
         {
@@ -84,7 +86,7 @@ namespace HearthAndDominion
         {
             step = Step.ToNode; if (!node.Owner) { WorkPoint = node.StandFor(this, transform.position); Route(WorkPoint); return; }
             WorkPoint = node.SpotOf(this) ?? node.transform.position; var hut = node.Owner; if (hut.Foot.Distance(transform.position) < 8 || !hut.Foot.Solid) { Follow(); hut.WayIn(transform.position, WorkPoint, Waypoint); return; }
-            Route(hut.transform.position, hut.Foot); var from = Destination; hut.WayIn(from, WorkPoint, Then);
+            Route(hut.transform.position, hut.Foot); if (Shut) return; var from = Destination; hut.WayIn(from, WorkPoint, Then);
         }
         void Waypoint(Vector3 p) => Then(p);
         protected override void Again() { if (Task == VillagerTask.Gathering && step == Step.ToNode && node && node.Owner) WalkToNode(); else base.Again(); }
@@ -94,6 +96,9 @@ namespace HearthAndDominion
 
         /// <summary>The next order starts when the source is used up. Wells, farms and fishing grounds never are: there it takes a few full loads.</summary>
         bool Finished => homeward || !node || node.Amount <= 0 || node.Endless && rounds >= Balance.QueueRounds;
+
+        /// <summary>There is no way to any source around here: bring home what there is, then wait for a new order.</summary>
+        void Rest() { vain = 0; if (node) node.Leave(this); node = null; if (Carrying > .5f) Deliver(); else { Drop(); Halt(); Task = VillagerTask.Idle; } }
 
         void NextNode()
         {
@@ -113,21 +118,21 @@ namespace HearthAndDominion
 
         public override void Tick(float dt)
         {
-            Cool(dt); if (TickBoarding(dt)) return; if (IsMoving && Task != VillagerTask.Idle) Game.World.Paths.Tread(transform.position, dt * .13f);
+            Cool(dt); if (TickBoarding(dt) || TickWall(dt)) return; if (IsMoving && Task != VillagerTask.Idle) Game.World.Paths.Tread(transform.position, dt * .13f);
             if (Task == VillagerTask.Idle && Errands.Count > 0 && NextErrand()) return;
             switch (Task)
             {
-                case VillagerTask.Idle: if (IsMoving) Advance(dt); if (IsHunter && (seek -= dt) < 0) { seek = 1; var threat = Game.NearestFoe(this, 24, false); if (threat) Fight(threat); else if (!guards) { seek = 4; NextPrey(); } } break;
+                case VillagerTask.Idle: if (IsMoving) Advance(dt); if (IsHunter && (seek -= dt) < 0) { seek = 1; var threat = Game.NearestFoe(this, OnTop ? Reach : 24, false); if (threat) Fight(threat); else if (!guards) { seek = 4; NextPrey(); } } break;
                 case VillagerTask.Moving: if (Advance(dt)) { Task = VillagerTask.Idle; Pace = null; seek = 1; } break;
                 case VillagerTask.Building: TickBuild(dt); break;
                 case VillagerTask.Gathering: TickGather(dt); break;
                 case VillagerTask.Hunting:
                     if (!prey || (!prey.Alive && !prey.Carcass)) NextPrey(); else if (!prey.Alive) { if (!Gather(prey.Carcass)) NextPrey(); } else if (!Engage(prey, dt)) NextPrey(); break;
-                case VillagerTask.Fighting: if (!Engage(foe, dt) || (foe is Animal && Game.Flat(foe.transform.position, transform.position) > 30)) { if (IsHunter && foe is Animal { Carcass: { } meat } && meat && Gather(meat)) break; Resume(); } break;
+                case VillagerTask.Fighting: if (!Engage(foe, dt, !OnTop) || (foe is Animal && Game.Flat(foe.transform.position, transform.position) > 30)) { if (IsHunter && foe is Animal { Carcass: { } meat } && meat && Gather(meat)) break; Resume(); } break;
                 case VillagerTask.Fleeing: Advance(dt); if ((seek -= dt) < 0) Resume(); break;
             }
         }
-        public override float Reach => IsHunter ? Info.Range + Owner.Of(Stat.HuntRange) : Task == VillagerTask.Hunting ? 9 : Info.Range;
+        public override float Reach => IsHunter ? Info.Range + Owner.Of(Stat.HuntRange) + HighGround : Task == VillagerTask.Hunting ? 9 : Info.Range;
         public override float Attack => IsHunter ? Info.Attack * Owner.Of(Stat.Hunt) : Task == VillagerTask.Hunting ? 8 : Info.Attack;
 
         void TickBuild(float dt)
@@ -166,8 +171,8 @@ namespace HearthAndDominion
             if (step == Step.ToNode)
             {
                 if (!Advance(dt)) return;
-                if (Game.Flat(transform.position, WorkPoint) > 3.5f) { if (++retries > 1) { retries = 0; NextNode(); } else WalkToNode(); return; }
-                retries = 0; step = Step.ToSpot; if (CarryKind != kind) { Carrying = 0; CarryKind = kind; }
+                if (Game.Flat(transform.position, WorkPoint) > 3.5f) { if (Shut || ++retries > 1) { retries = 0; if (++vain > 3) Rest(); else NextNode(); } else WalkToNode(); return; }
+                retries = vain = 0; step = Step.ToSpot; if (CarryKind != kind) { Carrying = 0; CarryKind = kind; }
             }
             if (step == Step.ToSpot)
             {
@@ -202,7 +207,7 @@ namespace HearthAndDominion
 
         public string Status => IsBoarding ? "Going on board" : Aboard ? "On board" : Task switch
         {
-            VillagerTask.Idle => IsHunter && !guards ? "Looking for game" : "Idle", VillagerTask.Moving => "Walking", VillagerTask.Building => site ? $"{(site.Complete ? "Repairing" : "Building")}: {site.Title}" : "Building", VillagerTask.Hunting => prey ? $"Hunting a {prey.Title.ToLowerInvariant()}" : "Hunting", VillagerTask.Fighting => "Fighting", VillagerTask.Fleeing => "Running for safety",
+            VillagerTask.Idle => Bound ? OnTop ? "On the wall" : "Climbing the wall" : IsHunter && !guards ? "Looking for game" : "Idle", VillagerTask.Moving => "Walking", VillagerTask.Building => site ? $"{(site.Complete ? "Repairing" : "Building")}: {site.Title}" : "Building", VillagerTask.Hunting => prey ? $"Hunting a {prey.Title.ToLowerInvariant()}" : "Hunting", VillagerTask.Fighting => "Fighting", VillagerTask.Fleeing => "Running for safety",
             _ => step == Step.ToStore ? $"Carrying {Mathf.RoundToInt(Carrying)} {Balance.NameOf(CarryKind)}" : step == Step.ToNode ? "Walking to work" : node ? node.Verb : "Working"
         };
     }

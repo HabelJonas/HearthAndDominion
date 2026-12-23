@@ -26,24 +26,27 @@ namespace HearthAndDominion
         // ---------- one grid ----------
         sealed class Layer
         {
-            public readonly float Size; public readonly int N; public readonly bool[] Ground; public readonly byte[] Blocked, Extra; public readonly int[] Region; public int Version; readonly List<Field> fields = new(); int clock;
-            public Layer(float size) { Size = size; N = Mathf.CeilToInt(IslandMap.Size / size); int n = N * N; Ground = new bool[n]; Blocked = new byte[n]; Extra = new byte[n]; Region = new int[n]; }
+            public readonly float Size; public readonly int N; public readonly bool[] Ground; public readonly byte[] Extra; public readonly int[] Region; public int Version; readonly List<Field> fields = new(); int clock;
+            /// <summary>What stands here, counted for each side, and how much of it are walls that this side could break. Null at sea.</summary>
+            public readonly byte[][] Shut, Soft; public int Me = Nobody, Doors; public bool Breach; int Mode => (Doors == 0 && !Breach ? Nobody : Me) | (Breach ? 4 : 0);
+            public Layer(float size, bool built) { Size = size; N = Mathf.CeilToInt(IslandMap.Size / size); int n = N * N; Ground = new bool[n]; Extra = new byte[n]; Region = new int[n]; if (!built) return; Shut = new[] { new byte[n], new byte[n], new byte[n] }; Soft = new[] { new byte[n], new byte[n], new byte[n] }; }
             public int Index(Vector3 p) => Mathf.Clamp((int)((p.z + IslandMap.Half) / Size), 0, N - 1) * N + Mathf.Clamp((int)((p.x + IslandMap.Half) / Size), 0, N - 1);
             public Vector3 Center(int i) => new((i % N + .5f) * Size - IslandMap.Half, 0, (i / N + .5f) * Size - IslandMap.Half);
-            public bool Open(int i) => Ground[i] && Blocked[i] == 0;
+            public bool Open(int i) => Ground[i] && !Closed(i);
+            public bool Closed(int i) => Shut != null && Shut[Me][i] is > 0 and var n && !(Breach && n == Soft[Me][i]);
             public Field FieldFor(Vector3 goal, Footprint to)
             {
-                clock++; Field oldest = null; foreach (var f in fields) { if (f.Version == Version && f.To == to && (to != null || (f.Goal - goal).sqrMagnitude < .01f)) { f.Used = clock; return f; } if (oldest == null || f.Used < oldest.Used) oldest = f; }
-                if (fields.Count < 10) { oldest = new Field(N * N); fields.Add(oldest); } oldest.Reset(goal, to, Version); oldest.Used = clock; return oldest;
+                clock++; Field oldest = null; foreach (var f in fields) { if (f.Version == Version && f.Mode == Mode && f.To == to && (to != null || (f.Goal - goal).sqrMagnitude < .01f)) { f.Used = clock; return f; } if (oldest == null || f.Used < oldest.Used) oldest = f; }
+                if (fields.Count < 12) { oldest = new Field(N * N); fields.Add(oldest); } oldest.Reset(goal, to, Version); oldest.Mode = Mode; oldest.Used = clock; return oldest;
             }
             /// <summary>A search to nearly the same place that already knows this cell.</summary>
-            public Field Known(Vector3 goal, float close, int cell) { foreach (var f in fields) if (f.Version == Version && f.To == null && f.Started && f.Closed(cell) && (f.Goal - goal).sqrMagnitude < close * close) { f.Used = ++clock; return f; } return null; }
+            public Field Known(Vector3 goal, float close, int cell) { foreach (var f in fields) if (f.Version == Version && f.Mode == Mode && f.To == null && f.Started && f.Closed(cell) && (f.Goal - goal).sqrMagnitude < close * close) { f.Used = ++clock; return f; } return null; }
         }
 
         /// <summary>The cost from every visited cell to one goal, and which cell comes next. The search can go on later for another start.</summary>
         sealed class Field
         {
-            public Vector3 Goal, Aim; public Footprint To; public int Version, Used; public bool Started; public HashSet<int> Cut; public int Near; public readonly float[] Cost; public readonly int[] Next; readonly int[] state; int turn; public readonly List<(float f, int i)> Heap = new();
+            public Vector3 Goal, Aim; public Footprint To; public int Version, Used, Mode; public bool Started; public HashSet<int> Cut; public int Near; public readonly float[] Cost; public readonly int[] Next; readonly int[] state; int turn; public readonly List<(float f, int i)> Heap = new();
             public Field(int n) { Cost = new float[n]; Next = new int[n]; state = new int[n]; }
             public void Reset(Vector3 goal, Footprint to, int version) { Goal = goal; To = to; Version = version; turn += 2; Heap.Clear(); Started = false; Cut = null; }
             public bool Seen(int i) => state[i] >= turn; public bool Closed(int i) => state[i] == turn + 1; public void Close(int i) => state[i] = turn + 1; public void See(int i) => state[i] = turn;
@@ -56,14 +59,20 @@ namespace HearthAndDominion
 
         static readonly (int x, int z)[] Steps = { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1) };
 
-        public NavGrid(IslandMap map) { this.map = map; land = new Layer(Cell); sea = new Layer(SeaCell); near = new List<Footprint>[land.N * land.N]; trunkHead = new int[land.N * land.N]; Refresh(Vector3.zero, IslandMap.Size); Label(land); Label(sea); labelled = true; }
+        public NavGrid(IslandMap map) { this.map = map; land = new Layer(Cell, true); sea = new Layer(SeaCell, false); near = new List<Footprint>[land.N * land.N]; trunkHead = new int[land.N * land.N]; Refresh(Vector3.zero, IslandMap.Size); Label(land); Label(sea); labelled = true; }
 
+        /// <summary>For questions that do not ask for one side: every gate is shut.</summary>
+        public const int Nobody = 2;
+        void For(int side) => land.Me = side;
+        /// <summary>Does this building stop those who are looking for a way right now?</summary>
+        bool Bars(Footprint f) => f.Bars(land.Me) && !(land.Breach && Breaks(f));
+        bool Breaks(Footprint f) => f.Side >= 0 && f.Side != land.Me;
         /// <summary>Changes whenever a building or deposit appears or disappears.</summary>
         public int Version(bool ship) => On(ship).Version;
         Layer On(bool ship) => ship ? sea : land;
-        public bool IsWalkable(Vector3 p) => land.Open(land.Index(p));
+        public bool IsWalkable(Vector3 p, int side = Nobody) { For(side); return land.Open(land.Index(p)); }
         public bool IsSailable(Vector3 p) => sea.Open(sea.Index(p));
-        public bool Connected(Vector3 a, Vector3 b, bool ship) { var l = On(ship); int i = l.Index(a), j = l.Index(b); return l.Open(i) && l.Open(j) && l.Region[i] == l.Region[j]; }
+        public bool Connected(Vector3 a, Vector3 b, bool ship) { For(Nobody); var l = On(ship); int i = l.Index(a), j = l.Index(b); return l.Open(i) && l.Open(j) && l.Region[i] == l.Region[j]; }
         /// <summary>Same connected land or water, even when a building stands on one of the cells.</summary>
         public bool OnLand(Vector3 p) { int i = land.Index(p); return land.Ground[i] && land.Region[i] > 0; }
         public bool SameRegion(Vector3 a, Vector3 b) { int i = land.Region[land.Index(a)]; if (i != 0 && i == land.Region[land.Index(b)]) return true; i = sea.Region[sea.Index(a)]; return i != 0 && i == sea.Region[sea.Index(b)]; }
@@ -98,10 +107,10 @@ namespace HearthAndDominion
         public void Unblock(Footprint f) => Change(f, -1);
         void Change(Footprint f, int by)
         {
-            land.Version++; Each(land, f.Center, f.X + f.Z + Cell * 2, i => { var p = land.Center(i); if (f.Solid && f.Contains(p, Shoulder + .05f)) land.Blocked[i] = (byte)(land.Blocked[i] + by); if (f.Distance(p) > Cell * .75f + 1.5f) return; if (by > 0) (near[i] ??= new List<Footprint>()).Add(f); else near[i]?.Remove(f); });
+            land.Version++; if (f.Shuts != 7) land.Doors += by; Each(land, f.Center, f.X + f.Z + Cell * 2, i => { var p = land.Center(i); if (f.Solid && f.Contains(p, Shoulder + .05f)) for (int s = 0; s < 3; s++) if (f.Bars(s)) { land.Shut[s][i] = (byte)(land.Shut[s][i] + by); if (f.Side >= 0 && f.Side != s) land.Soft[s][i] = (byte)(land.Soft[s][i] + by); } if (f.Distance(p) > Cell * .75f + 1.5f) return; if (by > 0) (near[i] ??= new List<Footprint>()).Add(f); else near[i]?.Remove(f); });
         }
         /// <summary>Stone and gold are too big to walk through.</summary>
-        public void BlockRound(Vector3 at, float radius, bool on) { land.Version++; at.y = 0; Each(land, at, radius + Cell, i => { if ((land.Center(i) - at).sqrMagnitude < radius * radius) land.Blocked[i] = (byte)(land.Blocked[i] + (on ? 1 : -1)); }); }
+        public void BlockRound(Vector3 at, float radius, bool on) { land.Version++; at.y = 0; Each(land, at, radius + Cell, i => { if ((land.Center(i) - at).sqrMagnitude < radius * radius) for (int s = 0; s < 3; s++) land.Shut[s][i] = (byte)(land.Shut[s][i] + (on ? 1 : -1)); }); }
         /// <summary>People walk between the trees of a forest, but not through a trunk. Returns a handle to remove it again.</summary>
         public int AddTrunk(Vector3 at, float radius) { int c = land.Index(at), k; var t = (new Vector2(at.x, at.z), radius, trunkHead[c]); if (freeTrunks.Count > 0) trunks[k = freeTrunks.Pop()] = t; else { k = trunks.Count; trunks.Add(t); } trunkHead[c] = k + 1; return k; }
         public void RemoveTrunk(int handle)
@@ -110,26 +119,27 @@ namespace HearthAndDominion
         }
 
         /// <summary>Keeps walkers out of walls and trunks: they slide along the side of a building and around a tree.</summary>
-        public Vector3 PushOut(Vector3 p, float margin, Vector3 heading = default)
+        public Vector3 PushOut(Vector3 p, float margin, Vector3 heading = default, int side = Nobody)
         {
-            float y = p.y; int c = land.Index(p), cx = c % land.N, cz = c / land.N;
+            For(side); float y = p.y; int c = land.Index(p), cx = c % land.N, cz = c / land.N;
             for (int z = Mathf.Max(0, cz - 1); z <= Mathf.Min(land.N - 1, cz + 1); z++) for (int x = Mathf.Max(0, cx - 1); x <= Mathf.Min(land.N - 1, cx + 1); x++)
                 for (int k = trunkHead[z * land.N + x]; k != 0; k = trunks[k - 1].next)
                 {
                     var (at, r, _) = trunks[k - 1]; float dx = p.x - at.x, dz = p.z - at.y, want = r + margin * .7f, d = dx * dx + dz * dz; if (d >= want * want) continue; d = Mathf.Sqrt(d);
-                    if (heading.sqrMagnitude > .1f && d > .001f) { float side = heading.x * dz - heading.z * dx; if (Mathf.Abs(side) < want * .55f) { float s = side < 0 ? -1 : 1; dx -= heading.z * s * want * .5f; dz += heading.x * s * want * .5f; } } // straight ahead: step aside
+                    if (heading.sqrMagnitude > .1f && d > .001f) { float off = heading.x * dz - heading.z * dx; if (Mathf.Abs(off) < want * .55f) { float s = off < 0 ? -1 : 1; dx -= heading.z * s * want * .5f; dz += heading.x * s * want * .5f; } } // straight ahead: step aside
                     float l = Mathf.Max(.001f, Mathf.Sqrt(dx * dx + dz * dz)); p.x = Mathf.Lerp(p.x, at.x + dx / l * want, .5f); p.z = Mathf.Lerp(p.z, at.y + dz / l * want, .5f);
                 }
-            var list = near[c]; if (list != null) foreach (var f in list) if (f.Solid && f.Contains(p, margin)) p = f.Edge(p, margin + .01f); p.y = y; return p;
+            var list = near[c]; if (list != null) foreach (var f in list) if (Bars(f) && f.Contains(p, margin)) p = f.Edge(p, margin + .01f); p.y = y; return p;
         }
-        public bool InWall(Vector3 p, float margin = .1f, Footprint except = null) { var list = near[land.Index(p)]; if (list != null) foreach (var f in list) if (f != except && f.Solid && f.Contains(p, margin)) return true; return false; }
+        public bool InWall(Vector3 p, float margin = .1f, Footprint except = null, int side = Nobody) { For(side); return Within(p, margin, except); }
+        bool Within(Vector3 p, float margin = .1f, Footprint except = null) { var list = near[land.Index(p)]; if (list != null) foreach (var f in list) if (f != except && Bars(f) && f.Contains(p, margin)) return true; return false; }
 
         // ---------- passages ----------
         readonly List<int> ring = new(); readonly HashSet<int> flood = new(); const int Around = 2600, Pocket = 12;
         /// <summary>Would a building here close off a passage? People who can walk from one side to the other now must still be able to, without a very long way round.</summary>
-        public bool Seals(Footprint f)
+        public bool Seals(Footprint f, int side = Nobody)
         {
-            if (!f.Solid) return false; ring.Clear(); Each(land, f.Center, f.X + f.Z + Cell * 2, i => { var p = land.Center(i); if (land.Open(i) && !f.Contains(p, Shoulder + .05f) && f.Distance(p) < Cell * 1.6f) ring.Add(i); }); if (ring.Count < 2) return false;
+            For(side); if (!f.Solid) return false; ring.Clear(); Each(land, f.Center, f.X + f.Z + Cell * 2, i => { var p = land.Center(i); if (land.Open(i) && !f.Contains(p, Shoulder + .05f) && f.Distance(p) < Cell * 1.6f) ring.Add(i); }); if (ring.Count < 2) return false;
             var after = Parts(f, out var size); if (after.All(k => k == after[0])) return false; var before = Parts(null, out _);
             for (int i = 0; i < ring.Count; i++) for (int k = 0; k < i; k++) if (before[i] == before[k] && after[i] != after[k] && size[after[i]] > Pocket && size[after[k]] > Pocket) return true; return false;
         }
@@ -155,9 +165,9 @@ namespace HearthAndDominion
         }
 
         // ---------- the closest open place ----------
-        public bool Nearest(Vector3 p, bool ship, float radius, out Vector3 result) => Nearest(p, On(ship), radius, 0, out result);
+        public bool Nearest(Vector3 p, bool ship, float radius, out Vector3 result, int side = Nobody) { For(side); return Nearest(p, On(ship), radius, 0, out result); }
         /// <summary>The closest walkable point that belongs to the same land as another point.</summary>
-        public bool NearestOn(Vector3 p, Vector3 other, float radius, out Vector3 result) => Nearest(p, land, radius, land.Region[land.Index(other)], out result);
+        public bool NearestOn(Vector3 p, Vector3 other, float radius, out Vector3 result, int side = Nobody) { For(side); return Nearest(p, land, radius, land.Region[land.Index(other)], out result); }
         static bool Nearest(Vector3 p, Layer l, float radius, int region, out Vector3 result)
         {
             int start = l.Index(p); result = p; result.y = 0; if (l.Open(start) && (region == 0 || l.Region[start] == region)) return true; int hit = NearestCell(p, l, radius, region, null); if (hit < 0) return false; result = l.Center(hit); return true;
@@ -177,10 +187,27 @@ namespace HearthAndDominion
         // ---------- ways ----------
         readonly List<Vector3> cells = new(), first = new(); readonly HashSet<int> pocket = new();
         /// <summary>Way to the goal, or to the closest side of a building. When it cannot be reached the way ends as near as possible.</summary>
-        public bool FindPath(Vector3 a, Vector3 b, bool ship, List<Vector3> path, Footprint to = null, float margin = .8f)
+        public bool FindPath(Vector3 a, Vector3 b, bool ship, List<Vector3> path, Footprint to = null, float margin = .8f, int side = Nobody)
         {
-            watch.Restart(); Searches++; Arrives = true; bool ok = Find(a, b, On(ship), ship, path, to, margin); Milliseconds += watch.Elapsed.TotalMilliseconds; return ok;
+            For(side); watch.Restart(); Searches++; Arrives = true; bool ok = Find(a, b, On(ship), ship, path, to, margin); Milliseconds += watch.Elapsed.TotalMilliseconds; return ok;
         }
+
+        readonly List<Vector3> raid = new();
+        /// <summary>When every way is closed: the wall of another side that has to fall first. A detour of about 70 m counts as much as a wall.</summary>
+        public Footprint FindBreach(Vector3 a, Vector3 b, Footprint to, int side)
+        {
+            For(side); bool arrived = Arrives, squeezed = Squeezes; land.Breach = true; watch.Restart(); Searches++; Footprint first = null; if (Find(a, b, land, false, raid, to, .8f))
+            {
+                var from = a; from.y = 0; foreach (var step in raid) { var p = step; p.y = 0; if ((first = FirstWall(from, p, to)) != null) break; from = p; }
+            }
+            land.Breach = false; Milliseconds += watch.Elapsed.TotalMilliseconds; Arrives = arrived; Squeezes = squeezed; return first;
+        }
+        Footprint FirstWall(Vector3 a, Vector3 b, Footprint except)
+        {
+            int n = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(a, b) / .5f)); for (int i = 0; i <= n; i++) { var p = Vector3.Lerp(a, b, i / (float)n); if (near[land.Index(p)] is { } list) foreach (var f in list) if (f != except && f.Bars(land.Me) && Breaks(f) && f.Contains(p, .3f)) return f; } return null;
+        }
+        /// <summary>Is there a wall between two neighbouring places that has to be broken?</summary>
+        bool Costs(Vector3 a, Vector3 b, List<Footprint> list) { foreach (var f in list) if (f.Bars(land.Me) && Breaks(f) && f.Crosses(a, b, 0)) return true; return false; }
 
         bool Find(Vector3 a, Vector3 b, Layer l, bool ship, List<Vector3> path, Footprint to, float margin)
         {
@@ -191,7 +218,7 @@ namespace HearthAndDominion
                 Field f; Vector3 end = b;
                 if (to == null)
                 {
-                    int g = l.Open(l.Index(b)) && l.Region[l.Index(b)] == l.Region[s] ? l.Index(b) : -1; if (g < 0) { g = NearestCell(b, l, 26, l.Region[s], i => !Walls(l.Center(i), b, l, null)); if (g < 0) g = NearestCell(b, l, IslandMap.Size, l.Region[s], null); if (g < 0) return false; end = !ship && l.Ground[l.Index(b)] && Game.Flat(l.Center(g), b) < 6 && !Walls(l.Center(g), b, l, null) && !InWall(b) ? b : l.Center(g); }
+                    int g = l.Open(l.Index(b)) && l.Region[l.Index(b)] == l.Region[s] ? l.Index(b) : -1; if (g < 0) { g = NearestCell(b, l, 26, l.Region[s], i => !Walls(l.Center(i), b, l, null)); if (g < 0) g = NearestCell(b, l, IslandMap.Size, l.Region[s], null); if (g < 0) return false; end = !ship && l.Ground[l.Index(b)] && Game.Flat(l.Center(g), b) < 6 && !Walls(l.Center(g), b, l, null) && !Within(b) ? b : l.Center(g); }
                     var spot = l.Center(g); f = l.Known(spot, 13, s); if (f != null && f.Goal != spot && !Clear(f.Goal, spot, l, null, false)) f = null; f ??= l.FieldFor(spot, null); if (!f.Started) { f.Started = true; f.Cost[g] = 0; f.Next[g] = -1; f.See(g); f.Push(0, g); f.Aim = l.Center(s); }
                 }
                 else { f = l.FieldFor(default, to); if (!f.Started) { f.Started = true; Sources(f, l, to); f.Aim = l.Center(s); } }
@@ -226,7 +253,7 @@ namespace HearthAndDominion
                 for (int k = 0; k < 8; k++)
                 {
                     int nx = x + Steps[k].x, nz = z + Steps[k].z; if (nx < 0 || nz < 0 || nx >= l.N || nz >= l.N) continue; int j = nz * l.N + nx; if (!l.Open(j) || f.Closed(j)) continue; if (k > 3 && !(l.Open(z * l.N + nx) && l.Open(nz * l.N + x))) continue;
-                    if (l == land && near[i] != null && near[j] != null && Walls(l.Center(i), l.Center(j), l, null)) continue; float c = ci + (k > 3 ? 1.4142f : 1) * (1 + l.Extra[j] * .02f); if (f.Seen(j) && c >= f.Cost[j]) continue; f.See(j); f.Cost[j] = c; f.Next[j] = i; f.Push(c + Guess(j), j);
+                    if (l == land && near[i] != null && near[j] != null && Walls(l.Center(i), l.Center(j), l, null)) continue; float c = ci + (k > 3 ? 1.4142f : 1) * (1 + l.Extra[j] * .02f); if (l.Breach && near[i] != null && Costs(l.Center(i), l.Center(j), near[i])) c += 16; if (f.Seen(j) && c >= f.Cost[j]) continue; f.See(j); f.Cost[j] = c; f.Next[j] = i; f.Push(c + Guess(j), j);
                 }
                 if (i == s) return true;
             }
@@ -245,7 +272,7 @@ namespace HearthAndDominion
         /// <summary>Pulls the way tight, so that people walk straight from corner to corner.</summary>
         void Straighten(Layer l, bool ship, List<Vector3> path, Footprint to, float margin)
         {
-            if (l == land && cells.Count > 1 && near[l.Index(cells[0])] is { } walls) foreach (var f in walls) if (f != to && f.Solid && f.Hinders(cells[0], cells[1], Shoulder * .8f)) { first.Clear(); f.Around(cells[0], cells[1], first); path.AddRange(first); cells.RemoveAt(0); break; }
+            if (l == land && cells.Count > 1 && near[l.Index(cells[0])] is { } walls) foreach (var f in walls) if (f != to && Bars(f) && f.Hinders(cells[0], cells[1], Shoulder * .8f)) { first.Clear(); f.Around(cells[0], cells[1], first); path.AddRange(first); cells.RemoveAt(0); break; }
             for (int i = 0; i < cells.Count - 1;)
             {
                 if (to != null && to.Distance(cells[i]) < 30 && Reaches(cells[i], to, margin, l, out var side)) { path.Add(side); return; }
@@ -254,7 +281,7 @@ namespace HearthAndDominion
             if (to != null) { var last = cells[^1]; path.Add(Reaches(last, to, margin, l, out var side) ? side : last); }
         }
         /// <summary>Can one walk straight to the closest side of this building?</summary>
-        bool Reaches(Vector3 a, Footprint to, float margin, Layer l, out Vector3 side) { side = to.Edge(a, margin); int i = l.Index(side); return (l.Open(i) || l.Ground[i] && !InWall(side, .3f, to) || !to.Solid) && Clear(a, side, l, to, false); }
+        bool Reaches(Vector3 a, Footprint to, float margin, Layer l, out Vector3 side) { side = to.Edge(a, margin); int i = l.Index(side); return (l.Open(i) || l.Ground[i] && !Within(side, .3f, to) || !to.Solid) && Clear(a, side, l, to, false); }
 
         /// <summary>A straight line over open ground that touches no wall.</summary>
         bool Clear(Vector3 a, Vector3 b, Layer l, Footprint to, bool careful)
@@ -263,19 +290,19 @@ namespace HearthAndDominion
             for (int i = 0; i <= n; i++)
             {
                 var p = Vector3.Lerp(a, b, i / (float)Mathf.Max(1, n)); int c = l.Index(p); if (c == last) continue; last = c; if (roomy && l.Extra[c] >= 100) return false;
-                if (!l.Ground[c]) { if (c != start) return false; } else if (l.Blocked[c] > 0 && near[c] == null) { if (c != start && c != end) return false; } // deposits; walls are checked exactly
-                if (l == land && near[c] != null) foreach (var f in near[c]) if (f != to && f.Solid && f.Hinders(a, b, Shoulder)) return false;
+                if (!l.Ground[c]) { if (c != start) return false; } else if (l.Closed(c) && near[c] == null) { if (c != start && c != end) return false; } // deposits; walls are checked exactly
+                if (l == land && near[c] != null) foreach (var f in near[c]) if (f != to && Bars(f) && f.Hinders(a, b, Shoulder)) return false;
             }
             return true;
         }
         /// <summary>Is this straight course deep enough all the way?</summary>
         public bool IsDeep(Vector3 a, Vector3 b) { a.y = b.y = 0; int n = Mathf.CeilToInt(Vector3.Distance(a, b) / (SeaCell * .5f)); for (int i = 1; i <= n; i++) if (!IsSailable(Vector3.Lerp(a, b, i / (float)n))) return false; return true; }
         /// <summary>True while nothing new stands in the way of a walk that was planned earlier.</summary>
-        public bool IsFree(Vector3 from, List<Vector3> way, int next, Footprint to) { from.y = 0; for (int i = next; i < way.Count; i++) { var p = way[i]; p.y = 0; if (Walls(from, p, land, to)) return false; from = p; } return true; }
+        public bool IsFree(Vector3 from, List<Vector3> way, int next, Footprint to, int side = Nobody) { For(side); from.y = 0; for (int i = next; i < way.Count; i++) { var p = way[i]; p.y = 0; if (Walls(from, p, land, to)) return false; from = p; } return true; }
         /// <summary>Is there a wall between two points? The ground does not matter.</summary>
         bool Walls(Vector3 a, Vector3 b, Layer l, Footprint except)
         {
-            if (l != land) return false; float d = Vector3.Distance(a, b); int n = Mathf.CeilToInt(d / Cell), last = -1; for (int i = 0; i <= n; i++) { int c = l.Index(Vector3.Lerp(a, b, i / (float)Mathf.Max(1, n))); if (c == last) continue; last = c; if (near[c] == null) continue; foreach (var f in near[c]) if (f != except && f.Solid && f.Hinders(a, b, Shoulder * .8f)) return true; } return false;
+            if (l != land) return false; float d = Vector3.Distance(a, b); int n = Mathf.CeilToInt(d / Cell), last = -1; for (int i = 0; i <= n; i++) { int c = l.Index(Vector3.Lerp(a, b, i / (float)Mathf.Max(1, n))); if (c == last) continue; last = c; if (near[c] == null) continue; foreach (var f in near[c]) if (f != except && Bars(f) && f.Hinders(a, b, Shoulder * .8f)) return true; } return false;
         }
     }
 }

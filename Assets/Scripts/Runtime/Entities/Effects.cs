@@ -32,6 +32,10 @@ namespace HearthAndDominion
         {
             var c = color ?? new Color(.80f, .74f, .64f); for (int i = 0; i < count; i++) { var d = Random.insideUnitCircle; float s = size * Random.Range(.7f, 1.25f); Clouds.Add(at + new Vector3(d.x * around, Random.value * size * .4f, d.y * around), new Vector3(d.x, Random.Range(.35f, .8f), d.y) * size * 1.3f, s * .6f, s * 2.3f, Random.Range(.9f, 1.7f), c, .62f); }
         }
+        readonly List<(Transform flame, float age, float size)> fires = new(); readonly Stack<Transform> cold = new();
+        /// <summary>A puddle of fire that burns for a moment.</summary>
+        public void Blaze(Vector3 at, float around) { Burst(at, new Color(1, .62f, .16f), 10, 6); for (int i = 0; i < 5; i++) { var d = Random.insideUnitCircle * around; var f = cold.Count > 0 ? cold.Pop() : Game.Current.Assets.Spawn("Flame", transform).transform; f.gameObject.SetActive(true); f.position = at + new Vector3(d.x, -.4f, d.y); f.localScale = Vector3.zero; fires.Add((f, -i * .05f, Random.Range(1.1f, 2))); Clouds.Add(at + new Vector3(d.x, .8f, d.y), new Vector3(0, 2.2f, 0), .7f, 2.2f, Random.Range(.9f, 1.5f), new Color(.24f, .21f, .2f), .5f); } }
+        void MoveFires(float dt) { for (int i = fires.Count - 1; i >= 0; i--) { var (f, age, size) = fires[i]; age += dt; fires[i] = (f, age, size); f.localScale = Vector3.one * (size * Mathf.Clamp01(age * 6) * Mathf.Clamp01((1.5f - age) * 1.6f) * (1 + .2f * Mathf.Sin(age * 24 + i))); if (age < 1.5f) continue; f.gameObject.SetActive(false); cold.Push(f); fires.RemoveAt(i); } }
         /// <summary>Water that flies up from a bow, an oar or a blow.</summary>
         public void Spray(Vector3 at, Vector3 speed, float size) => Clouds.Add(at, speed, size * .4f, size * 1.9f, Random.Range(.6f, 1.1f), new Color(.95f, .98f, 1), .7f, 1.6f);
         public Clouds Clouds { get; private set; }
@@ -85,7 +89,7 @@ namespace HearthAndDominion
 
         void Update()
         {
-            float dt = Time.deltaTime; MoveSinking(dt); MoveBolts(dt); MoveTossed(dt); MoveRuins(dt);
+            float dt = Time.deltaTime; MoveSinking(dt); MoveBolts(dt); MoveTossed(dt); MoveRuins(dt); MoveFires(dt);
             for (int i = 0; i < bits.Length; i++)
             {
                 ref var b = ref bits[i]; if (b.Age > 1) continue; b.Age += dt * 1.3f;
