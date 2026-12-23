@@ -39,7 +39,7 @@ namespace HearthAndDominion
         bool German => Info.Model.StartsWith("German");
         protected override Vector3 Muzzle => !IsSiege ? base.Muzzle : transform.position + transform.rotation * (Kind == UnitKind.Ballista ? new Vector3(0, 2.4f, 1.8f) : German ? new Vector3(0, 11, 1.5f) : new Vector3(0, 5.2f, 1));
         protected override float TurnRate => IsSiege ? 75 : base.TurnRate;
-        protected override void Describe(ref Mood m) { base.Describe(ref m); m.Docked = Lowers; }
+        [Unsaved] bool? bridged; protected override void Describe(ref Mood m) { base.Describe(ref m); m.Docked = Lowers; if (Info.Docks && bridged == false && Lowers) Sounds.At("bridge", transform.position); bridged = Lowers; }
     }
 
     public sealed partial class Game

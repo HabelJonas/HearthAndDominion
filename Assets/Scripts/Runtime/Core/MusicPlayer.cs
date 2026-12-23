@@ -12,6 +12,12 @@ namespace HearthAndDominion
         /// <summary>Ears hear loudness in steps, so half on the slider is far less than half the power.</summary>
         public static float Loudness => Settings.Music ? Settings.Volume * Settings.Volume : 0;
 
+        static float hushed, softer;
+        /// <summary>The music steps back for a moment, so that a fanfare can be heard.</summary>
+        public static void Hush(float seconds) => hushed = Time.unscaledTime + seconds;
+        /// <summary>A little quieter while somebody speaks.</summary>
+        public static void Listen() => softer = Time.unscaledTime + .2f;
+
         public static void Begin()
         {
             if (current) return; var clip = Resources.Load<AudioClip>(Track); if (!clip) { Debug.LogWarning("No music at Resources/" + Track); return; }
@@ -20,7 +26,7 @@ namespace HearthAndDominion
 
         void Update()
         {
-            float want = Loudness; level = Mathf.MoveTowards(level, want, Mathf.Min(.1f, Time.unscaledDeltaTime) / FadeSeconds); source.volume = level;
+            float now = Time.unscaledTime, want = Loudness * (now < hushed ? .3f : now < softer ? .62f : 1); level = Mathf.MoveTowards(level, want, Mathf.Min(.1f, Time.unscaledDeltaTime) / FadeSeconds); source.volume = level;
             if (level <= 0 && want <= 0) { if (source.isPlaying) source.Pause(); } else if (!source.isPlaying) { source.UnPause(); if (!source.isPlaying) source.Play(); }
         }
     }

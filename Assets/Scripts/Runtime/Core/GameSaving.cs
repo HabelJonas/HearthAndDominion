@@ -57,7 +57,8 @@ namespace HearthAndDominion
             };
             var to = new SaveWriter(); to.Put(bones); var actors = Actors().ToList(); foreach (var a in actors) to.Introduce(a); var tables = Tables(actors).ToList(); to.Put(tables.Count); foreach (var (type, rows) in tables) to.Rows(type, rows); to.Put(outlook); return to.ToArray();
         }
-        static CivKind LookOf(Unit u) { if (u is Animal) return default; foreach (var c in Civilization.All) if (ReferenceEquals(c[u.Kind], u.Info)) return c.Kind; return u.Owner.Civ.Kind; }
+        /// <summary>The people somebody comes from. Those who have been won over keep their looks and their language.</summary>
+        internal static CivKind LookOf(Unit u) { if (u is Animal) return default; foreach (var c in Civilization.All) if (ReferenceEquals(c[u.Kind], u.Info)) return c.Kind; return u.Owner.Civ.Kind; }
 
         /// <summary>Goes on with a saved match. Throws when the data makes no sense; then this scene is of no use any more.</summary>
         public void Resume(byte[] data)

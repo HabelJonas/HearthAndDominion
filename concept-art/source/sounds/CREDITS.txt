@@ -1,0 +1,6 @@
+Voices: spoken by Piper (https://github.com/OHF-Voice/piper1-gpl) with four models from https://huggingface.co/rhasspy/piper-voices.
+The model cards name these recordings, all of them CC0:
+  thorsten, thorsten_emotional (German)  https://github.com/thorstenMueller/Thorsten-Voice
+  kerstin (German)                       https://github.com/rhasspy/dataset-voice-kerstin
+  rapunzelina (Greek)                    https://www.kaggle.com/datasets/bryanpark/greek-single-speaker-speech-dataset
+All other sounds are calculated by the scripts in this folder.

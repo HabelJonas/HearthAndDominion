@@ -19,7 +19,7 @@ namespace HearthAndDominion
         void Send(Order what, IEnumerable<Unit> who, System.Action<Wire> more = null) { var w = Start(what); var list = who.Take(Most).ToList(); w.Number(list.Count); foreach (var u in list) w.Who(u); more?.Invoke(w); Send(w); }
 
         // ---------- what the person at this screen wants ----------
-        public bool Give(Unit u, Errand e, bool later) { if (!Far) return u.Give(e, later); var w = Start(Order.Give); w.Who(u); e.Write(w); w.Bool(later); Send(w); return Likely(u, e); }
+        public bool Give(Unit u, Errand e, bool later) { bool obeys; if (!Far) obeys = u.Give(e, later); else { var w = Start(Order.Give); w.Who(u); e.Write(w); w.Bool(later); Send(w); obeys = Likely(u, e); } if (obeys) Sounds.Told(u, e); return obeys; }
         public void Stop(List<Unit> who) { if (Far) Send(Order.Stop, who); else Halt(who); }
         public void Hold(List<Soldier> who) { if (Far) Send(Order.Hold, who); else foreach (var f in who) { f.Forget(); f.Hold(); } }
         /// <summary>The ship comes to the shore where people want to go on board.</summary>

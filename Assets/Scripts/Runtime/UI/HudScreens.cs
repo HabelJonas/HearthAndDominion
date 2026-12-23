@@ -49,7 +49,7 @@ namespace HearthAndDominion
 
         void ShowEnd()
         {
-            bool won = Game.Winner == Game.Human; var me = Game.Human; var foe = Game.Players[1 - Game.Seat]; int minutes = Mathf.FloorToInt(Game.Clock / 60); endTitle.text = won ? "Victory" : "Defeat";
+            bool won = Game.Winner == Game.Human; Sounds.End(won); var me = Game.Human; var foe = Game.Players[1 - Game.Seat]; int minutes = Mathf.FloorToInt(Game.Clock / 60); endTitle.text = won ? "Victory" : "Defeat";
             endText.text = (won ? $"The fires of {Rival} are out. Your people rule the sea." : $"Your fires have gone out. The sea belongs to {Rival}.") + $"\n\nTime played: {minutes} minutes\nYour age: {Balance.AgeName(me.Age)}, {Rival}'s: {Balance.AgeName(foe.Age)}\nEnemies defeated: {me.Defeats}\nLost: {me.Losses}\nImprovements: {me.Upgrades.Count} of {Balance.Upgrades.Count}"; RefreshPause(); Show(friends, false); Show(pauseMenu, false); Show(end, true);
         }
     }

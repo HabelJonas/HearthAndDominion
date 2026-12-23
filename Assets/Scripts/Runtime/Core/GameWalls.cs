@@ -112,11 +112,11 @@ namespace HearthAndDominion
         }
         /// <summary>A building goes away without a fight, because something else takes its place or nobody wants it any more.</summary>
         void Dissolve(Building b) { b.Owner.Entities.Remove(b); everyone.Remove(b.Id); b.Fall(); Echo?.Razed(b); b.Vanish(); Destroy(b.gameObject); }
-        internal void Raze(Building b) { if (!b) return; if (b.Shown) Effects.Dust(b.transform.position, b.Foot.X, 8, 1.8f); var owner = b.Owner; Dissolve(b); owner.Recount(); }
+        internal void Raze(Building b) { if (!b) return; Sounds.At(b.OfStone ? "fallstone" : "fallwood", b.transform.position, .6f); if (b.Shown) Effects.Dust(b.transform.position, b.Foot.X, 8, 1.8f); var owner = b.Owner; Dissolve(b); owner.Recount(); }
         /// <summary>Tears down one of your own buildings. Half of what it cost comes back, and more while it is still being built.</summary>
         public bool Demolish(Building b)
         {
-            if (!b.Here() || b.Kind == BuildingKind.Hearth) return false; b.Owner.Stock.Refund(b.Info.Cost * (b.Complete ? b.Life * .5f : 1 - b.Progress * .5f)); if (b.Shown) Effects.Dust(b.transform.position, b.Foot.X, 16, 2.4f); var owner = b.Owner; Dissolve(b); owner.Recount(); return true;
+            if (!b.Here() || b.Kind == BuildingKind.Hearth) return false; b.Owner.Stock.Refund(b.Info.Cost * (b.Complete ? b.Life * .5f : 1 - b.Progress * .5f)); Sounds.At(b.OfStone ? "fallstone" : "fallwood", b.transform.position, .6f); if (b.Shown) Effects.Dust(b.transform.position, b.Foot.X, 16, 2.4f); var owner = b.Owner; Dissolve(b); owner.Recount(); return true;
         }
         /// <summary>The wall or gate that a footprint belongs to.</summary>
         public Building WallOf(Footprint f) { if (f != null) foreach (var p in Players) if (f.Side == p.Index) foreach (var b in p.Buildings) if (b.Is(f)) return b; return null; }

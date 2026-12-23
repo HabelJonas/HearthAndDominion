@@ -81,7 +81,7 @@ namespace HearthAndDominion
 
         void RefreshNotice()
         {
-            var n = Session.Current ? Session.Current.Notice : null; if (n == shownNotice) return; shownNotice = n; Show(notice, n != null); if (n == null) return; noticeText.text = n.Text; noticeButtons.Clear(); foreach (var (label, run) in n.Answers) Press(noticeButtons, "option", label, run); notice.BringToFront();
+            var n = Session.Current ? Session.Current.Notice : null; if (n == shownNotice) return; shownNotice = n; Show(notice, n != null); if (n == null) return; Sounds.Here("notice"); noticeText.text = n.Text; noticeButtons.Clear(); foreach (var (label, run) in n.Answers) Press(noticeButtons, "option", label, run); notice.BringToFront();
         }
 
         /// <summary>Only the host can save, load and start matches.</summary>

@@ -43,7 +43,7 @@ namespace HearthAndDominion
         {
             if (left)
             {
-                if ((watchAt -= dt) < 0) { watchAt = .2f; wanted = 0; if (Complete) foreach (var e in Owner.Entities) if (e is Unit { Present: true, OnTop: false } u && u is not Ship && Foot.Distance(u.transform.position) < 5.5f) { wanted = 1; break; } }
+                if ((watchAt -= dt) < 0) { watchAt = .2f; float before = wanted; wanted = 0; if (Complete) foreach (var e in Owner.Entities) if (e is Unit { Present: true, OnTop: false } u && u is not Ship && Foot.Distance(u.transform.position) < 5.5f) { wanted = 1; break; } if (wanted != before) Sounds.At(wanted > 0 ? "gateopen" : "gateclose", transform.position, Kind == BuildingKind.Gate ? 1 : .7f); }
                 open = Mathf.MoveTowards(open, wanted, dt * (wanted > open ? 1.7f : .9f)); Swing();
             }
             if (arm) Follow(dt);

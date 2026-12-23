@@ -49,6 +49,16 @@ namespace HearthAndDominion.Tests
             Same(host, Picture(), 0); Assert.AreEqual(decor, game.World.Forest.Count, 3, "plants and stumps"); yield return null; yield return null;
         }
     
+        /// <summary>The friend hears the same siege: weapons, falling walls, orders and the crier of the own people.</summary>
+        [UnityTest]
+        public IEnumerator AFriendHearsTheSameSiege()
+        {
+            yield return Siege(4); game.Occupy(1, true); var spot = Me.Buildings.First(b => b.Kind == BuildingKind.Wall).transform.position; var match = game.Save(); Tell(1); for (int i = 0; i < 700; i++) { game.Tick(.1f); game.Echo.Step(.1f, false); if (i == 500) game.Died(Me.Buildings.First(b => b.Kind == BuildingKind.Wall && b.Complete), null); } game.Echo.Flush();
+            var heard = new Dictionary<string, int>(); void Hear(string name, Vector3? at) => heard[name] = heard.GetValueOrDefault(name) + 1; yield return Follow(match); for (int i = 0; i < 3; i++) yield return null; var rig = Object.FindAnyObjectByType<RtsCamera>(); rig.EdgeScroll = false; rig.Look(30, 80); rig.Focus(spot, true); game.Fog.Revealed = true; yield return null; yield return null; Sounds.Played += Hear;
+            try { foreach (var f in frames) { game.Replica.Receive(Open(f)); game.Replica.PlayAll(); yield return null; } for (int i = 0; i < 30; i++) yield return null; } finally { Sounds.Played -= Hear; } Assert.IsNull(game.Replica.Trouble); Debug.Log($"PLAYTEST the friend hears: {string.Join(", ", heard.OrderByDescending(h => h.Value).Select(h => h.Key + " x" + h.Value))}");
+            foreach (var n in new[] { "bow", "arrowhit", "fallstone" }) Assert.IsTrue(heard.ContainsKey(n), n); Assert.IsTrue(heard.Keys.Any(k => k is "ram" or "catapult" or "ballista" or "boulder"), "siege weapons"); Assert.IsTrue(heard.Keys.Any(k => k is "sword" or "shield" or "bronze" or "hit" or "scrape"), "blows");
+        }
+
         /// <summary>Walls, gates, ladders, bridges and siege weapons look the same on both sides.</summary>
         [UnityTest]
         public IEnumerator AFriendSeesTheSameSiege()

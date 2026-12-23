@@ -106,6 +106,8 @@ namespace HearthAndDominion
         public static string Roman(Age a) => (int)a switch { 0 => "I", 1 => "II", 2 => "III", 3 => "IV", _ => "V" };
 
         // ---------- buildings ----------
+        /// <summary>Walls of stone burn badly and break with a deeper sound than timber.</summary>
+        public static bool OfStone(BuildingKind k) => Buildings[k].Landmark || k is BuildingKind.Hearth or BuildingKind.Well or BuildingKind.Temple or BuildingKind.Castle or BuildingKind.Wall or BuildingKind.Gate or BuildingKind.ArrowTower or BuildingKind.BallistaTower or BuildingKind.CatapultTower or BuildingKind.FireTower;
         static BuildingInfo Mark(string name, string text, Age age, params Perk[] perks) => new() { Name = name, Description = text, Landmark = true, Age = age, Radius = 11.5f, Foot = new(10, 8.5f), Sight = 60, Health = 3200, Housing = 5, Perks = perks,
             Cost = age switch { Age.Settlement => new(200, 150, 0, 90), Age.Stronghold => new(350, 350, 0, 260, 60), Age.Kingdom => new(520, 600, 0, 420, 260), _ => new(800, 900, 0, 700, 600) }, Seconds = age switch { Age.Settlement => 60, Age.Stronghold => 110, Age.Kingdom => 180, _ => 280 }, People = age switch { Age.Settlement => 10, Age.Stronghold => 18, Age.Kingdom => 28, _ => 40 } };
         static BuildingInfo With(this BuildingInfo b, System.Action<BuildingInfo> change) { change(b); return b; }
