@@ -30,7 +30,7 @@ namespace HearthAndDominion
         {
             int n = m.Blows; switch (m.Act)
             {
-                case Act.Chop: return Moves.Chop; case Act.Split: return Moves.Split; case Act.Mine: return rounds % 2 == 0 ? Moves.MineA : Moves.MineB; case Act.Berries: return Moves.Berries; case Act.Hoe: return Moves.Hoe; case Act.Scythe: return Moves.Scythe; case Act.Fish: return Moves.Fish; case Act.Butcher: return Moves.Butcher; case Act.Pray: return Moves.Pray; case Act.Bless: return Moves.Bless; case Act.Preach: return Moves.Preach; case Act.Throw: return Moves.Throw;
+                case Act.Chop: return Moves.Chop; case Act.Split: return Moves.Split; case Act.Mine: return rounds % 2 == 0 ? Moves.MineA : Moves.MineB; case Act.Berries: return Moves.Berries; case Act.Hoe: return Moves.Hoe; case Act.Scythe: return Moves.Scythe; case Act.Fish: return Moves.Fish; case Act.Butcher: return Moves.Butcher; case Act.Pray: return Moves.Pray; case Act.Bless: return Moves.Bless; case Act.Preach: return Moves.Preach; case Act.Throw: return Moves.Throw; case Act.Dip: return Moves.Dip; case Act.Douse: return Moves.Douse;
                 case Act.Hammer: return ((rounds / 2 + (int)(own * 3)) % 3) switch { 0 => Moves.Hammer, 1 => Moves.HammerLow, _ => Moves.HammerHigh }; case Act.Shoot: return m.Weapon == "Crossbow" ? Moves.Crossbow : Moves.Bow;
                 case Act.Fight: if (rides) return m.Weapon is "Lance" or "Xyston" ? Moves.LanceHit : Moves.Stab; if (m.Weapon == "Dory") return n % 4 == 3 ? Moves.SpearLow : Moves.SpearHigh; if (m.Weapon == "Spear") return n % 3 == 2 ? Moves.SpearHigh : Moves.SpearLow; return n % 4 == 3 ? Moves.Cleave : n % 4 == 1 ? Moves.SweepL : Moves.SweepR;
             }
@@ -64,6 +64,8 @@ namespace HearthAndDominion
         void Carry(ref Pose p, in Mood m)
         {
             float s = Mathf.Sin(phase * Mathf.PI * 2) * go, c = Mathf.Cos(phase * Mathf.PI * 2) * go, y = p.Hip.y, r = run * go; if (rides) y = 0;
+            if (m.Tool == "ToolBucketFull") { p.HandR = new(.5f, .86f + y, .06f - c * .07f); p.HandL = new(-.66f, 1.12f + y + s * .03f, .08f + c * .1f); p.ElbowL = new(-.3f, -1, -.2f); p.Tool = Quaternion.Euler(c * 7, 0, s * 4); p.Chest = new(p.Chest.x, p.Chest.y * .5f, p.Chest.z + 8); return; }
+            if (m.Tool == "ToolBucket") { p.HandR.x = .5f; p.Tool = Quaternion.Euler(c * -26, 0, 4); return; }
             switch (m.Load)
             {
                 case "Push": float crank = clock * 5.5f, still = 1 - go; p.HandR = new(.27f, 1.12f + y + Mathf.Sin(crank) * .17f * still, .56f + Mathf.Cos(crank) * .15f * still + s * .03f); p.HandL = new(-.27f, 1.12f + y - Mathf.Sin(crank) * .17f * still, .56f - Mathf.Cos(crank) * .15f * still - s * .03f); p.ElbowR = new(.7f, -.5f, -.4f); p.ElbowL = new(-.7f, -.5f, -.4f); p.Chest.y *= .3f; p.Chest.x += 8 + 13 * go; p.HipTurn.x += 6 * go; return;
@@ -114,7 +116,7 @@ namespace HearthAndDominion
         /// <summary>Decides what is in which hand and on the back.</summary>
         void Hold(in Mood m, in Pose p)
         {
-            string tool = m.Tool, arms = act == Act.Throw && round is > .3f and < .95f ? null : m.Weapon; bool busy = tool != null || m.Load != null || act is Act.Pray or Act.Berries or Act.Haul; string r = tool != null ? InLeft(tool) ? null : tool : busy || InLeft(arms) ? null : arms, l = tool != null && InLeft(tool) ? tool : !busy && InLeft(arms) ? arms : null;
+            string tool = act == Act.Douse && round > .47f ? "ToolBucket" : act == Act.Dip && round > .5f ? "ToolBucketFull" : m.Tool, arms = act == Act.Throw && round is > .3f and < .95f ? null : m.Weapon; bool busy = tool != null || m.Load != null || act is Act.Pray or Act.Berries or Act.Haul; string r = tool != null ? InLeft(tool) ? null : tool : busy || InLeft(arms) ? null : arms, l = tool != null && InLeft(tool) ? tool : !busy && InLeft(arms) ? arms : null;
             Give(ref right, ref rightName, r, SizeOf(r)); Give(ref left, ref leftName, l, SizeOf(l)); Give(ref back, ref backName, busy && arms == "Bow" ? "Bow" : null, .85f); Give(ref load, ref loadName, m.Load == "Push" ? null : m.Load);
         }
 

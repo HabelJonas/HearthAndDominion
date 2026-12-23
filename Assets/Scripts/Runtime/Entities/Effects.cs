@@ -35,6 +35,16 @@ namespace HearthAndDominion
         readonly List<(Transform flame, float age, float size)> fires = new(); readonly Stack<Transform> cold = new();
         /// <summary>A puddle of fire that burns for a moment.</summary>
         public void Blaze(Vector3 at, float around) { Burst(at, new Color(1, .62f, .16f), 10, 6); for (int i = 0; i < 5; i++) { var d = Random.insideUnitCircle * around; var f = cold.Count > 0 ? cold.Pop() : Game.Current.Assets.Spawn("Flame", transform).transform; f.gameObject.SetActive(true); f.position = at + new Vector3(d.x, -.4f, d.y); f.localScale = Vector3.zero; fires.Add((f, -i * .05f, Random.Range(1.1f, 2))); Clouds.Add(at + new Vector3(d.x, .8f, d.y), new Vector3(0, 2.2f, 0), .7f, 2.2f, Random.Range(.9f, 1.5f), new Color(.24f, .21f, .2f), .5f); } }
+        /// <summary>White steam where water meets fire.</summary>
+        public void Steam(Vector3 at, float size) { for (int i = 0; i < 3; i++) Clouds.Add(at + Random.insideUnitSphere * .5f, new Vector3(.6f, Random.Range(1.6f, 2.8f), .2f), .5f * size, 1.9f * size, Random.Range(.9f, 1.6f), new Color(.93f, .95f, .97f), .6f, .8f); }
+        /// <summary>A bucket of water flies in an arc into the flames.</summary>
+        public void Pour(Vector3 from, Vector3 to)
+        {
+            const float time = .42f; var v = (to - from) / time + Vector3.up * (8 * time); for (int i = 0; i < 14; i++) { ref var b = ref bits[next]; next = (next + 1) % bits.Length; b.Body.GetComponent<MeshFilter>().sharedMesh = MeshKit.BoxMesh(i % 3 == 0 ? new Color(.86f, .96f, 1) : new Color(.38f, .76f, .93f)); b.Body.SetPositionAndRotation(from + Random.insideUnitSphere * .15f, Random.rotation); b.Age = .3f; b.Light = false; b.Size = Random.Range(.16f, .34f); b.Speed = v * Random.Range(.82f, 1.08f) + Random.insideUnitSphere * 1.1f; }
+            for (int i = 0; i < 3; i++) Clouds.Add(from, v * (.55f + .15f * i), .2f, .9f, .45f, new Color(.8f, .94f, 1), .5f, .2f); wet.Add((to, 0));
+        }
+        readonly List<(Vector3 at, float age)> wet = new();
+        void MoveWater(float dt) { for (int i = wet.Count - 1; i >= 0; i--) { var (at, age) = wet[i]; age += dt; wet[i] = (at, age); if (age < .38f) continue; Steam(at, 1.1f); wet.RemoveAt(i); } }
         void MoveFires(float dt) { for (int i = fires.Count - 1; i >= 0; i--) { var (f, age, size) = fires[i]; age += dt; fires[i] = (f, age, size); f.localScale = Vector3.one * (size * Mathf.Clamp01(age * 6) * Mathf.Clamp01((1.5f - age) * 1.6f) * (1 + .2f * Mathf.Sin(age * 24 + i))); if (age < 1.5f) continue; f.gameObject.SetActive(false); cold.Push(f); fires.RemoveAt(i); } }
         /// <summary>Water that flies up from a bow, an oar or a blow.</summary>
         public void Spray(Vector3 at, Vector3 speed, float size) => Clouds.Add(at, speed, size * .4f, size * 1.9f, Random.Range(.6f, 1.1f), new Color(.95f, .98f, 1), .7f, 1.6f);
@@ -63,7 +73,7 @@ namespace HearthAndDominion
         {
             ruin ??= new MaterialPropertyBlock(); for (int i = ruins.Count - 1; i >= 0; i--)
             {
-                var (house, walls, rubble, age) = ruins[i]; age += dt; if (house) { ruin.SetFloat(RuinId, age); foreach (var w in walls) if (w) w.SetPropertyBlock(ruin); if (age > 5.2f) { Destroy(house.gameObject); house = null; } } if (rubble) { float s = Mathf.SmoothStep(0, 1, (age - .5f) / 1.2f); if (age < 2) rubble.transform.localScale = new Vector3(rubble.transform.localScale.x, Mathf.Max(.01f, s * 1.2f), rubble.transform.localScale.z); if (age > 40) rubble.transform.position += Vector3.down * dt * .3f; }
+                var (house, walls, rubble, age) = ruins[i]; age += dt; if (house) { foreach (var w in walls) if (w) { w.GetPropertyBlock(ruin); ruin.SetFloat(RuinId, age); w.SetPropertyBlock(ruin); } if (age > 5.2f) { Destroy(house.gameObject); house = null; } } if (rubble) { float s = Mathf.SmoothStep(0, 1, (age - .5f) / 1.2f); if (age < 2) rubble.transform.localScale = new Vector3(rubble.transform.localScale.x, Mathf.Max(.01f, s * 1.2f), rubble.transform.localScale.z); if (age > 40) rubble.transform.position += Vector3.down * dt * .3f; }
                 ruins[i] = (house, walls, rubble, age); if (age < 50) continue; if (rubble) Destroy(rubble); ruins.RemoveAt(i);
             }
         }
@@ -89,7 +99,7 @@ namespace HearthAndDominion
 
         void Update()
         {
-            float dt = Time.deltaTime; MoveSinking(dt); MoveBolts(dt); MoveTossed(dt); MoveRuins(dt); MoveFires(dt);
+            float dt = Time.deltaTime; MoveSinking(dt); MoveBolts(dt); MoveTossed(dt); MoveRuins(dt); MoveFires(dt); MoveWater(dt);
             for (int i = 0; i < bits.Length; i++)
             {
                 ref var b = ref bits[i]; if (b.Age > 1) continue; b.Age += dt * 1.3f;

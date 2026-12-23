@@ -78,11 +78,11 @@ namespace HearthAndDominion.Tests
         }
 
         [UnityTest]
-        public IEnumerator EachMealTakesOneFoodAndThreeLitres()
+        public IEnumerator EachMealTakesOneFoodAndTwoLitres()
         {
             yield return Settled(1, rich: false); for (int i = 0; i < 3; i++) Make<Villager>(Me, UnitKind.Villager, Me.Home.Doorstep); Me.Recount(); Me.Stock.Consume(ResourceKind.Food, 1e6f); Me.Stock.Consume(ResourceKind.Water, 1e6f);
-            int n = Me.People; Assert.AreEqual(3, n); Assert.AreEqual(n * Me.Of(Stat.MealFood), Me.MealNeed(ResourceKind.Food), .01f); Assert.AreEqual(3 * n, Me.MealNeed(ResourceKind.Water), .01f);
-            Me.Stock.Add(ResourceKind.Food, n); Me.Stock.Add(ResourceKind.Water, 3 * n); Assert.AreEqual(1, Me.MealsLeft(ResourceKind.Water)); float normal = Me.WorkRate; Me.Tick(Me.NextMeal + .01f); Assert.AreEqual(n - Me.MealNeed(ResourceKind.Food), Me.Stock[ResourceKind.Food], .01f); Assert.AreEqual(0, Me.Stock[ResourceKind.Water], .01f); Assert.IsFalse(Me.Hungry || Me.Thirsty); Assert.AreEqual(30, Me.NextMeal, .1f, "every 30 seconds");
+            int n = Me.People; Assert.AreEqual(3, n); Assert.AreEqual(n * Me.Of(Stat.MealFood), Me.MealNeed(ResourceKind.Food), .01f); Assert.AreEqual(2 * n, Me.MealNeed(ResourceKind.Water), .01f);
+            Me.Stock.Add(ResourceKind.Food, n); Me.Stock.Add(ResourceKind.Water, 2 * n); Assert.AreEqual(1, Me.MealsLeft(ResourceKind.Water)); float normal = Me.WorkRate; Me.Tick(Me.NextMeal + .01f); Assert.AreEqual(n - Me.MealNeed(ResourceKind.Food), Me.Stock[ResourceKind.Food], .01f); Assert.AreEqual(0, Me.Stock[ResourceKind.Water], .01f); Assert.IsFalse(Me.Hungry || Me.Thirsty); Assert.AreEqual(30, Me.NextMeal, .1f, "every 30 seconds");
             Me.Tick(30); Assert.IsTrue(Me.Thirsty, "nothing to drink"); Assert.Less(Me.WorkRate, normal, "thirsty people work slower");
         }
 

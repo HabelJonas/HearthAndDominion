@@ -16,17 +16,17 @@ namespace HearthAndDominion
             return SameLand(t.transform.position, me.transform.position);
         }
 
-        /// <summary>The best target around: fighters before workers, workers before buildings.</summary>
+        /// <summary>The best target around: fighters before workers, workers before buildings. Archers with burning arrows leave a building that burns already for the next one, and like wood better than stone.</summary>
         public Entity NearestFoe(Unit me, float range, bool buildings)
         {
-            Entity best = null; float bd = float.MaxValue; var at = me.transform.position;
+            Entity best = null; float bd = float.MaxValue; var at = me.transform.position; bool lights = me.LightsFires;
             foreach (var side in Players)
             {
                 if (side == me.Owner) continue;
                 foreach (var e in side.Entities)
                 {
                     if (!e.Present || e is Building stands && (!buildings || stands.Info.Closes)) continue; float d = e.Distance(at); if (d > range) continue;
-                    d += e switch { Building b => 14 + (b.Arrows > 0 || b.Info.Arm != null ? -4 : 0), Villager or Monk => 5, Ship when me is not Ship => 6, _ => 0 } - (e.Class == me.Info.BonusAgainst ? 5 : 0); if (d < bd && CanFight(me, e)) { bd = d; best = e; }
+                    d += e switch { Building b => 14 + (b.Arrows > 0 || b.Info.Arm != null ? -4 : 0) + (!lights ? 0 : b.Burning ? 16 : b.OfStone ? 5 : 0), Villager or Monk => 5, Ship when me is not Ship => 6, _ => 0 } - (e.Class == me.Info.BonusAgainst ? 5 : 0); if (d < bd && CanFight(me, e)) { bd = d; best = e; }
                 }
             }
             if (me is Ship) return best; foreach (var e in Wild.Entities) if (e is Animal { Dangerous: true } a) { float d = a.Distance(at); if (d < range * .7f && d < bd && CanFight(me, a)) { bd = d; best = a; } }
@@ -60,7 +60,7 @@ namespace HearthAndDominion
 
         sealed class Shot { public Transform Body; public string Model; public Vector3 From; public Entity Target, By; public Player Owner; public float Time, Length, Power, Wait, Splash, Area; public Vector3 Aim; }
         readonly List<Shot> shots = new(); [Unsaved] readonly Dictionary<string, Stack<Transform>> quiver = new();
-        public int ShotsInAir => shots.Count;
+        public int ShotsInAir => shots.Count; public bool InAir(string model) => shots.Exists(s => s.Model == model);
         /// <param name="splash">How far around the place where it lands it hurts, and area how much.</param>
         public void Shoot(Entity by, Vector3 from, Entity t, float power, string model, float wait = 0, float splash = 0, float area = 0)
         {
@@ -80,7 +80,7 @@ namespace HearthAndDominion
             {
                 var s = shots[i]; bool lands = Lands(s.Model); if ((s.Wait -= dt) > 0) continue; if (s.Time <= 0) Sounds.Shot(s.Model, s.By ? s.By : null, s.From); if (s.Target.Here() && (!lands || s.Time <= 0)) s.Aim = Middle(s.Target, s.From); s.Time += dt; float k = Mathf.Clamp01(s.Time / s.Length), arc = s.Length * Flight(s.Model).arc; Vector3 p = Vector3.Lerp(s.From, s.Aim, k) + Vector3.up * (arc * 4 * k * (1 - k)), v = s.Aim - s.From + Vector3.up * (arc * 4 * (1 - 2 * k));
                 s.Body.SetPositionAndRotation(p, v.sqrMagnitude > .01f ? lands ? Quaternion.Euler(s.Time * 260, s.From.x * 40, 0) : Quaternion.LookRotation(v) : Quaternion.identity); bool seen = Fog.IsVisible(p); if (s.Body.gameObject.activeSelf != seen) s.Body.gameObject.SetActive(seen);
-                if (k < 1) continue; if (lands || s.Target.Here()) Sounds.Landed(s.Model, s.Aim); if (lands) { Impact(s, seen); } else if (s.Target.Here()) { if (!IsReplica) s.Target.Hurt(Reduced(s.Target, s.Power, true, s.By), s.By ? s.By : null); if (seen) Effects.Burst(s.Aim, s.Model == "Flame" ? new Color(1, .6f, .2f) : new Color(1, .95f, .85f), 2, 2.5f); }
+                if (k < 1) continue; if (lands || s.Target.Here()) Sounds.Landed(s.Model, s.Aim); if (lands) { Impact(s, seen); } else if (s.Target.Here()) { if (!IsReplica) s.Target.Hurt(Reduced(s.Target, s.Power, true, s.By), s.By ? s.By : null); if (!IsReplica && s.Model == "FireArrow" && s.Target is Building house) house.Singe(s.By ? s.By.Id : 0, s.Owner); if (seen) Effects.Burst(s.Aim, s.Model is "Flame" or "FireArrow" ? new Color(1, .6f, .2f) : new Color(1, .95f, .85f), 2, 2.5f); }
                 s.Body.gameObject.SetActive(false); quiver[s.Model].Push(s.Body); shots.RemoveAt(i);
             }
         }
@@ -103,7 +103,7 @@ namespace HearthAndDominion
             for (int i = 0; i < fallen.Count; i++)
             {
                 var (e, by) = fallen[i]; var owner = e.Owner; if (!everyone.ContainsKey(e.Id)) continue; Lay(e); if (by && by.Owner != owner) { if (!owner.IsWild) by.Owner.Defeats++; owner.Losses++; }
-                if (e is Building b) { Notify(owner, $"{b.Title} was destroyed!"); foreach (var p in Players) if (p != owner && (p == Human ? b.Shown : b.Seen)) Notify(p, $"{owner.Called}'s {b.Title} has fallen."); owner.Recount(); }
+                if (e is Building b) { Notify(owner, b.Burning ? $"{b.Title} has burned down!" : $"{b.Title} was destroyed!"); foreach (var p in Players) if (p != owner && (p == Human ? b.Shown : b.Seen)) Notify(p, $"{owner.Called}'s {b.Title} has fallen."); owner.Recount(); }
             }
             fallen.Clear(); foreach (var u in lost) Vanish(u); lost.Clear();
             foreach (var (u, to) in won) { if (!u.Here()) continue; var before = u.Owner; Echo?.Won(u, to); Join(u, to); Notify(to, $"A {u.Title.ToLowerInvariant()} has joined your people!"); Notify(before, $"One of your people has been won over: {u.Title}."); } won.Clear();
@@ -122,9 +122,9 @@ namespace HearthAndDominion
         public Vector3? LastAlarm => Clock - alarmAt[Seat] < 60 ? alarmed[Seat] : null;
         public void Alarm(Entity e, Entity by)
         {
-            foreach (var c in Computers) if (c.Me == e.Owner) c.Alarm(e, by); int i = e.Owner.Index; var at = e.transform.position; if (!e.Owner.IsHuman || IsReplica || Clock - alarmAt[i] < 18 && Flat(alarmed[i], at) < 120) return; string text = by is Animal ? "Wild animals attack your people!" : e is Building ? "Your settlement is under attack!" : e is Ship ? "Your ships are under attack!" : "Your people are under attack!"; ShowAlarm(e.Owner, at, text); Echo?.Alarm(e.Owner, at, text);
+            foreach (var c in Computers) if (c.Me == e.Owner) c.Alarm(e, by); int i = e.Owner.Index; var at = e.transform.position; if (!e.Owner.IsHuman || IsReplica || Clock - alarmAt[i] < 18 && Flat(alarmed[i], at) < 120) return; string text = by is Animal ? "Wild animals attack your people!" : e is Building ? "Your settlement is under attack!" : e is Ship ? "Your ships are under attack!" : "Your people are under attack!"; var peril = by is Animal ? Peril.Beasts : Peril.Enemies; ShowAlarm(e.Owner, at, text, peril); Echo?.Alarm(e.Owner, at, text, peril);
         }
-        void ShowAlarm(Player whose, Vector3 at, string text) { alarmAt[whose.Index] = Clock; alarmed[whose.Index] = at; if (whose == Human) Alarmed?.Invoke(at, text); }
+        void ShowAlarm(Player whose, Vector3 at, string text, Peril peril) { alarmAt[whose.Index] = Clock; alarmed[whose.Index] = at; if (whose == Human) Alarmed?.Invoke(at, text, peril); }
 
         // ---------- keeping apart ----------
         const float PushCell = 4; const int PushN = (int)(IslandMap.Size / PushCell) + 2; [Unsaved] readonly int[] head = new int[PushN * PushN]; [Unsaved] int[] after = new int[256]; [Unsaved] readonly List<Unit> crowd = new(); [Unsaved] readonly List<int> used = new(); float pushTimer;

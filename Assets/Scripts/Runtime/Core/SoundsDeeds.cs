@@ -27,6 +27,7 @@ namespace HearthAndDominion
             if (!current) return; switch (model)
             {
                 case "Boulder": At("catapult", from); break; case "BallistaBolt": At("ballista", from); break; case "FirePot": At(by is Building ? "flame" : "catapult", from); At("flame", from, .8f); break; case "Flame": At("bow", from, .8f); At("flame", from); break;
+                case "FireArrow": At("flame", from, .35f); goto default;
                 default: At(by is Unit { Kind: UnitKind.Archer } u && Game.LookOf(u) == CivKind.Germans ? "crossbow" : "bow", from); break;
             }
         }
@@ -47,8 +48,8 @@ namespace HearthAndDominion
                 default: if (mine) Here(kind.ToString().ToLowerInvariant()); else Here("notice"); break;
             }
         }
-        /// <summary>Danger: the horn or the salpinx of the own people, and the crier. Wild animals only growl.</summary>
-        public static void Alarm(Vector3 at, bool animals) { if (!current) return; if (animals) { Here("notice"); Here("growl", .8f, .1f); return; } Here("alarm" + PeopleOf(Game.Current.Human)); Cry("alarm", 1.4f, 18); }
+        /// <summary>Danger: the horn or the salpinx of the own people, and the crier. Wild animals only growl, and for a fire the bell rings.</summary>
+        public static void Alarm(Vector3 at, Peril peril) { if (!current) return; if (peril == Peril.Beasts) { Here("notice"); Here("growl", .8f, .1f); return; } if (peril == Peril.Fire) { if (!current.Rarely("fire", 12)) return; Here("firebell" + PeopleOf(Game.Current.Human)); Cry("fire", .9f, 20); return; } Here("alarm" + PeopleOf(Game.Current.Human)); Cry("alarm", 1.4f, 18); }
         /// <summary>The match is over.</summary>
         public static void End(bool won) { MusicPlayer.Hush(won ? 8 : 6.5f); Here(won ? "victory" : "defeat"); Cry(won ? "victory" : "defeat", won ? 2.5f : 3.5f); }
     }

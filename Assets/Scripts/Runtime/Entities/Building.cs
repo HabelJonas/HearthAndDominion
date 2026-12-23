@@ -31,11 +31,11 @@ namespace HearthAndDominion
         /// <summary>The front of the building; for the Hearth that is the land side.</summary>
         public Vector3 Doorstep => Kind == BuildingKind.FisherHut ? transform.position + transform.forward * 2.2f : Kind == BuildingKind.Dock ? transform.position - transform.forward * (Info.Foot.y + Info.FootBack + 1.5f) : transform.position + (Kind == BuildingKind.Hearth ? -transform.forward : transform.forward) * (Info.Foot.y + 1.5f);
         protected override Bounds Body => new(new Vector3(0, height / 2, -Info.FootBack), new Vector3(Foot.X * (Info.Closes ? 2 : 1.9f), height, Foot.Z * (Info.Closes ? 2.2f : 1.9f)));
-        [Unsaved] float height = 6; Transform model, scaffold, bucket; bool seen; float plantTimer; [Unsaved] float crank; Dice random; readonly List<GameObject> banners = new(); readonly List<GameObject> flames = new(); [Unsaved] string shape; [Unsaved] bool smokes;
+        [Unsaved] float height = 6; Transform model, scaffold, bucket; bool seen; float plantTimer; [Unsaved] float crank; Dice random; readonly List<GameObject> banners = new(); [Unsaved] string shape; [Unsaved] bool smokes;
 
         public void Setup(BuildingKind kind, float length = 0)
         {
-            Kind = kind; Info = Balance.Buildings[kind]; Length = !Info.Closes ? 0 : length > 0 ? length : Info.Foot.x * 2; Foot = new Footprint(transform.position, transform.rotation, Info, kind != BuildingKind.Farm, Length) { Side = Info.Closes ? Owner.Index : -1 }; Divide(); random = new Dice((int)(transform.position.x * 31 + transform.position.z)); if (kind != BuildingKind.Hearth) Life = .1f; ShowAge();
+            Kind = kind; Info = Balance.Buildings[kind]; Length = !Info.Closes ? 0 : length > 0 ? length : Info.Foot.x * 2; Foot = new Footprint(transform.position, transform.rotation, Info, kind != BuildingKind.Farm, Length) { Side = Info.Closes ? Owner.Index : -1 }; Divide(); random = new Dice(unchecked((int)((uint)((int)(transform.position.x * 31 + transform.position.z)) * 2654435761u >> 1))); if (kind != BuildingKind.Hearth) Life = .1f; if (kind == BuildingKind.Well) Yield = Game.Map.WellAt(transform.position); ShowAge();
             scaffold = Game.Assets.Spawn("ConstructionSite", Visual, Owner).transform; scaffold.localScale = new Vector3(Foot.X / 3.9f, Mathf.Clamp(height / 8, .6f, 2.2f), Info.Foot.y / 3.9f); scaffold.localPosition = Vector3.back * Info.FootBack; ShowProgress();
         }
 
@@ -46,7 +46,7 @@ namespace HearthAndDominion
         {
             string wanted = ModelOf(Kind, Owner.Civ, Owner.Age) + Variant; if (wanted == shape) return; bool first = shape == null; shape = wanted; if (model) { if (Application.isPlaying) Destroy(model.gameObject); else DestroyImmediate(model.gameObject); }
             model = Game.Assets.Spawn(wanted, Visual, Owner).transform; var points = ModelPoints.All[wanted]; height = Mathf.Min(points.Height * .8f, 24); if (Info.Closes) { height = Mathf.Min(points.Height, Info.Part == WallPart.Gate ? 11 : 8); model.localScale = new Vector3(Length / (Info.Foot.x * 2), 1, 1); } ShowDoors(); ShowProgress(); if (!first && Shown) Game.Effects.Burst(transform.position + Vector3.up * 4, new Color(.95f, .9f, .8f), 26, 9);
-            foreach (var p in GetComponentsInChildren<Puffs>(true)) Destroy(p.gameObject); smokes = false; Smoke();
+            foreach (var p in GetComponentsInChildren<Puffs>(true)) Destroy(p.gameObject); smokes = false; Smoke(); if (!first) DropFlames();
         }
         void Smoke()
         {
@@ -88,9 +88,10 @@ namespace HearthAndDominion
             float before = Progress; Progress = Mathf.Min(1, Progress + seconds / Info.Seconds); Life = Mathf.Min(1, Life + (Progress - before) * .9f); ShowProgress(); if (Progress >= 1) Finish();
         }
 
-        /// <summary>Repairs cost a little wood. Returns false when there is none.</summary>
+        /// <summary>Repairs cost a little wood. Returns false when there is none. Nothing can be repaired while it burns.</summary>
         public bool Repair(float dt)
         {
+            if (Burning) return true;
             float part = Mathf.Min(1 - Life, dt / Balance.RepairSeconds * (600 / Mathf.Max(600, MaxHealth)) * 4); repairs += part * (Info.Cost.Wood + Info.Cost.Stone) * .3f; if (repairs > 1) { if (Owner.Stock[ResourceKind.Wood] < repairs) return false; Owner.Stock.Consume(ResourceKind.Wood, repairs); repairs = 0; } Life = Mathf.Min(1, Life + part); return true;
         }
 
@@ -109,7 +110,7 @@ namespace HearthAndDominion
                 case BuildingKind.FisherHut: Game.AddDeck(new Deck(this, Doorstep, transform.forward, 3.4f, 11, transform.position.y + .3f)); AddSource(ResourceKind.Food, Balance.FishRate, 1, "Fishing", "ToolRod", Stat.Fish, At(-.8f, 7), At(.8f, 8.6f), At(-.6f, 11.2f)); Source.transform.position = Doorstep; break;
             }
         }
-        public override void Restored() { landed = Progress; ShowAge(); opened = -1; ShowProgress(); Smoke(); ShowBanner(); ShowFire(); }
+        public override void Restored() { landed = Progress; ShowAge(); opened = -1; ShowProgress(); Smoke(); ShowBanner(); DropFlames(); }
 
         void AddSource(ResourceKind kind, float rate, float radius, string verb, string tool, Stat? better, params Vector3[] spots)
         {
@@ -187,14 +188,6 @@ namespace HearthAndDominion
             for (int i = 0; i < Arrows; i++) { var t = targets[i % targets.Count]; var from = transform.position + Vector3.up * Mathf.Min(height * .8f, 16) + Vector3.ClampMagnitude(new Vector3(t.transform.position.x - transform.position.x, 0, t.transform.position.z - transform.position.z), Info.Foot.x * .7f); Game.Shoot(this, from + UnityEngine.Random.insideUnitSphere, t, Balance.ArrowDamage * (1 + .15f * (int)Owner.Age) * (fire ? 1.6f : 1), fire ? "Flame" : "Arrow", i * .06f); }
         }
 
-        protected override void OnHurt(Entity by) => ShowFire();
-        /// <summary>How many flames one sees.</summary>
-        public int Burns => flames.Count;
-        void ShowFire()
-        {
-            int wanted = !Complete || Life > .6f ? 0 : Life > .3f ? 2 : 5; while (flames.Count > wanted) { Destroy(flames[^1]); flames.RemoveAt(flames.Count - 1); }
-            while (flames.Count < wanted) { int i = flames.Count; var f = Game.Assets.Spawn("Flame", Visual); f.transform.localPosition = new Vector3((UnityEngine.Random.value - .5f) * Foot.X * 1.5f, height * (.35f + .1f * i), (UnityEngine.Random.value - .5f) * Info.Foot.y * 1.5f - Info.FootBack); f.transform.localScale = Vector3.one * (1.4f + .3f * i); flames.Add(f); }
-        }
         public override void Fall()
         {
             if (!Game.IsReplica) foreach (var u in Queue) Owner.Stock.Refund(Owner.CostOf(u)); Queue.Clear(); foreach (var r in Relics) r.Drop(Game.Map.OnGround(Foot.Edge(transform.position + UnityEngine.Random.insideUnitSphere, 2))); Relics.Clear(); if (Source) Source.Remove(); ThrowDown(); Game.RemoveBuilding(this);
@@ -219,7 +212,7 @@ namespace HearthAndDominion
         public override void Tick(float dt)
         {
             if (!Complete) { if (Kind == BuildingKind.Hearth) Work(dt); return; } // the ship's crew builds the Hearth
-            if (Kind == BuildingKind.ForesterLodge) TickForester(dt); if (Field) Field.Grow(dt); if (flames.Count > 0) ShowFire(); TickTraining(dt); Defend(dt);
+            if (Kind == BuildingKind.ForesterLodge) TickForester(dt); if (Field) Field.Grow(dt); if (Kind == BuildingKind.Well) Watch(dt); Burn(dt); if (!Alive) return; TickTraining(dt); Defend(dt);
             if (Making is { } u && (MakeProgress += dt / Balance.Upgrades[u].Seconds) >= 1) { Making = null; Owner.Learn(u); Game.Notify(Owner, $"{Balance.Upgrades[u].Name}: {Balance.Upgrades[u].Description}"); }
             if (Info.FaithPerSecond > 0) Owner.Stock.Add(ResourceKind.Faith, Info.FaithPerSecond * Owner.Of(Stat.Faith) * dt); if (Info.GoldPerSecond > 0) Owner.Stock.Add(ResourceKind.Gold, Info.GoldPerSecond * dt);
             if (Relics.Count > 0) { Owner.Stock.Add(ResourceKind.Faith, Relics.Count * Balance.RelicFaith * Owner.Of(Stat.Faith) * dt); Owner.Stock.Add(ResourceKind.Gold, Relics.Count * Balance.RelicGold * dt); }
@@ -228,7 +221,7 @@ namespace HearthAndDominion
 
         void Update()
         {
-            if (Shown && IsWall) Move(Time.deltaTime); if (Shown && flames.Count > 0) for (int i = 0; i < flames.Count; i++) flames[i].transform.localScale = Vector3.one * (1.4f + .3f * i) * (1 + .18f * Mathf.Sin(Time.time * 11 + i * 2));
+            if (Shown && IsWall) Move(Time.deltaTime); if (Shown && model) Flicker(Time.deltaTime);
             if (!bucket) return; if (Source.Workers > 0 && AnyAtWork()) crank += Time.deltaTime * .9f * Owner.WorkRate; bucket.localPosition = new Vector3(0, 1.55f + Mathf.Cos(crank * Mathf.PI) * .65f, 0); bucket.localRotation = Quaternion.Euler(0, crank * 40, 0);
         }
         bool AnyAtWork() { foreach (var e in Owner.Entities) if (e is Villager v && v.IsWorkingAt(Source)) return true; return false; }

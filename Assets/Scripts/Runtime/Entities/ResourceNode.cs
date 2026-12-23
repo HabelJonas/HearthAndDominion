@@ -10,7 +10,8 @@ namespace HearthAndDominion
         /// <summary>The same number on every computer that shares this match. Workplaces have none; there the building counts.</summary>
         public int Id { get; private set; }
         [field: Unsaved] public float Radius { get; private set; }
-        [field: Unsaved] public float Rate { get; private set; }
+        [Unsaved] float rate; /// <summary>How much one worker gets in a second. Some wells give more than others.</summary>
+        public float Rate => rate * (Owner ? Owner.Yield : 1);
         public Building Owner { get; private set; }
         [field: Unsaved] public string Title { get; private set; }
         [field: Unsaved] public string Verb { get; private set; }
@@ -20,6 +21,8 @@ namespace HearthAndDominion
         public bool Endless => float.IsPositiveInfinity(Amount);
         public int Slots => workers.Length;
         public int Workers { get { int n = 0; foreach (var w in workers) if (w) n++; return n; } }
+        /// <summary>Everyone who has a place here, also while they carry a load home.</summary>
+        public System.Collections.Generic.IEnumerable<Villager> Crew { get { foreach (var w in workers) if (w) yield return w; } }
         public bool HasRoom => Amount > 0 && Growth >= 1 && Workers < Slots;
         Villager[] workers; float[] angles; [Unsaved] Vector3[] spots; Game game; Transform model; Renderer body; [Unsaved] float full, size = 1, shake, turn, high = 3, fall = -1; [Unsaved] Stat? bonus; [Unsaved] int trunk = -1, planted = -1; [Unsaved] bool rock, shown = true; bool felled; [Unsaved] string look; Vector3 fallAxis; Transform stem;
         [field: Unsaved] public Vector3 Position { get; private set; }
@@ -33,7 +36,7 @@ namespace HearthAndDominion
         /// <param name="prey">Its body, when it falls right now.</param>
         public void Setup(Game owner, NodeSpawn spawn, float growth, (float size, float turn) lying = default, Limbs prey = null)
         {
-            bool carcass = lying.size > 0; Spawn = spawn; game = owner; Id = game.NextThing(); Kind = spawn.Kind; Amount = full = spawn.Amount; IsCarcass = carcass; Rate = carcass ? Balance.MeatRate : Balance.GatherRate(Kind); workers = new Villager[Kind is ResourceKind.Stone or ResourceKind.Gold ? 5 : carcass ? 4 : 3]; angles = new float[workers.Length]; Growth = growth; if (carcass) bonus = Stat.Hunt;
+            bool carcass = lying.size > 0; Spawn = spawn; game = owner; Id = game.NextThing(); Kind = spawn.Kind; Amount = full = spawn.Amount; IsCarcass = carcass; rate = carcass ? Balance.MeatRate : Balance.GatherRate(Kind); workers = new Villager[Kind is ResourceKind.Stone or ResourceKind.Gold ? 5 : carcass ? 4 : 3]; angles = new float[workers.Length]; Growth = growth; if (carcass) bonus = Stat.Hunt;
             Radius = carcass ? 1.1f : spawn.Model switch { "StoneDeposit" => 2.4f, "GoldDeposit" => 2.7f, "BerryBush" => 1.4f, _ => .8f };
             Title = carcass ? spawn.Model == "Deer" ? "Venison" : spawn.Model + " meat" : spawn.Model switch { "StoneDeposit" => "Stone deposit", "GoldDeposit" => "Gold vein", "BerryBush" => "Berry bush", "Pine" or "PineTall" => "Pine tree", "Palm" => "Palm tree", _ => "Tree" };
             Verb = carcass ? "Taking the meat" : Kind switch { ResourceKind.Wood => "Cutting wood", ResourceKind.Stone => "Breaking stone", ResourceKind.Gold => "Mining gold", _ => "Picking berries" }; Tool = carcass ? "ToolKnife" : Kind switch { ResourceKind.Wood => "ToolAxe", ResourceKind.Stone or ResourceKind.Gold => "ToolPick", _ => null };
@@ -66,9 +69,9 @@ namespace HearthAndDominion
         }
 
         /// <summary>A workplace: every worker has a fixed spot.</summary>
-        public void SetupWorkplace(Game owner, Building building, ResourceKind kind, float rate, float radius, string verb, string tool, Stat? better, Vector3[] workSpots)
+        public void SetupWorkplace(Game owner, Building building, ResourceKind kind, float speed, float radius, string verb, string tool, Stat? better, Vector3[] workSpots)
         {
-            game = owner; Owner = building; Kind = kind; Amount = float.PositiveInfinity; Rate = rate; workers = new Villager[workSpots.Length]; angles = new float[workSpots.Length]; spots = workSpots; Radius = radius; Title = building.Title; Verb = verb; Tool = tool; bonus = better; Position = transform.position; game.Nodes.Add(this);
+            game = owner; Owner = building; Kind = kind; Amount = float.PositiveInfinity; rate = speed; workers = new Villager[workSpots.Length]; angles = new float[workSpots.Length]; spots = workSpots; Radius = radius; Title = building.Title; Verb = verb; Tool = tool; bonus = better; Position = transform.position; game.Nodes.Add(this);
         }
 
         public void Settle() { var p = game.Map.OnGround(transform.position); p.y -= IsCarcass || Kind == ResourceKind.Food ? .03f : .15f; transform.position = Position = p; if (planted >= 0) { game.World.Forest.Remove(planted); Plant(); } }

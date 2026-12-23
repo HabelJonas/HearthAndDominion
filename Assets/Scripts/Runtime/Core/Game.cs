@@ -34,8 +34,8 @@ namespace HearthAndDominion
         public event Action<string> Message;
         /// <summary>Small floating numbers: where, text, resource, gain or loss.</summary>
         public event Action<Vector3, string, ResourceKind, bool> PopupShown;
-        /// <summary>Something of the human is under attack: where and what.</summary>
-        public event Action<Vector3, string> Alarmed;
+        /// <summary>Something of the human is under attack or on fire: where and what.</summary>
+        public event Action<Vector3, string, Peril> Alarmed;
         public event Action<Player> AgeUp;
         public event Action Ended;
         public Player Winner { get; private set; }
@@ -186,7 +186,10 @@ namespace HearthAndDominion
         public void Notify(Player player, string text) { if (player is not { IsHuman: true } || IsReplica) return; if (player == Human) Message?.Invoke(text); Echo?.Say(player, text); }
         /// <summary>Lets the other side know what this people does.</summary>
         public void Spread(Player about, string what) { foreach (var p in Players) if (p != about) Notify(p, about.Called + what); }
-        public void AgeReached(Player p) { Notify(p, $"You reached the {Balance.AgeName(p.Age)}!"); Spread(p, $" has reached the {Balance.AgeName(p.Age)}."); AgeUp?.Invoke(p); }
+        public void AgeReached(Player p)
+        {
+            bool fire = p.Age == Age.Stronghold; Notify(p, $"You reached the {Balance.AgeName(p.Age)}!{(fire ? " Your archers now set buildings on fire." : "")}"); Spread(p, $" has reached the {Balance.AgeName(p.Age)}.{(fire ? " Their archers can set buildings on fire now, so keep wells and villagers near your houses." : "")}"); AgeUp?.Invoke(p);
+        }
         public void Finished(Building b)
         {
             if (b.Kind == BuildingKind.Hearth) Notify(b.Owner, "Your Hearth is lit. Create villagers to start your settlement!"); else if (!b.Info.Closes || b.Info.Part == WallPart.Gate) Notify(b.Owner, $"{b.Title} finished."); else if (!b.Owner.Buildings.Any(o => o.Info.Closes && !o.Complete)) Notify(b.Owner, "Your walls are finished.");

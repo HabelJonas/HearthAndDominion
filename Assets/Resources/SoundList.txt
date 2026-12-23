@@ -72,9 +72,13 @@ Sounds/crate 1 0.65
 Sounds/crossbow 4 1.03
 Sounds/cut 3 1.54
 Sounds/defeat 1 0.51
+Sounds/dip 3 0.86
+Sounds/douse 4 0.52
 Sounds/fallstone 3 0.78
 Sounds/fallwood 3 0.86
 Sounds/fire 1 1.39
+Sounds/firebellgermans 1 0.48
+Sounds/firebellgreeks 1 0.77
 Sounds/firepot 3 0.69
 Sounds/flame 3 0.69
 Sounds/gallop 3 1.18
@@ -96,6 +100,7 @@ Sounds/hoe 4 0.93
 Sounds/horsefall 2 0.78
 Sounds/howl 2 0.45
 Sounds/hungry 1 0.55
+Sounds/ignite 3 0.75
 Sounds/lance 3 1.51
 Sounds/march 2 1.30
 Sounds/no 1 0.87
@@ -134,6 +139,7 @@ Sounds/wind 1 0.75
 Sounds/wrath 1 0.75
 Voices/de-archer1-born 1 0.99
 Voices/de-archer1-die 1 1.06
+Voices/de-archer1-douse 2 1.00
 Voices/de-archer1-fight 3 0.91
 Voices/de-archer1-hold 1 1.00
 Voices/de-archer1-move 2 1.01
@@ -142,6 +148,7 @@ Voices/de-archer1-select 3 1.03
 Voices/de-archer1-wall 2 1.05
 Voices/de-champion1-born 1 0.74
 Voices/de-champion1-die 1 1.03
+Voices/de-champion1-douse 2 0.97
 Voices/de-champion1-fight 3 0.81
 Voices/de-champion1-hold 1 0.84
 Voices/de-champion1-move 2 0.87
@@ -157,6 +164,7 @@ Voices/de-crier1-age 1 0.66
 Voices/de-crier1-alarm 2 0.88
 Voices/de-crier1-defeat 1 0.69
 Voices/de-crier1-faith 1 0.92
+Voices/de-crier1-fire 2 0.80
 Voices/de-crier1-food 1 0.95
 Voices/de-crier1-gate 1 0.63
 Voices/de-crier1-gold 1 1.05
@@ -173,6 +181,7 @@ Voices/de-crier1-wood 1 0.98
 Voices/de-cry 2 0.53
 Voices/de-hunter1-born 1 1.11
 Voices/de-hunter1-die 1 0.96
+Voices/de-hunter1-douse 2 0.99
 Voices/de-hunter1-fight 2 1.09
 Voices/de-hunter1-hunt 2 1.02
 Voices/de-hunter1-move 2 1.03
@@ -204,6 +213,7 @@ Voices/de-sailor1-poke 1 1.03
 Voices/de-sailor1-select 3 0.87
 Voices/de-spearman1-born 1 0.93
 Voices/de-spearman1-die 2 1.16
+Voices/de-spearman1-douse 2 0.93
 Voices/de-spearman1-fight 3 1.04
 Voices/de-spearman1-hold 1 1.04
 Voices/de-spearman1-move 3 1.00
@@ -212,6 +222,7 @@ Voices/de-spearman1-select 4 1.04
 Voices/de-spearman1-wall 1 1.00
 Voices/de-spearman2-born 1 1.05
 Voices/de-spearman2-die 2 1.09
+Voices/de-spearman2-douse 2 0.97
 Voices/de-spearman2-fight 3 1.00
 Voices/de-spearman2-hold 1 0.92
 Voices/de-spearman2-move 3 1.14
@@ -221,6 +232,7 @@ Voices/de-spearman2-wall 1 1.04
 Voices/de-villager1-born 2 0.82
 Voices/de-villager1-build 3 0.84
 Voices/de-villager1-die 2 1.03
+Voices/de-villager1-douse 3 0.91
 Voices/de-villager1-farm 2 0.90
 Voices/de-villager1-fight 2 0.94
 Voices/de-villager1-fish 2 0.98
@@ -236,6 +248,7 @@ Voices/de-villager1-wood 2 0.89
 Voices/de-villager2-born 2 0.95
 Voices/de-villager2-build 3 0.98
 Voices/de-villager2-die 2 1.17
+Voices/de-villager2-douse 3 0.92
 Voices/de-villager2-farm 2 0.90
 Voices/de-villager2-fight 2 1.11
 Voices/de-villager2-fish 2 1.05
@@ -251,6 +264,7 @@ Voices/de-villager2-wood 2 0.91
 Voices/de-villager3-born 2 0.85
 Voices/de-villager3-build 3 0.80
 Voices/de-villager3-die 2 1.05
+Voices/de-villager3-douse 3 0.92
 Voices/de-villager3-farm 2 0.82
 Voices/de-villager3-fight 2 1.09
 Voices/de-villager3-fish 2 1.04
@@ -265,6 +279,7 @@ Voices/de-villager3-water 2 0.95
 Voices/de-villager3-wood 2 0.95
 Voices/gr-archer1-born 1 1.05
 Voices/gr-archer1-die 1 1.20
+Voices/gr-archer1-douse 2 0.89
 Voices/gr-archer1-fight 3 0.95
 Voices/gr-archer1-hold 1 0.94
 Voices/gr-archer1-move 2 1.05
@@ -273,6 +288,7 @@ Voices/gr-archer1-select 3 1.00
 Voices/gr-archer1-wall 2 0.78
 Voices/gr-champion1-born 1 0.82
 Voices/gr-champion1-die 1 1.17
+Voices/gr-champion1-douse 2 0.82
 Voices/gr-champion1-fight 3 0.86
 Voices/gr-champion1-hold 1 0.76
 Voices/gr-champion1-move 2 0.88
@@ -288,6 +304,7 @@ Voices/gr-crier1-age 1 0.78
 Voices/gr-crier1-alarm 2 0.76
 Voices/gr-crier1-defeat 1 0.89
 Voices/gr-crier1-faith 1 0.86
+Voices/gr-crier1-fire 2 0.82
 Voices/gr-crier1-food 1 0.90
 Voices/gr-crier1-gate 1 0.68
 Voices/gr-crier1-gold 1 0.90
@@ -304,6 +321,7 @@ Voices/gr-crier1-wood 1 0.87
 Voices/gr-cry 2 0.52
 Voices/gr-hunter1-born 1 0.64
 Voices/gr-hunter1-die 1 1.15
+Voices/gr-hunter1-douse 2 0.94
 Voices/gr-hunter1-fight 2 0.77
 Voices/gr-hunter1-hunt 2 0.70
 Voices/gr-hunter1-move 2 0.94
@@ -335,6 +353,7 @@ Voices/gr-sailor1-poke 1 0.79
 Voices/gr-sailor1-select 3 0.89
 Voices/gr-spearman1-born 1 0.98
 Voices/gr-spearman1-die 2 1.14
+Voices/gr-spearman1-douse 2 0.85
 Voices/gr-spearman1-fight 3 1.01
 Voices/gr-spearman1-hold 1 0.97
 Voices/gr-spearman1-move 3 0.93
@@ -343,6 +362,7 @@ Voices/gr-spearman1-select 4 0.93
 Voices/gr-spearman1-wall 1 0.73
 Voices/gr-spearman2-born 1 0.98
 Voices/gr-spearman2-die 2 1.21
+Voices/gr-spearman2-douse 2 0.81
 Voices/gr-spearman2-fight 3 0.98
 Voices/gr-spearman2-hold 1 1.01
 Voices/gr-spearman2-move 3 0.93
@@ -352,6 +372,7 @@ Voices/gr-spearman2-wall 1 0.75
 Voices/gr-villager1-born 2 0.83
 Voices/gr-villager1-build 3 1.03
 Voices/gr-villager1-die 2 1.01
+Voices/gr-villager1-douse 3 0.93
 Voices/gr-villager1-farm 2 0.78
 Voices/gr-villager1-fight 2 0.95
 Voices/gr-villager1-fish 2 0.85
@@ -367,6 +388,7 @@ Voices/gr-villager1-wood 2 0.94
 Voices/gr-villager2-born 2 0.83
 Voices/gr-villager2-build 3 1.07
 Voices/gr-villager2-die 2 0.89
+Voices/gr-villager2-douse 3 0.83
 Voices/gr-villager2-farm 2 0.77
 Voices/gr-villager2-fight 2 0.94
 Voices/gr-villager2-fish 2 0.89
@@ -382,6 +404,7 @@ Voices/gr-villager2-wood 2 0.93
 Voices/gr-villager3-born 2 0.86
 Voices/gr-villager3-build 3 1.07
 Voices/gr-villager3-die 2 1.01
+Voices/gr-villager3-douse 3 0.90
 Voices/gr-villager3-farm 2 0.80
 Voices/gr-villager3-fight 2 0.89
 Voices/gr-villager3-fish 2 0.90

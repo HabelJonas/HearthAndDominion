@@ -20,7 +20,7 @@ namespace HearthAndDominion
     {
         Boots, TownWatch, GreatFire, FamilyRooms, Cellars, DeepShaft, Cisterns, Baskets, Handcarts, Nets, Nursery, HuntingBows, GameKeeping, Axes, Picks, Masonry, SteelTools, Spyglass, ArrowSlits, Plough, CropRotation,
         ShieldWall, Drill, Fletching, FireArrows, Breeding, Stirrups, Blades1, Blades2, Blades3, Armor1, Armor2, Armor3, Devotion, Herbs, Sermons, StrongHulls, BigSails,
-        ThickWalls, Battlements, SiegeCraft, Winches
+        ThickWalls, Battlements, SiegeCraft, Winches, FireBrigade
     }
     public enum Blessing { Harvest, Healing, Wrath, Gift, Thunder, Storm }
 
@@ -28,8 +28,8 @@ namespace HearthAndDominion
     public enum Stat
     {
         Work, Wood, Stone, Food, Water, Farm, Fish, Hunt, Carry, Walk, Build, Training, Recruiting, SoldierCost, ResearchCost, ShipSpeed, ShipCost, ShipHealth, InfantryHealth, RiderHealth, RiderSpeed, SoldierHealth, Attack, BuildingHealth, LookoutSight, MealFood, MealWater, Faith, Healing, Converting, Planting, Breeding, ArcherSiege,
-        InfantryArmor, Armor, ArcherRange, ArcherAttack, HuntRange, HouseRoom, HearthArrows, LookoutArrows, WallRange,
-        WallHealth, SiegePower, TowerSpeed
+        InfantryArmor, Armor, ArcherRange, ArcherAttack, HuntRange, HouseRoom, HearthArrows, LookoutArrows, WellArea, WallRange,
+        WallHealth, SiegePower, TowerSpeed, Kindling, FireRuns
     }
     public readonly struct Perk { public readonly Stat Stat; public readonly float Value; public Perk(Stat stat, float value) { Stat = stat; Value = value; } public static bool Adds(Stat s) => s is >= Stat.InfantryArmor and <= Stat.WallRange; }
 
@@ -81,8 +81,8 @@ namespace HearthAndDominion
 
         public const float ShipSight = 105, ShipScale = .6f, FoundingRange = 40, PathSpeed = 1.15f;
         public const int MaxQueue = 5, MaxPeople = 100, MaxShips = 12;
-        // every meal, each person eats 1 food and drinks 3 litres of water
-        public const float MealSeconds = 30, FoodPerMeal = 1, WaterPerMeal = 3, NeedyWorkRate = .5f;
+        // every meal, each person eats 1 food and drinks 2 litres of water
+        public const float MealSeconds = 30, FoodPerMeal = 1, WaterPerMeal = 2, NeedyWorkRate = .5f;
         public static float Capacity(ResourceKind k) => k == ResourceKind.Water ? 20 : 10; // two buckets
         /// <summary>Full loads from a source that never runs out before the next order of the queue starts.</summary>
         public const int QueueRounds = 3;
@@ -97,6 +97,12 @@ namespace HearthAndDominion
         public const float PrayerFaith = .22f, RelicFaith = .12f, RelicGold = .35f, HealPerSecond = 4, HealRange = 14, ConvertSeconds = 7, ConvertRange = 15, ConvertPause = 18; public const int PrayerPlaces = 5;
         // fighting
         public const float SiegeFactor = .55f, BuildingArmor = 4, BuildingArrowArmor = 5, ArrowDamage = 9, ArrowSeconds = 2.2f, ArrowRange = 34, RepairSeconds = 60, AggroRange = 27, LeashRange = 36;
+        // fire, counted in buckets: every run of one person takes one bucket off. Hands: seconds to fill a bucket, and again to throw it. Draw: how much longer it takes at the rope of the well, when the stock is empty
+        public const float BucketWater = 10, BucketHands = 1.25f, BucketDraw = 4, WellArea = 40, FireFear = 15, VolleySeconds = 4, LeapSeconds = 10, LeapRange = 8; public const int NewFire = 3;
+        /// <summary>Each and Most: how likely one volley lights it, for every archer and at most. Largest: buckets. Growth: seconds until it needs one bucket more. Harm: the part of its health that every bucket of fire takes in a second. Leap: how likely it catches fire from a neighbour.</summary>
+        public static (float Each, float Most, int Largest, float Growth, float Harm, float Leap) Tinder(bool stone) => stone ? (.016f, .08f, 8, 10, .0004f, .05f) : (.05f, .25f, 12, 6, .001f, .2f);
+        // wells: how much water the ground gives, and how close to a lake it is wet
+        public const float WetGround = 1.3f, DryGround = .6f, NearLake = 25; public const int DryFrom = 200; // how yellow a meadow must be, 0 to 255
         // walls: pieces are about 6 m long, and those who stand on top see and shoot further and are hard to hit
         public const float WallPiece = 6, GateLength = 12, WallReach = 6, WallCover = 5, ClimbSeconds = 1.7f, TumbleDamage = 30; public const int MostPieces = 60;
 
@@ -117,7 +123,7 @@ namespace HearthAndDominion
         {
             [BuildingKind.Hearth] = new() { Name = "Hearth", Description = "Harbour and heart of your people. Creates villagers and stores everything. Lose it and all landmarks, and you lose.", Cost = new(120, stone: 40), Seconds = 10, Radius = 13, Foot = new(12.5f, 10.5f), Sight = 105, Housing = 5, Health = 3600, Arrows = 1, Stores = Everything, Trains = new[] { UnitKind.Villager } },
             [BuildingKind.House] = new() { Name = "House", Description = "Room for 5 more people.", Cost = new(40), Seconds = 14, Radius = 5.5f, Foot = new(4, 3.5f), Housing = 5, Health = 550 },
-            [BuildingKind.Well] = new() { Name = "Well", Description = "Dug down to fresh ground water. Up to 4 villagers draw water here and carry it home.", Cost = new(30, stone: 20), Seconds = 12, Radius = 4, Foot = new(1.25f, 1.25f), Health = 350 },
+            [BuildingKind.Well] = new() { Name = "Well", Description = "Dug down to fresh ground water. Up to 4 villagers draw water here and carry it home. They also put out fires in the area around it.", Cost = new(30, stone: 20), Seconds = 12, Radius = 4, Foot = new(1.25f, 1.25f), Health = 350 },
             [BuildingKind.Storehouse] = new() { Name = "Storehouse", Description = "Everything can be dropped off here, on any side. Place it near trees, stone, gold or a well.", Cost = new(60), Seconds = 14, Radius = 6.5f, Foot = new(5.5f, 4.5f), Sight = 38, Health = 700, Stores = Everything },
             [BuildingKind.FisherHut] = new() { Name = "Fisher's Hut", Description = "Stands at the shore. Endless fish for up to 3 villagers, stored right here.", Cost = new(60), Seconds = 14, Radius = 5, Foot = new(3.7f, 3), FootBack = 1.6f, Sight = 40, Stores = FoodOnly },
             [BuildingKind.ForesterLodge] = new() { Name = "Forester", Description = "Plants new trees around it all the time. Wood can be dropped off here.", Cost = new(50), Seconds = 14, Radius = 5.5f, Foot = new(4, 3.3f), Sight = 36, Stores = WoodOnly },
@@ -182,6 +188,7 @@ namespace HearthAndDominion
             [Upgrade.Cellars] = Better(BuildingKind.House, Age.Stronghold, "Cool Cellars", "Food keeps longer: meals need 25% less of it.", "cellar", new(100, stone: 120), new Perk(Stat.MealFood, .75f)),
             [Upgrade.DeepShaft] = Better(BuildingKind.Well, Age.Landfall, "Deep Shaft", "Water is drawn 40% faster.", "shaft", new(40, stone: 40), new Perk(Stat.Water, 1.4f)),
             [Upgrade.Cisterns] = Better(BuildingKind.Well, Age.Stronghold, "Cisterns", "No drop is lost: meals need 25% less water.", "cistern", new(80, stone: 140), new Perk(Stat.MealWater, .75f)),
+            [Upgrade.FireBrigade] = Better(BuildingKind.Well, Age.Stronghold, "Fire Brigade", "Everyone who fights a fire is 30% faster, and wells protect 15 m more around them.", "brigade", new(120, stone: 60, gold: 40), new Perk(Stat.FireRuns, 1.3f), new Perk(Stat.WellArea, 15)),
             [Upgrade.Baskets] = Better(BuildingKind.Storehouse, Age.Landfall, "Big Baskets", "Villagers carry 50% more on every trip.", "baskets", new(80, 40), new Perk(Stat.Carry, 1.5f)),
             [Upgrade.Handcarts] = Better(BuildingKind.Storehouse, Age.Stronghold, "Handcarts", "Villagers carry another 40% more and walk 10% faster.", "cart", new(220, 120), new Perk(Stat.Carry, 1.4f), new Perk(Stat.Walk, 1.1f)),
             [Upgrade.Nets] = Better(BuildingKind.FisherHut, Age.Settlement, "Strong Nets", "Fishers catch 40% more.", "nets", new(110), new Perk(Stat.Fish, 1.4f)),
@@ -199,7 +206,7 @@ namespace HearthAndDominion
             [Upgrade.ShieldWall] = Better(BuildingKind.Barracks, Age.Stronghold, "Shield Wall", "Foot soldiers get 2 more armor.", "shieldwall", new(120, 120, gold: 60), new Perk(Stat.InfantryArmor, 2)),
             [Upgrade.Drill] = Better(BuildingKind.Barracks, Age.Kingdom, "Drill", "Foot soldiers have 20% more health, all troops are trained 20% faster.", "drill", new(food: 300, gold: 150), new Perk(Stat.InfantryHealth, 1.2f), new Perk(Stat.Recruiting, 1.2f)),
             [Upgrade.Fletching] = Better(BuildingKind.ArcheryRange, Age.Stronghold, "Fletching", "Archers shoot 5 m further.", "fletching", new(160, gold: 60), new Perk(Stat.ArcherRange, 5)),
-            [Upgrade.FireArrows] = Better(BuildingKind.ArcheryRange, Age.Kingdom, "Fire Arrows", "Archers hit harder and do three times the damage to buildings and ships.", "firearrows", new(200, gold: 160), new Perk(Stat.ArcherAttack, 2), new Perk(Stat.ArcherSiege, 3)),
+            [Upgrade.FireArrows] = Better(BuildingKind.ArcheryRange, Age.Kingdom, "Fire Arrows", "Archers hit harder, set buildings on fire more easily and do three times the damage to ships.", "firearrows", new(200, gold: 160), new Perk(Stat.ArcherAttack, 2), new Perk(Stat.ArcherSiege, 3), new Perk(Stat.Kindling, 1.6f)),
             [Upgrade.Breeding] = Better(BuildingKind.Stable, Age.Stronghold, "Horse Breeding", "Riders have 25% more health.", "breeding", new(food: 220, gold: 60), new Perk(Stat.RiderHealth, 1.25f)),
             [Upgrade.Stirrups] = Better(BuildingKind.Stable, Age.Kingdom, "Stirrups", "Riders are 15% faster.", "stirrups", new(120, 180, gold: 140), new Perk(Stat.RiderSpeed, 1.15f)),
             [Upgrade.Blades1] = Better(BuildingKind.Smithy, Age.Settlement, "Iron Blades", "All troops hit 15% harder.", "blades", new(80, 60, stone: 40), new Perk(Stat.Attack, 1.15f)),

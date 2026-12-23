@@ -26,8 +26,9 @@ namespace HearthAndDominion.Tests
             background = InputSystem.settings.backgroundBehavior; editor = InputSystem.settings.editorInputBehaviorInPlayMode;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus; InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             focus = Focus(() => true); SceneManager.sceneLoaded += Hold; yield return SceneManager.LoadSceneAsync("Game"); SceneManager.sceneLoaded -= Hold;
+            // nobody notices the very first movement of a new mouse, so it already happens here
             mouse = InputSystem.AddDevice<Mouse>("Test Mouse"); keys = InputSystem.AddDevice<Keyboard>("Test Keyboard"); mouse.MakeCurrent(); keys.MakeCurrent();
-            Find(); rig.EdgeScroll = false; yield return null; if (StartsAtOnce) { game.Begin(3); game.Computers.Clear(); } yield return null; yield return null;
+            Find(); rig.EdgeScroll = false; yield return Point(new Vector2(2, 2)); yield return Point(new Vector2(3, 3)); if (StartsAtOnce) { game.Begin(3); game.Computers.Clear(); } yield return null; yield return null;
         }
         [TearDown] public void TearDown() { Focus(focus); InputSystem.RemoveDevice(mouse); InputSystem.RemoveDevice(keys); InputSystem.settings.backgroundBehavior = background; InputSystem.settings.editorInputBehaviorInPlayMode = editor; }
         protected static void Hold(Scene s, LoadSceneMode m) => Object.FindAnyObjectByType<Game>().AutoStart = false;
