@@ -2,7 +2,7 @@
 Each `part` is one bone. Limbs hang straight down from their pivot, so the game only needs the pivots. Looks towards -Y; the right hand is at -X."""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.dont_write_bytecode = True
 from civ_buildings import *
-SKIN = ('#e6b083', '#cf9468'); IRON, STEEL, BRONZE, LEATHER = '#8d979f', '#c3ccd2', '#c98f4a', '#6b4426'; GREEN = '#5d7a3a'; INK = '#231a16'
+SKIN = ('#e6b083', '#cf9468'); IRON, STEEL, BRONZE, LEATHER = '#8d979f', '#c3ccd2', '#c98f4a', '#6b4426'; GREEN = '#4f5a3a'; INK = '#231a16'
 
 def ell(x, y, z, a, b, n=8, rot=0): return [(x+a*math.cos(2*PI*i/n+rot), y+b*math.sin(2*PI*i/n+rot), z) for i in range(n)]
 def skin(g, rings, c, on, cap0=False, cap1=False):
@@ -63,7 +63,11 @@ def kite(g, c=TEAM):
 def hoplon(g, c=TEAM, r=.52):
     with g.at(rx=PI/2): g.lathe([(r, -.02), (r*1.03, .03), (r*.86, .12), (r*.45, .19), (.02, .21)], 14, lambda i, j: GOLD if i == 0 else c); g.cyl(r*.97, r*.97, .03, 14, LEATHER, (0, 0, -.05))
     with g.mat(metal=.3): g.poly([(.0, .3), (.27, -.24), (.17, -.24), (0, .1), (-.17, -.24), (-.27, -.24)], GOLD, lambda a, b: (a, -.225+.35*(a*a+b*b), b)) # a lambda
-def straw(g, z=2.0): g.cyl(.46, .4, .045, 11, '#d9b25a', (0, 0, z)); g.cyl(.255, .18, .22, 9, '#e0bc66', (0, 0, z+.03)); g.cyl(.268, .255, .065, 9, TEAM, (0, 0, z+.045))
+def hood(g, c='#6d5f4e', collar=TEAM): # the woollen hood of a farmer: open at the face, a collar over the shoulders, the tip hangs down behind
+    R = lambda z, a, b, y, n=9: [(a*math.cos(PI*(-.5+.17)+2*PI*.83*i/(n-1)), y+b*math.sin(PI*(-.5+.17)+2*PI*.83*i/(n-1)), z) for i in range(n)]
+    g.loft([R(1.6, .24, .235, .0), R(1.74, .285, .29, .01), R(1.93, .3, .315, .015), R(2.07, .245, .26, .02), R(2.17, .11, .13, .05)], c, closed=False, cap1=True); g.loft([R(1.6, .22, .215, .0), R(1.93, .27, .285, .015), R(2.07, .22, .23, .02)], cmix(c, '#1a1410', .55), closed=False)
+    g.beam((0, .14, 2.12), (0, .36, 2.0), .1, c, 6, .07); g.beam((0, .36, 2.0), (.03, .4, 1.68), .07, cmix(c, '#1a1410', .2), 6, .03)
+def collar(g, c=TEAM): g.lathe([(.44, 1.36), (.41, 1.45), (.25, 1.6), (.2, 1.64)], 11, lambda i, j: cmix(c, '#1a1010', .12) if i == 0 else c, (0, .01, 0))
 def kettle(g, z=1.97):
     with g.mat(metal=.2): g.cyl(.43, .29, .1, 11, IRON, (0, 0, z)); g.lathe([(.285, .08), (.255, .24), (.12, .35), (.02, .38)], 11, STEEL, (0, 0, z))
 def corinth(g, z=1.86, crest=TEAM, c=BRONZE, high=1.):
@@ -73,16 +77,16 @@ def corinth(g, z=1.86, crest=TEAM, c=BRONZE, high=1.):
     g.poly(P, crest, lambda a, b: (.045, a, z+b)); g.poly(P[::-1], crest, lambda a, b: (-.045, a, z+b)); [g.face([(-.045, a, z+b), (.045, a, z+b), (.045, a2, z+b2), (-.045, a2, z+b2)], cmix(crest, '#1a1010', .15)) for (a, b), (a2, b2) in zip(P, P[1:])]
 
 def villager_g(g):
-    limbs(g, '#4a3a2e', LEATHER, SKIN[0], '#efe2c6', None, tall=.22); torso(g, TEAM, low='#4a3a2e', buckle='#c9a24a'); skirt(g, TEAM, .58, .37); head(g, SKIN[0], '#8a5a30', None); on_head(g, straw)
+    limbs(g, '#4a3a2e', LEATHER, SKIN[0], '#efe2c6', None, tall=.22); torso(g, TEAM, low='#4a3a2e', buckle='#c9a24a'); skirt(g, TEAM, .58, .37); head(g, SKIN[0], '#6b4a30', '#6b4a30'); on_head(g, hood); on_chest(g, collar)
     with g.part('Hips'): g.face([(-.2, -.335, .5), (.2, -.335, .5), (.17, -.25, .95), (-.17, -.25, .95)], '#e9dcc0'); g.box(.13, .1, .16, LEATHER, (.27, -.12, .8))
     on_chest(g, lambda g: (g.face([(-.17, -.235, 1.), (.17, -.235, 1.), (.15, -.25, 1.38), (-.15, -.25, 1.38)], '#e9dcc0'), [g.beam((s*.14, -.25, 1.37), (s*.2, -.08, 1.585), .024, '#e9dcc0', 4) for s in (-1, 1)], g.lathe([(.19, 1.52), (.15, 1.62)], 8, '#efe2c6')))
 def villager_h(g):
     limbs(g, SKIN[1], LEATHER, SKIN[1], SKIN[1], None, bare=True); torso(g, WHITE[0], '#c79a3a'); skirt(g, WHITE[0], .5, .4, trim=TEAM); head(g, SKIN[1], '#2f2119', '#2f2119')
-    on_head(g, lambda g: g.lathe([(.262, 1.96), (.27, 2.02), (.255, 2.03)], 10, '#7fa048', (0, .03, 0)))
+    on_head(g, lambda g: g.lathe([(.262, 1.96), (.27, 2.02), (.255, 2.03)], 10, '#6b7748', (0, .03, 0)))
     on_chest(g, lambda g: (g.loft([[(-.335, -.2, 1.01), (-.12, -.25, .98)], [(-.17, -.275, 1.14), (.04, -.285, 1.1)], [(-.02, -.285, 1.27), (.19, -.275, 1.23)], [(.12, -.255, 1.43), (.31, -.21, 1.37)], [(.2, -.2, 1.57), (.385, -.12, 1.5)]], TEAM, closed=False), g.loft([[(-.12, .225, .98), (-.32, .17, 1.)], [(.17, .25, 1.22), (-.02, .262, 1.26)], [(.36, .12, 1.48), (.2, .2, 1.55)]], TEAM, closed=False), g.ico(.05, GOLD, (.27, -.17, 1.51), sub=0)))
 def hunter_g(g):
-    limbs(g, '#5a4a34', LEATHER, SKIN[0], '#6f8d48', LEATHER, tall=.27); torso(g, GREEN); skirt(g, '#4d6a30', .58, .38); on_chest(g, quiver); on_chest(g, strap); head(g, SKIN[0], '#6b4426', '#6b4426')
-    on_head(g, lambda g: (g.cyl(.37, .3, .05, 9, '#4d6a30', (0, -.03, 1.99)), g.lathe([(.265, 2.02), (.22, 2.2), (.05, 2.3)], 9, '#557536', (0, .02, 0)), g.beam((.2, .02, 2.06), (.3, .22, 2.46), .03, TEAM, 4, .008))); cape(g, TEAM, 1.53, .8, .27)
+    limbs(g, '#5a4a34', LEATHER, SKIN[0], '#5d6343', LEATHER, tall=.27); torso(g, GREEN); skirt(g, '#404a30', .58, .38); on_chest(g, quiver); on_chest(g, strap); head(g, SKIN[0], '#6b4426', '#6b4426')
+    on_head(g, lambda g: (g.cyl(.37, .3, .05, 9, '#404a30', (0, -.03, 1.99)), g.lathe([(.265, 2.02), (.22, 2.2), (.05, 2.3)], 9, '#465036', (0, .02, 0)), g.beam((.2, .02, 2.06), (.3, .22, 2.46), .03, TEAM, 4, .008))); cape(g, TEAM, 1.53, .8, .27)
 def hunter_h(g):
     limbs(g, SKIN[1], LEATHER, SKIN[1], '#a87646', LEATHER, bare=True); torso(g, '#b98752', LEATHER); skirt(g, '#a87646', .52, .39); on_chest(g, quiver); on_chest(g, strap); head(g, SKIN[1], '#2f2119')
     on_head(g, lambda g: (g.cyl(.46, .4, .045, 11, '#c79a62', (0, 0, 1.99)), g.ico(.24, '#c79a62', (0, 0, 2.05), (1, 1, .7), .02, 1), g.cyl(.25, .245, .05, 9, TEAM, (0, 0, 2.03)))); cape(g, TEAM, 1.53, .75, .27)
@@ -97,7 +101,7 @@ def monk_g(g):
     with g.part('Hips'): g.loft([[(-.12, -.475, .14), (.12, -.475, .14)], [(-.11, -.405, .5), (.11, -.405, .5)], [(-.1, -.31, .95), (.1, -.31, .95)]], TEAM, closed=False); g.beam((.16, -.27, .96), (.2, -.36, .5), .02, '#e6d8b8', 4)
 def monk_h(g):
     c, d = WHITE[0], WHITE[1]; limbs(g, d, LEATHER, SKIN[1], c, c); robe(g, c, GOLD, d); head(g, SKIN[1], '#d8d4cc', '#d8d4cc', True); cape(g, TEAM, 1.53, .2, .28)
-    def crown(g): g.lathe([(.27, 1.97), (.275, 2.03)], 10, GOLD, (0, .02, 0)); [g.ico(.055, '#7fa048', (.28*math.cos(a), .02+.28*math.sin(a), 2.02), (.6, .6, 1.3), sub=0) for a in [i*PI/5 for i in range(10)]]
+    def crown(g): g.lathe([(.27, 1.97), (.275, 2.03)], 10, GOLD, (0, .02, 0)); [g.ico(.055, '#6b7748', (.28*math.cos(a), .02+.28*math.sin(a), 2.02), (.6, .6, 1.3), sub=0) for a in [i*PI/5 for i in range(10)]]
     on_head(g, crown); on_chest(g, lambda g: g.loft([[(-.335, -.2, 1.01), (-.12, -.25, .98)], [(-.17, -.275, 1.14), (.04, -.285, 1.1)], [(-.02, -.285, 1.27), (.19, -.275, 1.23)], [(.12, -.255, 1.43), (.31, -.21, 1.37)], [(.2, -.2, 1.57), (.385, -.12, 1.5)]], TEAM, closed=False))
 def spear_g(g):
     limbs(g, IRON, '#3a3634', SKIN[0], IRON, IRON, 1.08, leg=1.08, tall=.26); torso(g, IRON, LEATHER, 1.05); skirt(g, TEAM, .52, .41); head(g, SKIN[0], None, '#8a5a30'); on_head(g, kettle); on_head(g, lambda g: g.lathe([(.24, 1.52), (.27, 1.66), (.262, 1.95)], 9, IRON, (0, .045, 0))); shield(g, kite)

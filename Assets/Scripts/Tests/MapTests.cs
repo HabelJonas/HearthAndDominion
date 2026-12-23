@@ -40,6 +40,18 @@ namespace HearthAndDominion.Tests
             Debug.Log($"PLAYTEST bridges {seed}: {map.Bridges.Count} between {map.Islands.Count} islands, {string.Join("/", map.Bridges.Select(b => Mathf.RoundToInt(b.Line.Zip(b.Line.Skip(1), Vector2.Distance).Sum())))} m long, {100 * joined / pairs}% of island pairs joined, {open} of {sites.Count} shores reached by ship, ships sail {way:0} m for {Game.Flat(map.Starts[0], map.Starts[1]):0} m"); Assert.Greater(open, sites.Count * .95f, "the sea stays open");
         }
 
+        [Test]
+        public void RuinsKeepOutOfTheWay([NUnit.Framework.Range(1, 12)] int seed)
+        {
+            var map = new IslandMap(seed); var old = map.Decor.Where(d => d.Model.StartsWith("Old") || d.Model.StartsWith("Dead")).ToList(); var sites = map.Islands.SelectMany(i => map.HearthSites(i).Where(s => map.IslandAt(s.Position) == i)).ToList(); Debug.Log($"PLAYTEST ruins {seed}: " + string.Join(", ", old.GroupBy(d => d.Model).Select(g => g.Count() + " " + g.Key)));
+            foreach (var kind in new[] { "OldWreck", "OldWall", "OldGraves", "OldBattle", "OldBones", "OldCairn", "DeadTree", "DeadPine" }) Assert.IsTrue(old.Exists(d => d.Model == kind), kind + " somewhere on the map");
+            foreach (var d in old)
+            {
+                Assert.IsFalse(map.OnBridge(d.Position, 2), d.Model + " on a bridge"); foreach (var s in sites) Assert.Greater(Game.Flat(s.Position, d.Position), 18, d.Model + " where people land"); if (d.Room == 0) continue;
+                foreach (var n in map.Nodes) Assert.Greater(Game.Flat(n.Position, d.Position), d.Room, $"{d.Model} on top of {n.Kind}"); if (d.Model != "OldWreck") Assert.Greater(d.Position.y, 1, d.Model + " stands on dry land");
+            }
+        }
+
         [Test] public void SameSeedGivesSameMap() { var a = new IslandMap(77); var b = new IslandMap(77); CollectionAssert.AreEqual(a.Heights, b.Heights); CollectionAssert.AreEqual(a.Starts, b.Starts); }
 
         [Test]

@@ -103,16 +103,16 @@ namespace HearthAndDominion
             for (int i = 0; i < fallen.Count; i++)
             {
                 var (e, by) = fallen[i]; var owner = e.Owner; if (!everyone.ContainsKey(e.Id)) continue; Lay(e); if (by && by.Owner != owner) { if (!owner.IsWild) by.Owner.Defeats++; owner.Losses++; }
-                if (e is Building b) { Notify(owner, b.Burning ? $"{b.Title} has burned down!" : $"{b.Title} was destroyed!"); foreach (var p in Players) if (p != owner && (p == Human ? b.Shown : b.Seen)) Notify(p, $"{owner.Called}'s {b.Title} has fallen."); owner.Recount(); }
+                if (e is Building b) { Notify(owner, b.Burning ? $"{b.Title} has burned to the ground." : $"{b.Title} lies in ruins."); foreach (var p in Players) if (p != owner && (p == Human ? b.Shown : b.Seen)) Notify(p, $"{owner.Called}'s {b.Title} has fallen."); owner.Recount(); }
             }
             fallen.Clear(); foreach (var u in lost) Vanish(u); lost.Clear();
-            foreach (var (u, to) in won) { if (!u.Here()) continue; var before = u.Owner; Echo?.Won(u, to); Join(u, to); Notify(to, $"A {u.Title.ToLowerInvariant()} has joined your people!"); Notify(before, $"One of your people has been won over: {u.Title}."); } won.Clear();
+            foreach (var (u, to) in won) { if (!u.Here()) continue; var before = u.Owner; Echo?.Won(u, to); Join(u, to); Notify(to, $"A {u.Title.ToLowerInvariant()} has left the enemy and serves you now."); Notify(before, $"One of your people has been won over: {u.Title}."); } won.Clear();
         }
         /// <summary>Somebody has died or something has been destroyed: it falls down where everybody can see it.</summary>
         void Lay(Entity e)
         {
             Sounds.Fallen(e); e.Owner.Entities.Remove(e); everyone.Remove(e.Id); e.Fall(); Echo?.Dead(e); if (e is Building b) { var rubble = b.Shown ? Assets.Spawn("Rubble", transform) : null; if (rubble) { rubble.transform.SetPositionAndRotation(b.transform.position, b.transform.rotation); rubble.transform.localScale = new Vector3(b.Foot.X / 3.8f, Mathf.Clamp(b.Foot.X / 5, .8f, 2), b.Foot.Z / 3.4f); Effects.Collapse(b.Visual, b.Model, rubble, b.Foot.X); } }
-            else if (e is Ship && e.Shown) Effects.Sink(e.Visual); else if (e is Unit dead and not Animal && e.Shown) Effects.Fell(dead);
+            else if (e is Ship && e.Shown) Effects.Sink(e.Visual); else if (e is Unit dead and not Animal && e.Shown) { Effects.Fell(dead); Crows.Died(dead.transform.position); }
             Destroy(e.gameObject);
         }
         void Vanish(Unit u) { if (!u) return; u.Owner.Entities.Remove(u); everyone.Remove(u.Id); u.Owner.Losses++; u.Fall(); Echo?.Gone(u); Destroy(u.gameObject); }

@@ -1,5 +1,5 @@
-Sounds/agegermans 1 0.57
-Sounds/agegreeks 1 0.50
+Sounds/agegermans 1 0.63
+Sounds/agegreeks 1 0.59
 Sounds/alarmgermans 1 0.43
 Sounds/alarmgreeks 1 0.52
 Sounds/anvil 3 0.68
@@ -39,7 +39,7 @@ Sounds/at-siegeworkshop 1 1.17
 Sounds/at-smithy 1 0.80
 Sounds/at-stable 1 1.06
 Sounds/at-storehouse 1 1.02
-Sounds/at-swancastle 1 0.52
+Sounds/at-swancastle 1 0.68
 Sounds/at-templegermans 1 0.54
 Sounds/at-templegreeks 1 0.62
 Sounds/at-theatre 1 0.47
@@ -50,7 +50,7 @@ Sounds/at-zeusolympia 1 0.60
 Sounds/ballista 3 0.99
 Sounds/bellow 2 0.60
 Sounds/berries 3 0.93
-Sounds/better 1 0.56
+Sounds/better 1 0.58
 Sounds/bird 8 0.39
 Sounds/bite 2 1.23
 Sounds/bleat 2 0.60
@@ -60,7 +60,7 @@ Sounds/breath 2 0.86
 Sounds/bridge 1 1.07
 Sounds/bronze 4 1.22
 Sounds/bucket 3 0.74
-Sounds/built 1 0.53
+Sounds/built 1 0.60
 Sounds/cast 3 1.04
 Sounds/catapult 3 1.04
 Sounds/chisel 4 1.46
@@ -68,8 +68,9 @@ Sounds/chop 5 1.84
 Sounds/click 2 2.77
 Sounds/convert 1 0.57
 Sounds/cow 2 0.56
-Sounds/crate 1 0.65
+Sounds/crate 1 0.66
 Sounds/crossbow 4 1.03
+Sounds/crow 4 0.51
 Sounds/cut 3 1.54
 Sounds/defeat 1 0.51
 Sounds/dip 3 0.86
@@ -84,7 +85,7 @@ Sounds/flame 3 0.69
 Sounds/gallop 3 1.18
 Sounds/gateclose 2 1.28
 Sounds/gateopen 2 1.25
-Sounds/gift 1 0.71
+Sounds/gift 1 0.59
 Sounds/gold 4 1.16
 Sounds/growl 2 0.86
 Sounds/grunt 3 0.85
@@ -92,8 +93,8 @@ Sounds/gull 4 0.45
 Sounds/gust 1 0.68
 Sounds/hammer 5 2.18
 Sounds/harvest 1 0.58
-Sounds/heal 1 0.50
-Sounds/healing 1 0.51
+Sounds/heal 1 0.54
+Sounds/healing 1 0.61
 Sounds/hen 3 0.43
 Sounds/hit 5 1.36
 Sounds/hoe 4 0.93
@@ -104,14 +105,14 @@ Sounds/ignite 3 0.75
 Sounds/lance 3 1.51
 Sounds/march 2 1.30
 Sounds/no 1 0.87
-Sounds/notice 1 0.64
+Sounds/notice 1 0.48
 Sounds/pick 5 1.33
 Sounds/place 2 1.19
 Sounds/prayer 3 0.46
 Sounds/queue 1 0.93
 Sounds/ram 4 1.21
-Sounds/ready 1 0.62
-Sounds/relic 1 0.62
+Sounds/ready 1 0.60
+Sounds/relic 1 0.73
 Sounds/roar 2 0.55
 Sounds/saw 2 0.74
 Sounds/scrape 3 0.51
@@ -131,7 +132,7 @@ Sounds/sword 7 1.30
 Sounds/thunder 3 0.63
 Sounds/trade 2 0.76
 Sounds/treefall 2 0.84
-Sounds/victory 1 0.68
+Sounds/victory 1 0.70
 Sounds/waves 1 0.66
 Sounds/wheels 3 0.89
 Sounds/whinny 3 0.36

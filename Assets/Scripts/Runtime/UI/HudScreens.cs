@@ -17,7 +17,7 @@ namespace HearthAndDominion
 
         void BuildScreens()
         {
-            start = Box(root, "screen start", true); start.style.backgroundImage = Resources.Load<Texture2D>("Title"); var sheet = startSheet = Box(start, "panel sheet"); Text(sheet, "name", "Hearth and Dominion"); Text(sheet, "claim", "Sail out, light your Hearth and lead your people through five ages.");
+            start = Box(root, "screen start", true); start.style.backgroundImage = Resources.Load<Texture2D>("Title"); var sheet = startSheet = Box(start, "panel sheet"); Text(sheet, "name", "Hearth and Dominion"); Text(sheet, "claim", "The old land is lost. Cross the grey sea, light your Hearth and hold it through five ages.");
             Text(sheet, "heading", "Your people"); civs = Box(sheet, "cards"); foreach (var civ in Civilization.All)
             {
                 var card = Add(civs, "card", new Button(() => { MatchSetup.Next.Human = civ.Kind; ShowChoices(); }) { focusable = false }); var head = Box(card, "card-head"); var image = Picture(head, "icon-" + civ.Landmarks[^1].ToString().ToLowerInvariant()); image.AddToClassList("card-icon"); var words = Box(head, ""); Text(words, "title", civ.Name); Text(words, "status", civ.Motto); foreach (var s in civ.Strengths) Text(card, "strength", s);

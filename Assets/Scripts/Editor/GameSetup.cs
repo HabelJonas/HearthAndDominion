@@ -31,13 +31,13 @@ namespace HearthAndDominion.Editor
             if (!File.Exists(ThemePath)) { File.WriteAllText(ThemePath, "@import url(\"unity-theme://default\");\n"); AssetDatabase.ImportAsset(ThemePath); }
             var panel = Load<PanelSettings>(PanelPath); panel.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ThemePath); panel.scaleMode = PanelScaleMode.ScaleWithScreenSize; panel.referenceResolution = new Vector2Int(1920, 1080); panel.screenMatchMode = PanelScreenMatchMode.Expand; EditorUtility.SetDirty(panel);
 
-            MakeFont("LiberationSans-Regular", "HudText"); MakeFont("LiberationSans-Bold", "HudBold");
+            MakeFont("LiberationSans-Regular", "HudText"); MakeFont("LiberationSans-Bold", "HudBold"); MakeFont("LinuxLibertine-Semibold", "HudTitle");
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.color = new Color(1, .89f, .71f); sun.intensity = 2.05f; sun.shadows = LightShadows.Soft; sun.shadowStrength = .94f; sun.transform.rotation = Quaternion.Euler(41, -42, 0); RenderSettings.sun = sun;
-            RenderSettings.ambientMode = AmbientMode.Trilight; RenderSettings.ambientSkyColor = new Color(.54f, .66f, .85f); RenderSettings.ambientEquatorColor = new Color(.48f, .52f, .57f); RenderSettings.ambientGroundColor = new Color(.32f, .29f, .24f); RenderSettings.fog = false;
+            var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.color = new Color(1, .935f, .84f); sun.intensity = 2.05f; sun.shadows = LightShadows.Soft; sun.shadowStrength = .88f; sun.transform.rotation = Quaternion.Euler(35, -42, 0); RenderSettings.sun = sun;
+            RenderSettings.ambientMode = AmbientMode.Trilight; RenderSettings.ambientSkyColor = new Color(.6f, .665f, .735f); RenderSettings.ambientEquatorColor = new Color(.52f, .54f, .57f); RenderSettings.ambientGroundColor = new Color(.32f, .305f, .285f); RenderSettings.fog = false;
             var cam = new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>(); cam.gameObject.AddComponent<AudioListener>(); var data = cam.gameObject.AddComponent<UniversalAdditionalCameraData>(); data.renderPostProcessing = true; data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(.26f, .37f, .46f); cam.fieldOfView = 40; cam.nearClipPlane = 1; cam.farClipPlane = 1700; var rig = cam.gameObject.AddComponent<RtsCamera>();
+            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(.21f, .24f, .26f); cam.fieldOfView = 40; cam.nearClipPlane = 1; cam.farClipPlane = 1700; var rig = cam.gameObject.AddComponent<RtsCamera>();
             var look = new GameObject("Low Poly Look").AddComponent<Volume>(); look.isGlobal = true; look.sharedProfile = Look();
             var game = new GameObject("Game").AddComponent<Game>(); game.Assets = assets; var controls = new GameObject("Controls").AddComponent<Controls>(); var doc = new GameObject("HUD").AddComponent<UIDocument>(); doc.panelSettings = panel; var hud = doc.gameObject.AddComponent<Hud>();
             controls.Game = game; controls.Rig = rig; controls.Hud = hud; hud.Game = game; hud.Controls = controls; hud.Rig = rig; var bars = new GameObject("Health Bars").AddComponent<HealthBars>(); bars.Game = game; bars.Controls = controls; bars.Rig = rig;
@@ -55,10 +55,10 @@ namespace HearthAndDominion.Editor
             T Get<T>() where T : VolumeComponent { if (p.TryGet(out T c)) return c; c = p.Add<T>(true); c.name = typeof(T).Name; AssetDatabase.AddObjectToAsset(c, p); return c; }
             void Set<T>(VolumeParameter<T> v, T value) => v.Override(value);
             var tone = Get<Tonemapping>(); Set(tone.mode, TonemappingMode.Neutral);
-            var bloom = Get<Bloom>(); Set(bloom.threshold, .95f); Set(bloom.intensity, .42f); Set(bloom.scatter, .66f); Set(bloom.tint, new Color(1, .95f, .88f));
-            var colour = Get<ColorAdjustments>(); Set(colour.postExposure, .1f); Set(colour.contrast, 14f); Set(colour.saturation, 8f);
-            var parts = Get<ShadowsMidtonesHighlights>(); Set(parts.shadows, new Vector4(.93f, .98f, 1.10f, 0)); Set(parts.midtones, new Vector4(1.01f, 1, .98f, 0)); Set(parts.highlights, new Vector4(1.05f, 1.01f, .93f, 0));
-            var edge = Get<Vignette>(); Set(edge.intensity, .2f); Set(edge.smoothness, .55f); Set(edge.color, new Color(.05f, .09f, .14f)); EditorUtility.SetDirty(p); foreach (var c in p.components) EditorUtility.SetDirty(c); return p;
+            var bloom = Get<Bloom>(); Set(bloom.threshold, .9f); Set(bloom.intensity, .5f); Set(bloom.scatter, .7f); Set(bloom.tint, new Color(1, .9f, .78f));
+            var colour = Get<ColorAdjustments>(); Set(colour.postExposure, .36f); Set(colour.contrast, 16f); Set(colour.saturation, 0f);
+            var parts = Get<ShadowsMidtonesHighlights>(); Set(parts.shadows, new Vector4(.93f, .99f, 1.09f, 0)); Set(parts.midtones, new Vector4(1f, 1, .99f, 0)); Set(parts.highlights, new Vector4(1.04f, 1, .94f, 0));
+            var edge = Get<Vignette>(); Set(edge.intensity, .24f); Set(edge.smoothness, .6f); Set(edge.color, new Color(.02f, .025f, .03f)); EditorUtility.SetDirty(p); foreach (var c in p.components) EditorUtility.SetDirty(c); return p;
         }
 
         /// <summary>A fixed set of letters, so no glyphs are generated while the game runs.</summary>

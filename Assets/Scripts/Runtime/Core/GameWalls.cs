@@ -107,7 +107,7 @@ namespace HearthAndDominion
             var info = InfoOf(kind); float l = length > 0 ? length : info.Foot.x * 2, level = at ?? WallLevel(kind, p, turn, l); if (info.Part == WallPart.Tower && at == null) foreach (var b in player.Buildings) if (b.Info.Closes && b.Foot.Distance(p) < 1.5f) level = Mathf.Max(level, b.transform.position.y); p.y = level; var foot = new Footprint(p, turn, info, true, info.Closes ? l : 0);
             foreach (var b in player.Buildings.ToList()) if (b.Info.Closes && Replaces(kind, foot, b)) { player.Stock.Refund(b.Info.Cost * (b.Complete ? b.Life : 1)); Dissolve(b); }
             for (int i = Nodes.Count - 1; i >= 0; i--) if (Nodes[i] is { } n && !n.Owner && foot.Distance(n.Position) < (n.Kind == ResourceKind.Wood || n.IsCarcass ? 1.6f : n.Radius + .3f)) n.Remove();
-            for (int i = decor.Count - 1; i >= 0; i--) if (foot.Distance(decor[i].what.Position) < .9f) { World.Forest.Remove(decor[i].handle); decor.RemoveAt(i); }
+            ClearScenery(d => foot.Distance(d.Position) < .9f + d.Room);
             var made = Spawn<Building>(info.Name, player, p); made.transform.rotation = turn; made.Setup(kind, length); made.Block(true); MakeRoom(made); Echo?.Born(made, level); return made;
         }
         /// <summary>A building goes away without a fight, because something else takes its place or nobody wants it any more.</summary>

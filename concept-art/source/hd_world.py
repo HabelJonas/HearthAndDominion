@@ -221,10 +221,10 @@ def ziggurat(g, x, y, z, s=1.):
             with g.at(rz=a*PI/2): g.box(6, 20, 1, '#f3dba4', (0, -14, 0)); g.beam((0, -25, 1), (0, -6.5, 29), 2.4, '#f3dba4', 4)
         g.box(8, 8, 6, '#c98a4a', (0, 0, 28)); 
         with g.mat(metal=.7): g.hip(8, 8, 6, '#e8b53c', (0, 0, 34), .8)
-def arch(g, x, y, z, s=1., rz=0, c='#94897c'):
+def arch(g, x, y, z, s=1., rz=0, c='#94897c', top='#86b84a'):
     with g.at(x, y, z, rz=rz, sc=s):
         for i in range(11): a = PI*i/10; q = 1.25 if i in (0, 10) else 1; g.ico(5.4*q*(1.1-.25*math.sin(a)), c, (17*math.cos(a), 0, 24*math.sin(a)), (1, 1.15, 1), .22, 1)
-        g.ico(5.5, '#86b84a', (0, 0, 27.5), (1.9, 1.2, .5), .16, 1)
+        g.ico(5.5, top, (0, 0, 27.5), (1.9, 1.2, .5), .16, 1)
 def gulls(pts, seed=1, s=1.):
     r = random.Random(seed); g = Geo(seed)
     for p in pts:

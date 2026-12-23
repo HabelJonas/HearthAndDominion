@@ -38,7 +38,7 @@ half2 HDFog(float3 ws)
 half3 HDMist(float3 ws)
 {
     float n = HDNoise(ws.xz * .010 + _Time.y * .03) * .6 + HDNoise(ws.xz * .031 - _Time.y * .02) * .4;
-    return lerp(half3(.075, .135, .19), half3(.19, .275, .34), n);
+    return lerp(half3(.052, .067, .077), half3(.135, .160, .174), n);
 }
 TEXTURE2D(_HDHeightTex); SAMPLER(sampler_HDHeightTex); float4 _HDHeightParams; // x: 1 / map size, y: half map size, z: size of one sample in uv
 TEXTURE2D(_HDCoverTex); TEXTURE2D(_HDTintTex); SAMPLER(sampler_HDCoverTex);
@@ -46,17 +46,19 @@ float2 HDMapUV(float2 xz) { float2 uv = (xz + _HDHeightParams.y) * _HDHeightPara
 float HDHeight(float2 xz) { float2 uv = HDMapUV(xz); if (any(uv < 0) || any(uv > 1)) return -30; return SAMPLE_TEXTURE2D_LOD(_HDHeightTex, sampler_HDHeightTex, uv, 0).r; }
 float3 HDGroundNormal(float2 xz) { const float e = 2.5; return normalize(float3(HDHeight(xz - float2(e, 0)) - HDHeight(xz + float2(e, 0)), 2 * e, HDHeight(xz - float2(0, e)) - HDHeight(xz + float2(0, e)))); }
 // Shadows of clouds that drift over the land: 0 sunny, 1 under a cloud
-half HDClouds(float2 xz) { float2 q = xz * .0046 + _Time.y * float2(.013, .007); float n = HDNoise(q) * .58 + HDNoise(q * 2.3 + 7) * .29 + HDNoise(q * 5.3 + 3) * .13; return smoothstep(.5, .74, n); }
-// Air between the camera and far places
+half HDClouds(float2 xz) { float2 q = xz * .0046 + _Time.y * float2(.013, .007); float n = HDNoise(q) * .58 + HDNoise(q * 2.3 + 7) * .29 + HDNoise(q * 5.3 + 3) * .13; return smoothstep(.43, .70, n); }
+// Banks of mist that creep over the sea and the low land
+half HDVapour(float3 ws) { half low = smoothstep(10, 1, ws.y); if (low <= 0) return 0; float n = HDNoise(ws.xz * .012 + _Time.y * float2(.021, .012)) * .62 + HDNoise(ws.xz * .034 - _Time.y * float2(.014, .023)) * .38; return smoothstep(.5, .84, n) * low; }
+// Heavy air between the camera and far places. It begins behind the middle of the picture, so that looking from high above stays clear.
 half3 HDHaze(half3 c, float3 ws)
 {
-    float3 d = ws - _WorldSpaceCameraPos; float l = length(d); half a = 1 - exp(-max(0, l - 140) * .00115); half glow = pow(saturate(dot(d / l, _MainLightPosition.xyz) * .5 + .5), 5);
-    return lerp(c, lerp(half3(.36, .54, .69), half3(.95, .74, .5), glow * .55), a * .7);
+    float3 d = ws - _WorldSpaceCameraPos; float l = length(d); half a = 1 - exp(-max(0, l - 1.3 * abs(_WorldSpaceCameraPos.y) - 25) * .0021); half glow = pow(saturate(dot(d / l, _MainLightPosition.xyz) * .5 + .5), 5);
+    return lerp(lerp(c, half3(.235, .262, .275), HDVapour(ws) * .26), lerp(half3(.27, .305, .325), half3(.55, .455, .35), glow * .5), a * .78);
 }
 half3 HDApplyFog(half3 c, float3 ws)
 {
     half2 f = HDFog(ws); c = HDHaze(c, ws); half l = dot(c, half3(.2126, .7152, .0722));
-    half3 remembered = lerp(l.xxx, c, .5) * half3(.40, .47, .58);
+    half3 remembered = lerp(l.xxx, c, .35) * half3(.40, .45, .52);
     c = lerp(remembered, c, smoothstep(.1, .9, f.x));
     return lerp(HDMist(ws), c, smoothstep(.25, .85, f.y));
 }

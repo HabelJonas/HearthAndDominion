@@ -1,4 +1,4 @@
-# blender -b -P world_scenes.py -- <world1|world2|env1|env2> <out.png> [w h spp]
+# blender -b -P world_scenes.py -- <world1|world2|env1|env2|title> <out.png> [w h spp]
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hd_kit import *; from hd_ships import *; from hd_world import *
 import time; T0 = time.time()
@@ -173,3 +173,41 @@ elif which == 'env2':  # Sanctum of the old gods: the mythology side of the worl
     sea(cam, H, [], amp=.12, r0=3, seg=620, shallow='#8ff0dc', mid='#2fb0ac', deep='#1c8a96', d1=1.6, d2=4.5, foamw=.35, heading=PI/2, fov=PI, far=400)
     clouds([(-90, 520, 260, 40), (110, 560, 280, 48)])
     render(out, w, h, spp, exposure=1.0, bloom=.12, contrast=.26, sat=1.1)
+
+elif which == 'title':  # The picture behind the menu: the same landfall under a heavy sky. What came before lies in ruins, and only fire gives warm light
+    import hd_kit; from remains import remains
+    S0 = Vector((-.62, .77, .13)); look(sun=tuple(S0), sun_col='#ffc48c', sun_e=3.1, sun_size=4, ramp=[(0, '#b3a58e'), (.12, '#8d8e8c'), (.34, '#5b6671'), (.8, '#2f3a45')], glow='#ffb374', glow_a=.36, sky_e=1., light_e=2.1, fog=.00041, fog_pow=1.55, fog_max=.88)
+    def H(x, y):
+        a, _ = island(x, y, 210, 1300, 1080, 780, 21, 390, 24, 30, -.05, bays=((100, 560, 190, .55),), power=1.3, inner=.26, scale=1.12); a = terrace(a, 26, .5)
+        b, _ = island(x, y, -480, 690, 230, 190, 33, 40, 20, 46, .5, inner=.6); c, _ = island(x, y, 1010, 760, 300, 210, 44, 110, 18, 40, .3, inner=.35); a = np.maximum(a, np.maximum(terrace(b, 22, .6), terrace(c, 22, .5)))
+        a = pad(a, x, y, -425, 640, 34, 58); q = np.hypot((x+88)/1.35, y-20); return np.maximum(a, 3.4*(1-smooth(4, 24, q+5*noise(x/9, y/9, 5)))-3.2+1.2*noise(x/6, y/6, 8)*(q < 30)) if np.min(y) < 200 else a
+    PAL['grim'] = dict(sand='#8a8069', lo=('#5a6040', '#6d6844', '#474f39'), hi='#4a4d3f', rock=('#625e59', '#4c4a49', '#777168'), snow=165, snowc='#c6cdd1')
+    terrain('Main', H, -1150, 1500, 380, 2100, 8.5, 'grim', 2); terrain('Reef', H, -140, -30, -20, 70, 2.1, 'grim', 9)
+    def H2(x, y): p, _ = island(x, y, -1900, 2300, 700, 500, 61, 470, 20, 40, .1); q, _ = island(x, y, 2300, 2600, 800, 500, 71, 560, 20, 40, .1); return terrace(np.maximum(p, q), 30, .5)
+    terrain('Far', H2, -2800, 3300, 1600, 3300, 26, 'grim', 3)
+    pines = [pine(i, c) for i, c in enumerate(('#2f4539', '#39503f', '#293d35'))]; leaves = [leafy(i+9, c, d, '#4d4037') for i, (c, d) in enumerate((('#6f6a3a', '#3d4229'), ('#7d5b32', '#47331f'), ('#595f3b', '#333c29'), ('#8a4f2d', '#4b2c1c')))]
+    old = remains(); dead = [old[k] for k in ('DeadTree', 'DeadTree2', 'DeadPine')]; k_s[0] = 1.35; forest(H, (-1050, 1300, 430, 1750), 200000, 9.6, 3, pines+dead[2:], leaves+dead[:2], zr=(5, 170), smax=.95, avoid=((-425, 640, 46),))
+    rk = [rock(i, '#5f5b57') for i in range(4)]; plant(scatter(H, (-1000, 1300, 420, 1300), 9000, lambda x, y, z: .25, 16, 9, (-1, 90), .8), rk, R, (1.5, 5))
+    g = Geo(3); st = ('#7f7b74', '#6f6c67', '#8d8880'); colossus(g, -425, 630, 58, 2.3, -1.05, True, st, False); arch(g, 485, 560, -4, 1.9, .5, '#5f5a55', '#50583c'); arch(g, -185, 585, -6, .9, -.3, '#5f5a55', '#50583c'); g.obj('Myth')
+    for x, y, z, rz, k, s in ((-88, 19, .9, 5.15, 'OldWreck', 2.5), (-300, 610, None, .5, 'OldTemple', 4.6), (-520, 610, None, -.4, 'OldWall', 4.2)): inst(old[k], x, y, hz(H, x, y)-.4 if z is None else z, rz, s)
+    for x, y, s in ((-104, 26, 2.4), (-78, 30, 3.1), (-73, 12, 1.7), (-101, 8, 1.5)): inst(rk[int(x) % 4], x, y, .2, x, s)
+    g = Geo(5); g.beam((-116, 40, -3), (-112.5, 41, 17), .42, '#4b4037', 7, .26); g.beam((-119.5, 38.6, 11.6), (-107, 43.2, 14.4), .24, '#51463c', 6, .16); g.obj('Mast'); g = Geo(8, .1) # what still stands of a second ship, with a rag of its sail
+    [g.face([(-118.4+1.6*i, 39.1+.55*i, 11.6+.36*i), (-116.8+1.6*i, 39.65+.55*i, 11.96+.36*i), (-116.9+1.6*i, 40.4+.5*i, 11.7+.36*i-d1), (-118.3+1.6*i, 40+.5*i, 11.4+.36*i-d0)], '#7b7264') for i, (d0, d1) in enumerate(((2.2, 4.8), (4.8, 6.3), (6.3, 3.2), (3.2, 5.4), (5.4, 1.4)))]; g.obj('Rag')
+    hd_kit.AGE = 1.; sh = hearthbearer().obj('Hearthbearer'); hd_kit.AGE = 0.; me = sh.data; c = np.empty(len(me.loops)*4, 'f'); ca = me.color_attributes['Col'].data; ca.foreach_get('color', c); c = c.reshape(-1, 4); e = np.empty(len(me.polygons), 'f'); me.attributes['emit'].data.foreach_get('value', e)
+    dull = np.repeat(e <= 0, [p.loop_total for p in me.polygons]); v = (c[:, :3]*np.array((.2126, .7152, .0722))).sum(1, keepdims=True); c[:, :3] = np.where(dull[:, None], (v+(c[:, :3]-v)*.66)*.62, c[:, :3]); ca.foreach_set('color', c.ravel()); sh.rotation_euler = (math.radians(4), math.radians(-2.5), 1.30)
+    def glow(p, watt, size, c='#ff9a45'): d = bpy.data.lights.new('Fire', 'POINT'); d.energy = watt; d.color = col(c); d.shadow_soft_size = size; o = bpy.data.objects.new('Fire', d); o.location = p; bpy.context.scene.collection.objects.link(o)
+    M = sh.matrix_basis; [glow(M @ Vector(p), w_, .5) for p, w_ in (((-10.8, 0, 11.6), 3300), ((-17.5, 3.3, 11.5), 900), ((-17.5, -3.3, 11.5), 900), ((-1, 0, 6.5), 1500))]; q = Matrix.Translation((-425, 630, 58)) @ Matrix.Rotation(-1.05, 4, 'Z') @ Matrix.Scale(2.3, 4) @ Vector((2.8, -5.4, 65)); glow(q, 900000, 7); glow((-300, 604, hz(H, -300, 604)+9), 60000, 3)
+    cam = (-42, -80, 25); camera(cam, (-39, 60, 26.5), 26, fstop=11, focus=88)
+    sea(cam, H, [(0, 0, 1.30, 30, 4.9, .4)], shallow='#7f9a90', mid='#3a606a', deep='#24434f', amp=.62, d1=7, d2=30, seg=900, patch=0, caps=.045, foamw=.55, heading=PI/2, fov=PI*.95, swell=1.7)
+    # a lid of heavy cloud, seen from below
+    rng = np.random.default_rng(6); n = 190; X, Y = np.meshgrid(np.linspace(-5200, 5200, n), 600*15**np.linspace(0, 1, n)); X = X+(rng.random(X.shape)-.5)*42; Y = Y*(1+(rng.random(Y.shape)-.5)*.012); Z = 660+230*fbm(X/2300, Y/1700, 3, 12)-85*(1-np.abs(noise(X/1000, Y/800, 4)))**2+16*noise(X/170, Y/170, 5); ids = np.arange(n*n).reshape(n, n); A, B, C, D = ids[:-1, :-1].ravel(), ids[:-1, 1:].ravel(), ids[1:, 1:].ravel(), ids[1:, :-1].ravel()
+    V = np.stack([X, Y, Z], -1).reshape(-1, 3); T = np.concatenate([np.c_[A, C, B], np.c_[A, D, C]]); P = V[T]; nn = np.cross(P[:, 1]-P[:, 0], P[:, 2]-P[:, 0]); nn /= np.linalg.norm(nn, axis=1)[:, None]; lit = np.clip(.42-.85*(nn[:, 0]*S0.x+nn[:, 1]*S0.y)*np.sign(-nn[:, 2])*-1+.35*smooth(500, 900, P[:, :, 2].mean(1)), 0, 1)[:, None]
+    cl = np.array(col('#39424b'))*(1-lit)+np.array(col('#8b8a86'))*lit; ex = np.zeros((len(T), 3), 'f'); ex[:, 0] = .82; lid = tri_mesh('Lid', V, T, cl*.55, paint(), ex); lid.visible_shadow = False; lid.visible_diffuse = False
+    q = random.Random(11); clouds([(x+q.uniform(-60, 60), y, z+q.uniform(-14, 14), s*q.uniform(.8, 1.15)) for x, y, z, s in [(-1050+130*i, 1750+25*i, 345-9*abs(i-3), 62+9*(i % 3)) for i in range(8)]+[(-60+105*i, 1010+18*(i % 2), 318-16*i, 40+7*(i % 2)) for i in range(4)]+[(860+140*i, 1560, 330+12*i, 74) for i in range(7)]+[(-1700+210*i, 2500, 520+20*(i % 2), 120) for i in range(6)]], tint='#97928a', shade='#3f474f', emit=.42)
+    for o in bpy.context.scene.objects: o.visible_shadow = o.visible_shadow and not o.name.startswith('Cloud')
+    cr = Geo(2)
+    for i in range(16):
+        x, y, z = R.uniform(-125, -60), R.uniform(30, 120), R.uniform(17, 40); u = R.uniform(-.5, .9)
+        with cr.at(x, y, z, rz=R.uniform(0, 6.28), sc=1.15): cr.ico(.3, '#17191c', (0, 0, 0), (2.2, .7, .6), .05, 1); [cr.face([(.4, .1*s, .05), (-.35, .1*s, .05), (-.45, 1.3*s, u), (.2, 1.3*s, u)], '#1b1e22') for s in (-1, 1)]; [cr.face([(.2, 1.3*s, u), (-.45, 1.3*s, u), (-.8, 2.3*s, u*.5)], '#1b1e22') for s in (-1, 1)]
+    cr.obj('Crows'); m = paint(); N = NT(m.node_tree); f = next(x for x in m.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'); N.put(f.inputs['Base Color'], N.mix(N.math('MULTIPLY', N.attr('emit'), 1.6, True), f.inputs['Base Color'].links[0].from_socket, '#160a04')) # what burns doesn't reflect
+    render(out, w, h, spp, exposure=1.2, bloom=.11, contrast=.24, sat=.95, vignette=.3)

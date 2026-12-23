@@ -3,10 +3,10 @@
 # Vertex alpha is the team colour mask: red cloth and roofs get alpha 0 and take the owner's colour in the shader.
 import sys, os; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.dont_write_bytecode = True
 from hd_kit import *; import hd_ships, hd_world
-real_person = hd_world.person; nothing = lambda *a, **k: None
+import hd_kit; real_person = hd_world.person; nothing = lambda *a, **k: None
 for m in (hd_ships, hd_world): m.smoke = nothing
 from hd_ships import *; from hd_world import *
-hd_world.person = hd_ships.person = nothing; import civ_buildings, civ_units, nature, fortress, siege; from civ_units import *
+hd_world.person = hd_ships.person = nothing; import civ_buildings, civ_units, nature, remains, fortress, siege; from civ_units import *
 ROOT = os.path.join(HERE, '..', '..', 'Assets'); mode = sys.argv[sys.argv.index('--')+1]; ONLY = os.environ.get('ONLY', '').split() # a few models or icons by name, all without it
 reset(); look(sun=(-.5, -.6, .7), sky_e=1., light_e=1., fog=1e-7); TEAM = '#c23b2c'
 
@@ -34,7 +34,7 @@ def bucket(g, x, y, z, s=1., full=True):
     with g.at(x, y, z, sc=s):
         g.cyl(.3, .4, .62, 9, '#a87a4c', cap=False); g.cyl(.3, .3, .05, 9, '#8a5a30'); g.cyl(.37, .39, .08, 9, '#4a4f55', (0, 0, .14), cap=False); g.cyl(.4, .41, .08, 9, '#4a4f55', (0, 0, .46), cap=False)
         if full:
-            with g.mat(emit=.2): g.cyl(.37, .37, .05, 9, '#4cc4e0', (0, 0, .5))
+            g.cyl(.37, .37, .05, 9, '#5b8793', (0, 0, .5))
         else: g.cyl(.31, .31, .05, 9, '#5b3a22', (0, 0, .1))
         g.beam((-.4, 0, .6), (0, 0, .98), .03, '#4a4f55'); g.beam((.4, 0, .6), (0, 0, .98), .03, '#4a4f55')
 def well_bucket(g): bucket(g, 0, 0, -.98, .9); g.beam((0, 0, -.1), (0, 0, 2.2), .035, '#d9c79a')
@@ -79,8 +79,9 @@ def flotsam(g): # floats, the waterline is z=0
     g.beam((-.2, 1.2, -.4), (-.6, 1.5, 2.6), .1, '#5d4028', 6); g.face([(-.35, 1.3, 1.1), (-.55, 1.45, 2.5), (.9, 1.7, 2.1), (.8, 1.6, 1.2)], '#f1e6d2')
 
 def walls(): return {**{'German'+k: civ_buildings.build(f, 'German'+k) for k, f in fortress.GERMAN_WALLS.items()}, **{'Greek'+k: civ_buildings.build(f, 'Greek'+k) for k, f in fortress.GREEK_WALLS.items()}}
+def plants(): return {**nature.nature(), **remains.remains()}
 def models():
-    N = nature.nature()
+    N = plants(); hd_kit.AGE = 1. # plants have their own late colours
     P = dict(WellBucket=geo(well_bucket, 'a'), LoadWood=geo(load_wood, 'a'), LoadFood=geo(load_food, 'a'), LoadWater=geo(load_water, 'a'), LoadStone=geo(load_stone, 'a'), Flotsam=geo(flotsam, 'a'), ConstructionSite=geo(site, 'a'), ToolBucket=geo(fire_bucket(False), 'a'), ToolBucketFull=geo(fire_bucket(True), 'a'), FireArrow=geo(burning_arrow, 'a'), RoofFire=geo(roof_fire, 'a'), **{'Tool'+k.title(): geo(tool(k), 'a') for k in ('axe', 'pick', 'rod', 'hammer', 'hoe', 'scythe', 'basket')}, **{k: geo(f, 'a') for k, f in {**WEAPONS, **PROPS, **fortress.PARTS}.items()})
     return {'Buildings': {**civ_buildings.buildings(), **walls()}, 'Siege': {k: geo(f, 'a') for k, f in siege.ENGINES.items()}, 'Units': {k: geo(f, 'a') for k, f in U.items()}, 'Nature': N, 'Props': P, 'Ships': {**ships(), 'Hearthbearer': ship()}}
 def ship(): return turned(hd_ships.hearthbearer().obj('Hearthbearer', False))
@@ -102,7 +103,7 @@ def prepare(o, name, sub=''):
     a = np.empty(len(me.loops)*4, 'f'); ca = me.color_attributes['Col']; ca.data.foreach_get('color', a); a = a.reshape(-1, 4); lit = np.repeat(e > 0, [p.loop_total for p in me.polygons])
     r = np.maximum(a[:, 0], 1e-6); a[:, 3] = np.where((a[:, 0] > .2) & (a[:, 1]/r < .16) & (a[:, 2]/r < .16) & ~lit, 0, 1); ca.data.foreach_set('color', a.ravel())
     B = eval(o['bones']) if 'bones' in o else {}
-    built = sub == 'Buildings' or name == 'ConstructionSite'
+    built = sub == 'Buildings' or name == 'ConstructionSite' or name.startswith('Old')
     if B and not built: bone = np.empty(len(me.loops), 'i'); me.attributes['bone'].data.foreach_get('value', bone); mapped(me, [np.c_[bone, np.zeros(len(bone))]]); RIGS[name] = B
     elif built: # which piece a corner belongs to: when it is set in place, a random number, and its centre in Unity's axes
         piece = g('piece'); _, piece = np.unique(piece, return_inverse=True); V = np.array([v.co[:] for v in me.vertices]); n = piece.max()+1; lo = np.full(n, 1e9); mid = np.zeros((n, 3)); cnt = np.zeros(n)
@@ -121,7 +122,7 @@ def export(o, sub):
     print('EXPORTED', sub, o.name, 'tris', sum(len(p.vertices)-2 for p in o.data.polygons), [round(v, 1) for v in o.dimensions]); bpy.context.scene.collection.objects.unlink(o)
 
 if mode == 'nature':
-    for n, o in nature.nature().items(): export(prepare(o, n), 'Nature')
+    for n, o in plants().items(): export(prepare(o, n), 'Nature')
 elif mode == 'models':
     for sub, d in models().items():
         for n, o in d.items():
@@ -130,7 +131,7 @@ elif mode == 'models':
     rows = ['            ["%s"] = new Bone[] { %s },' % (n, ', '.join('new("%s", %.3ff, %.3ff, %.3ff)' % (k, -x, z, -y) for k, (x, y, z) in B.items())) for n, B in RIGS.items()]
     open(os.path.join(ROOT, 'Scripts', 'Runtime', 'Animation', 'Rigs.cs'), 'w').write('using System.Collections.Generic;\n\nnamespace HearthAndDominion\n{\n    /// <summary>The joints of every figure and ship. Written by concept-art/source/export_game.py.</summary>\n    public static class Rigs\n    {\n        public static readonly Dictionary<string, Bone[]> All = new()\n        {\n' + '\n'.join(rows) + '\n        };\n    }\n}\n')
 else:
-    S = {}
+    S = {}; hd_kit.AGE = 1.
     def ic(name, fn): S['icon-'+name] = geo(fn, 'icon-'+name)
     def logs(g):
         for x, z in ((-.62, 0), (.62, 0), (0, 1.05)):
@@ -141,13 +142,13 @@ else:
         for i in range(3): g.box(.14, 1., .1, '#f4dba0', (-.7+i*.7, 0, 1.42), rz=.5)
         g.ico(.62, '#d8344a', (1.1, -1.15, .5), sub=1, jit=.04); g.beam((1.1, -1.15, 1.), (1.2, -1.15, 1.45), .07, '#5d3f28')
     def drop(g):
-        with g.mat(emit=.35): g.lathe([(.05, 3.1), (.45, 2.2), (.95, 1.3), (1.12, .7), (.85, .1), (.3, -.2)], 9, lambda i, j: ('#58c8ec', '#3fb0dc', '#7fdcf4')[(i+j) % 3])
+        with g.mat(emit=.35): g.lathe([(.05, 3.1), (.45, 2.2), (.95, 1.3), (1.12, .7), (.85, .1), (.3, -.2)], 9, lambda i, j: ('#3d7086', '#2c5a72', '#5b8a99')[(i+j) % 3])
     def coins(g):
         for x, y, n in ((-.7, .3, 5), (.75, .2, 3), (0, -.8, 2)):
-            for i in range(n): g.cyl(.72, .72, .2, 12, ('#f2c040', '#dca42c')[i % 2], (x+.05*(i % 2), y, i*.23))
+            for i in range(n): g.cyl(.72, .72, .2, 12, ('#c39a45', '#a57f35')[i % 2], (x+.05*(i % 2), y, i*.23))
     def faith(g):
-        with g.mat(emit=.5): g.ico(.75, '#fff3b8', (0, 0, 1.5), (1, 1, 1), .02, 2)
-        with g.mat(emit=.25): [g.beam((1.*math.cos(a), 0, 1.5+1.*math.sin(a)), (1.75*math.cos(a), 0, 1.5+1.75*math.sin(a)), .17, '#f2bf3a', 5, .03) for a in [i*PI/5 for i in range(10)]]
+        with g.mat(emit=.5): g.ico(.75, '#d8bc7a', (0, 0, 1.5), (1, 1, 1), .02, 2)
+        with g.mat(emit=.25): [g.beam((1.*math.cos(a), 0, 1.5+1.*math.sin(a)), (1.75*math.cos(a), 0, 1.5+1.75*math.sin(a)), .17, '#94702f', 5, .03) for a in [i*PI/5 for i in range(10)]]
     def flame_i(g): bowl(g, 0, 0, 0, 1.)
     def meal(g):
         g.lathe([(.55, 0), (1.15, .35), (1.45, .95), (1.3, .95), (1., .6)], 12, lambda i, j: ('#a87244', '#96643a')[(i+j) % 2]); g.cyl(1.3, 1.3, .06, 12, '#d98a3a', (0, 0, .78))
@@ -172,8 +173,8 @@ else:
     def shaft_i(g): pail(g, 0, 0, 0, 2.2); g.beam((-.85, 0, 1.3), (0, 0, 2.3), .06, '#4a4f55'); g.beam((.85, 0, 1.3), (0, 0, 2.3), .06, '#4a4f55')
     def cart(g): g.box(1.5, 2.4, .7, '#a87a4c', (0, 0, .8), 1.1); wheel(g, -.95, -.2, 0, .7); wheel(g, .95, -.2, 0, .7); g.beam((-.5, -1.2, 1.1), (-.5, -2.4, .8), .09, TIM); g.beam((.5, -1.2, 1.1), (.5, -2.4, .8), .09, TIM); [g.ico(.45, c, (x, y, 1.6), sub=1) for x, y, c in ((-.3, .5, '#d9c08a'), (.35, -.1, '#cdb27a'), (-.2, -.6, '#d9c08a'))]
     def fish_i(g):
-        with g.mat(emit=.05): g.ico(1., '#7fb4c8', (0, 0, 1), (1.5, .5, .75), .04, 1, '#4d8094'); g.face([(-1.3, 0, 1), (-2.1, 0, 1.7), (-2.1, 0, .3)], '#5f94a8'); g.ico(.13, '#1c1a1a', (.95, -.38, 1.15), sub=0)
-        g.face([(0, 0, 1.7), (.4, 0, 2.2), (-.5, 0, 1.7)], '#5f94a8')
+        with g.mat(emit=.05): g.ico(1., '#6f8a90', (0, 0, 1), (1.5, .5, .75), .04, 1, '#3f565e'); g.face([(-1.3, 0, 1), (-2.1, 0, 1.7), (-2.1, 0, .3)], '#526a72'); g.ico(.13, '#1c1a1a', (.95, -.38, 1.15), sub=0)
+        g.face([(0, 0, 1.7), (.4, 0, 2.2), (-.5, 0, 1.7)], '#526a72')
     def sapling(g): g.ico(1., '#8a5f3a', (0, 0, 0), (1.1, 1.1, .5), .1, 1); g.beam((0, 0, .3), (0, 0, 1.7), .1, '#7a5638'); [g.ico(.55, '#7fc04a', (x, 0, z), (1.3, .6, .6), .05, 1) for x, z in ((-.55, 1.6), (.55, 1.9), (0, 2.4))]
     def masonry(g): [g.box(1.3, .9, .6, STONE[(i+k) % 3], (-.7+1.4*i+.35*(k % 2)-.1, 0, k*.64), .96) for k in range(3) for i in range(2)]
     def spy(g): g.beam((-1.4, 0, .4), (-.2, 0, 1.), .26, '#8a5a30', 10, .3); g.beam((-.2, 0, 1.), (1.4, 0, 1.8), .33, GOLD, 10, .42); g.beam((1.38, 0, 1.79), (1.45, 0, 1.83), .36, '#7fdcf4', 10)
@@ -195,22 +196,28 @@ else:
         for i in range(6): t = i/5; g.beam((.12+.62*t, 0, 1.95-1.5*t), (.42+.62*t, 0, 1.72-1.5*t), .17, '#33261c', 4, .05)
     def cuirass(g): g.loft([[(a*math.cos(2*PI*i/10), b*math.sin(2*PI*i/10), z) for i in range(10)] for a, b, z in ((.75, .5, 0), (.7, .46, .5), (1.05, .62, 1.3), (1., .5, 1.8), (.45, .3, 2.05))], lambda i, j: STEEL if (i+j) % 2 else IRON, cap0=True); [g.ico(.42, STEEL, (s*1.1, 0, 1.75), (1, 1, .7), .03, 1) for s in (-1, 1)]; g.box(.12, .1, 1.5, GOLD, (0, -.6, .3))
     def book(g): g.box(1.7, 2.2, .5, '#8a2f28'); g.box(1.6, 2.1, .36, '#f4ead2', (.08, 0, .07)); g.box(1.74, 2.24, .08, '#a83a30', (0, 0, .5)); g.box(.2, 1.2, .06, GOLD, (0, 0, .58)); g.box(.8, .2, .06, GOLD, (0, .25, .58))
-    def herbs(g): [(g.beam((0, 0, 0), (1.*math.sin(a), 0, 1.7*math.cos(a)), .06, '#5f8f3a', 4), g.ico(.34, c, (1.*math.sin(a), -.1, 1.7*math.cos(a)), (1, .6, 1), .1, 1), g.ico(.13, '#f2c040', (1.*math.sin(a), -.32, 1.7*math.cos(a)), sub=0)) for a, c in ((-.7, '#c86aa0'), (0, '#f4f0e6'), (.7, '#7f7fd8'))]; g.ico(.4, '#6f9a4c', (0, 0, .5), (1.3, .6, .8), .1, 1)
+    def herbs(g): # a stone mortar with what the monks have dried
+        g.lathe([(.72, 0), (.78, .16), (.5, .34), (.62, .6), (1.02, 1.05), (1.12, 1.62), (.94, 1.62), (.8, 1.3)], 10, lambda i, j: ('#8b8680', '#7a7570', '#979189')[(i+j) % 3]); g.cyl(.9, .9, .05, 10, '#5d6a44', (0, 0, 1.36)); g.beam((-.1, 0, 1.3), (.95, .25, 3.05), .15, '#7d5c3c', 7, .2)
+        for a, c in ((-1.25, '#6f7a4a'), (-.85, '#5b683f'), (-.45, '#7d7a4c'), (-.1, '#66724a')): x, z = 1.55*math.sin(a), 1.4+1.45*math.cos(a); g.beam((-.25, -.1, 1.4), (x, -.15, z), .045, '#6b5a3c', 4); [g.ico(.19, c, (-.25+(x+.25)*t+k*.13, -.16, 1.4+(z-1.4)*t), (.7, .45, 1.25), .08, 0) for t in (.5, .68, .86, 1.) for k in (-1, 1)]
     def hull_i(g):
         T = [(-1.9, .3), (-1, .75), (0, .85), (1, .7), (2, .05)]; [(g.face([(a, p*.4*s, 0), (b, q*.4*s, 0), (b, q*s, 1.+.1*abs(b)), (a, p*s, 1.+.1*abs(a))], '#a8713c'), g.beam((a, p*s, 1.+.1*abs(a)), (b, q*s, 1.+.1*abs(b)), .09, GOLD)) for s in (-1, 1) for (a, p), (b, q) in zip(T, T[1:])]; [shield2(g, (x, -.82, .7), -1) for x in (-.8, .3)]
     def sail_i(g):
         with g.at(rz=-PI/2): sail(g, 0, 3., 2.4, 2.8, 2.6, .7, lambda u, v: TEAM if .36 < u < .64 else '#f3e6c8', 9, 6)
-    def heart(g):
-        with g.mat(emit=.1): g.ico(.72, '#e0405a', (-.52, 0, 1.5), (1, .7, 1), .02, 1); g.ico(.72, '#e0405a', (.52, 0, 1.5), (1, .7, 1), .02, 1); g.lathe([(.02, 0), (.62, .62), (1.05, 1.25)], 8, '#cf3450')
+    def heart(g): # the chalice of the litany
+        with g.mat(metal=.4): g.lathe([(.86, 0), (.8, .14), (.3, .34), (.15, .6), (.15, .95), (.34, 1.12), (.15, 1.3), (.2, 1.5), (.72, 1.82), (.95, 2.35), (1., 2.95), (.88, 2.95), (.82, 2.6)], 11, lambda i, j: ('#b08c46', '#96753a', '#c2a05a')[(i*2+j) % 3])
+        with g.mat(emit=.12): g.cyl(.86, .86, .05, 11, '#7c1f1c', (0, 0, 2.68))
+        [g.ico(.11, '#8a2a24', (.97*math.cos(a), .97*math.sin(a), 2.42), sub=0) for a in [i*PI/3-.5 for i in range(6)]]
     def wrath(g):
         with g.at(sc=2.4): sword(g)
         fire(g, 0, .25, .3, 1.3)
     def bolt(g):
         P = [(.5, 3), (-.7, 1.2), (0, 1.3), (-.5, -.2), (.9, 1.8), (.15, 1.7), (.95, 3)]
-        with g.mat(emit=.5): g.poly(P, '#ffe45a', lambda a, b: (a, -.15, b)); g.poly(P, '#f0b430', lambda a, b: (a, .15, b)); [g.face([(*a[:1], -.15, a[1]), (*b[:1], -.15, b[1]), (*b[:1], .15, b[1]), (*a[:1], .15, a[1])], '#f0b430') for a, b in zip(P, P[1:]+P[:1])]
-    def wave(g): [g.lathe([(1.5-.4*i, 0), (1.3-.4*i, .7), (.6-.15*i, 1.2)], 9, ('#2f8fc0', '#5cc0e0', '#d8f2f8')[i], (.5*i-.3, 0, .55*i)) for i in range(3)]; [g.ico(.2, '#eef8fa', (x, -.4, z), sub=0) for x, z in ((1.1, 1.6), (.7, 2.2), (-.7, 1.5))]
-    def stop(g):
-        with g.at(0, 0, 1.3, rx=PI/2): g.cyl(1.4, 1.4, .25, 8, '#c8402f', rot=PI/8); g.cyl(1.15, 1.15, .3, 8, '#e05a44', rot=PI/8); g.box(1.4, .36, .36, '#f6ecd6')
+        with g.mat(emit=.5): g.poly(P, '#e4e6dc', lambda a, b: (a, -.15, b)); g.poly(P, '#8f9dac', lambda a, b: (a, .15, b)); [g.face([(*a[:1], -.15, a[1]), (*b[:1], -.15, b[1]), (*b[:1], .15, b[1]), (*a[:1], .15, a[1])], '#8f9dac') for a, b in zip(P, P[1:]+P[:1])]
+    def wave(g): [g.lathe([(1.5-.4*i, 0), (1.3-.4*i, .7), (.6-.15*i, 1.2)], 9, ('#2f6680', '#578d9f', '#bfd0d0')[i], (.5*i-.3, 0, .55*i)) for i in range(3)]; [g.ico(.2, '#eef8fa', (x, -.4, z), sub=0) for x, z in ((1.1, 1.6), (.7, 2.2), (-.7, 1.5))]
+    def stop(g): # a raised hand in an iron glove
+        g.lathe([(.95, -.2), (.72, .45), (.62, .8)], 9, lambda i, j: (IRON, '#7c858c')[(i+j) % 2]); g.lathe([(.98, -.25), (.99, -.02)], 9, GOLD); g.box(1.35, .5, 1.25, STEEL, (0, 0, .8), 1.06)
+        for i, (x, h) in enumerate(((-.54, .95), (-.18, 1.15), (.18, 1.1), (.54, .85))): [g.box(.32, .42, h*.52, (STEEL, '#a9b1b7')[k], (x, 0, 2.08+k*h*.55), .94) for k in (0, 1)]
+        g.beam((.6, -.05, 1.15), (1.12, -.15, 1.75), .2, '#a9b1b7', 5, .17); g.beam((1.12, -.15, 1.75), (1.2, -.15, 2.2), .17, STEEL, 5, .13); [g.ico(.08, GOLD, (x, -.28, 1.88), sub=0) for x in (-.54, -.18, .18, .54)]
     def unload(g): g.beam((0, 0, .1), (0, 0, 2.3), .14, IRON, 6); g.lathe([(.36, 2.3), (.36, 2.5)], 8, STEEL); g.beam((-.7, 0, 1.9), (.7, 0, 1.9), .11, IRON, 6); [(g.beam((0, 0, .1), (s*.85, 0, .5), .15, IRON, 6), g.beam((s*.85, 0, .5), (s*1.1, 0, 1.1), .12, IRON, 5, .02)) for s in (-1, 1)]
     def market(g): cart(g)
     ic('wood', logs); ic('food', food); ic('water', drop); ic('stone', stone); ic('gold', coins); ic('faith', faith); ic('age', flame_i); ic('meal', meal); ic('boots', boots); ic('axes', tilt(tool('axe'), 2.4)); ic('picks', tilt(tool('pick'), 2.4)); ic('baskets', lambda g: load_food(g)); ic('watch', bell); ic('hearthfire', lambda g: fire(g, 0, 0, 0, 1.5)); ic('rooms', bed); ic('cellar', cellar); ic('shaft', shaft_i); ic('cistern', drop); ic('cart', cart); ic('nets', fish_i); ic('nursery', sapling); ic('huntingbow', tilt(bow, 1.6, .3)); ic('masonry', masonry); ic('steeltools', two(tool('hammer'), tool('pick'), 2.)); ic('spyglass', spy); ic('arrowslits', arrows_i)
@@ -253,9 +260,12 @@ else:
     def douse(g): # a bucket is emptied over a flame
         fire(g, -1.05, .1, 0, 1.25)
         with g.at(.75, 0, 2.2, ry=-1.95): bucket(g, 0, 0, -.35, 1.7, False)
-        with g.mat(emit=.35): [g.ico(r, c, (x, -.35, z), (1, .7, 1.15), .05, 1) for x, z, r, c in ((-.35, 2.35, .42, '#7fdcf4'), (-.85, 2.05, .34, '#58c8ec'), (-1.25, 1.55, .27, '#3fb0dc'), (-.2, 1.75, .2, '#7fdcf4'), (-.75, 1.4, .17, '#58c8ec'))]
+        with g.mat(emit=.35): [g.ico(r, c, (x, -.35, z), (1, .7, 1.15), .05, 1) for x, z, r, c in ((-.35, 2.35, .42, '#5b8a99'), (-.85, 2.05, .34, '#3d7086'), (-1.25, 1.55, .27, '#2c5a72'), (-.2, 1.75, .2, '#5b8a99'), (-.75, 1.4, .17, '#3d7086'))]
     ic('thickwalls', thick); ic('brigade', brigade); ic('douse', douse); ic('battlements', battle); ic('winches', gear); ic('siegecraft', craft); ic('man', ladder_i); ic('raze', raze)
     part = sys.argv[-1].split('/') if '/' in sys.argv[-1] and sys.argv[-1][0].isdigit() else ('0', '1'); S = {k: o for i, (k, o) in enumerate(S.items()) if i % int(part[1]) == int(part[0])}
+    for o in S.values(): # the red of an owner looks like old heraldry here, and nothing shines like new
+        me = o.data; ca = me.color_attributes['Col'].data; c = np.empty(len(me.loops)*4, 'f'); ca.foreach_get('color', c); c = c.reshape(-1, 4); e = np.empty(len(me.polygons), 'f'); me.attributes['emit'].data.foreach_get('value', e); lit = np.repeat(e > 0, [p.loop_total for p in me.polygons])[:, None]
+        r_ = np.maximum(c[:, 0], 1e-6); own = ((c[:, 0] > .2) & (c[:, 1]/r_ < .16) & (c[:, 2]/r_ < .16))[:, None]; v = (c[:, :3]*np.array((.2126, .7152, .0722))).sum(1, keepdims=True); c[:, :3] = np.where(lit, c[:, :3], np.where(own, (v+(c[:, :3]-v)*.8)*.52, (v+(c[:, :3]-v)*.9)*.86)); ca.foreach_set('color', c.ravel())
     s = bpy.context.scene; s.render.engine = 'CYCLES'; p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.get_devices()
     for d in p.devices: d.use = d.type == 'OPTIX'
     s.cycles.device = 'GPU'; s.cycles.samples = 64; s.cycles.use_denoising = True; s.render.film_transparent = True; s.render.resolution_x = s.render.resolution_y = 192; s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_mode = 'RGBA'; s.view_settings.view_transform = 'Standard'

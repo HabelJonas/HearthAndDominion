@@ -34,13 +34,13 @@ Shader "HearthAndDominion/Grass"
                 float2 root = origin + mul(turn, v.uv.xy), corner = mul(turn, v.positionOS.xz); float up = v.positionOS.y, dice = v.uv.z, high = v.uv.w; float2 uv = HDMapUV(root); float ground = HDHeight(root);
                 half4 tint = SAMPLE_TEXTURE2D_LOD(_HDTintTex, sampler_HDCoverTex, uv, 0), cover = SAMPLE_TEXTURE2D_LOD(_HDCoverTex, sampler_HDCoverTex, uv, 0); half gone = smoothstep(.22, .46, HDWear(root)); half away = length(_WorldSpaceCameraPos - float3(root.x, ground, root.y));
                 half density = tint.a * (1 - gone) * (1 - smoothstep(.55, .95, cover.a) * .75); half grows = smoothstep(dice - .08, dice + .08, density); half flower = HDNoise(root * .07 + 40) + (dice - .5) * .25;
-                if (v.kind.x > .5) grows *= smoothstep(.62, .7, flower) * (1 - cover.r);
+                if (v.kind.x > .5) grows *= smoothstep(.73, .80, flower) * (1 - cover.r);
                 float tall = _Height * high * (ground > 15 ? 1 - cover.b : 1) * lerp(1, 1.45, cover.g) * lerp(1, .55, cover.r) * lerp(1, 1.6, cover.b * smoothstep(15, 11, ground)) * grows * lerp(1, .82, saturate(away / 300)); float gust = HDNoise(root * .055 - _Time.y * float2(.75, .5)); float wave = (gust - .3) * 1.1 + .16 * sin(_Time.y * 3.1 + root.x * 1.3 + root.y);
                 float3 p = float3(root.x, ground - .05, root.y); p.xz += corner * _Width * (1 + away / 170) * saturate(grows * 2); p.y += up * tall; p.xz += float2(.8, .5) * (up * up * tall * wave * .75); if (v.kind.x > 1.5) p.y += .02;
                 p.y = lerp(min(p.y, -4), p.y, smoothstep(.15, .95, HDFog(float3(root.x, 0, root.y)).y)); if (grows < .03 || ground < 1.2) p = float3(root.x, -30, root.y);
-                half3 c = SRGBToLinear(tint.rgb); c *= lerp(half3(.88, .95, .94), half3(1.10, 1.05, .92), HDNoise(root * .045)); c = lerp(c, c * half3(1.42, 1.14, .74) + half3(.03, .018, 0), cover.g * (.45 + .4 * v.kind.y)); cover.b *= smoothstep(15, 11, ground); c = lerp(c, half3(.10, .15, .05), cover.b * .5);
+                half3 c = SRGBToLinear(tint.rgb); c *= lerp(half3(.80, .88, .90), half3(1.12, 1.04, .90), HDNoise(root * .045)); c = lerp(c, c * half3(1.28, 1.06, .78) + half3(.016, .010, .002), cover.g * (.45 + .4 * v.kind.y)); cover.b *= smoothstep(15, 11, ground); c = lerp(c, half3(.064, .080, .042), cover.b * .55);
                 c *= lerp(.76, 1.22 + .45 * saturate(gust - .45), up) * lerp(.86, 1.14, v.kind.y);
-                if (v.kind.x > 1.5) { half sort = frac(HDNoise(root * .021 + 7) * 7); c = sort < .3 ? half3(.95, .92, .84) : sort < .5 ? half3(.95, .68, .10) : sort < .72 ? half3(.50, .28, .78) : sort < .88 ? half3(.86, .14, .07) : half3(.93, .45, .60); c *= lerp(.85, 1.1, v.kind.y); }
+                if (v.kind.x > 1.5) { half sort = frac(HDNoise(root * .021 + 7) * 7); c = sort < .36 ? half3(.36, .345, .31) : sort < .54 ? half3(.30, .22, .09) : sort < .86 ? half3(.21, .145, .235) : half3(.22, .065, .05); c *= lerp(.85, 1.1, v.kind.y); } // yarrow, tansy, heather, dock
                 o.color = half4(c, up); o.positionWS = p; o.positionCS = TransformWorldToHClip(p); o.normalWS = HDGroundNormal(root); return o;
             }
             half4 Frag(Varyings i) : SV_Target

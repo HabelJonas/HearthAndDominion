@@ -6,8 +6,8 @@ namespace HearthAndDominion
     /// <summary>Draws thousands of trees, bushes and rocks in large groups. Only what someone works on becomes an object of its own.</summary>
     public sealed class Forest : MonoBehaviour
     {
-        const float Tile = 75; const int Most = 511;
-        sealed class Sort { public Mesh Mesh; public Material Material; public Matrix4x4 Local; public float High, Wide; public bool Shadows; }
+        const int Most = 511;
+        sealed class Sort { public Mesh Mesh; public Material Material; public Matrix4x4 Local; public float High, Wide, Tile; public bool Shadows; }
         sealed class Group { public Sort Sort; public readonly List<Matrix4x4> At = new(); public readonly List<int> Handles = new(); public Bounds Bounds; }
         GameAssets assets; readonly Dictionary<string, Sort> sorts = new(); readonly Dictionary<(Sort, int), Group> groups = new(); readonly List<Group> all = new(); readonly List<(Group group, int place)> handles = new(); readonly Stack<int> free = new(); readonly Plane[] planes = new Plane[6];
         /// <summary>For the debug display.</summary>
@@ -16,8 +16,8 @@ namespace HearthAndDominion
         public void Setup(GameAssets a) => assets = a;
         Sort SortOf(string model, bool shadows)
         {
-            if (sorts.TryGetValue(model, out var s)) return s; var prefab = assets.Prefab(model); var f = prefab.GetComponentInChildren<MeshFilter>(); bool stone = model.StartsWith("Rock"); var b = f.sharedMesh.bounds;
-            return sorts[model] = new Sort { Mesh = f.sharedMesh, Material = stone ? assets.Paint : assets.Foliage, Local = f.transform.localToWorldMatrix, High = b.max.y, Wide = Mathf.Max(b.extents.x, b.extents.z), Shadows = shadows };
+            if (sorts.TryGetValue(model, out var s)) return s; var prefab = assets.Prefab(model); var f = prefab.GetComponentInChildren<MeshFilter>(); bool stone = model.StartsWith("Rock") || model.StartsWith("Old"); var b = f.sharedMesh.bounds;
+            return sorts[model] = new Sort { Mesh = f.sharedMesh, Material = stone ? assets.Paint : assets.Foliage, Local = f.transform.localToWorldMatrix, High = b.max.y, Wide = Mathf.Max(b.extents.x, b.extents.z), Shadows = shadows, Tile = model.StartsWith("Old") || model.StartsWith("Dead") ? 600 : 75 }; // what is rare shares large groups
         }
         /// <summary>Some kinds have a twin, so that a forest looks less uniform.</summary>
         public string Variant(string model, Vector3 p) => assets.Has(model + "2") && Noise.Hash((int)(p.x * 3), (int)(p.z * 3), 9) > .5f ? model + "2" : model;
@@ -25,7 +25,7 @@ namespace HearthAndDominion
 
         public int Add(string model, Vector3 p, float size, float turn, bool shadows = true)
         {
-            var sort = SortOf(model, shadows); int tile = Mathf.FloorToInt((p.x + IslandMap.Half) / Tile) + Mathf.FloorToInt((p.z + IslandMap.Half) / Tile) * 1000; for (; ; tile += 1000000)
+            var sort = SortOf(model, shadows); int tile = Mathf.FloorToInt((p.x + IslandMap.Half) / sort.Tile) + Mathf.FloorToInt((p.z + IslandMap.Half) / sort.Tile) * 1000; for (; ; tile += 1000000)
             {
                 if (!groups.TryGetValue((sort, tile), out var g)) { g = new Group { Sort = sort, Bounds = new Bounds(p, Vector3.one) }; groups[(sort, tile)] = g; all.Add(g); } if (g.At.Count >= Most) continue;
                 int h = free.Count > 0 ? free.Pop() : handles.Count; if (h == handles.Count) handles.Add(default); handles[h] = (g, g.At.Count); g.Handles.Add(h); g.At.Add(Matrix4x4.TRS(p, Quaternion.Euler(0, turn, 0), Vector3.one * size) * sort.Local); float w = sort.Wide * size + 1; g.Bounds.Encapsulate(new Bounds(p + Vector3.up * sort.High * size * .5f, new Vector3(w * 2, sort.High * size + 2, w * 2))); Count++; return h;
