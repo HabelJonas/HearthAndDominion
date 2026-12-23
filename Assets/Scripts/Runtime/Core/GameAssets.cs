@@ -8,7 +8,7 @@ namespace HearthAndDominion
     [CreateAssetMenu(menuName = "Hearth and Dominion/Game Assets")]
     public sealed class GameAssets : ScriptableObject
     {
-        public GameObject[] Models; public Material Paint, Ground, Grass, Foliage, Sea, Overlay, Bars, Wake, Cloud;
+        public GameObject[] Models; public Material Paint, Ground, Grass, Foliage, Sea, Overlay, Zone, Bars, Wake, Cloud;
         Dictionary<string, GameObject> byName;
         public bool Has(string model) { byName ??= Models.Where(m => m).ToDictionary(m => m.name); return byName.ContainsKey(model); }
 

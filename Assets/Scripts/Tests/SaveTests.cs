@@ -60,6 +60,15 @@ namespace HearthAndDominion.Tests
             while (game.Clock < 60 * 25 && game.Winner == null) { for (int i = 0; i < 300; i++) game.Tick(.1f); yield return null; } Debug.Log($"PLAYTEST at 25 minutes: {Sum(game)}, {string.Join("; ", game.Computers.Select(c => c.Mood))}"); foreach (var p in game.Players) if (!p.Defeated && game.Winner == null) Assert.Greater(p.People, 12, "both live on");
         }
 
+        /// <summary>People who kneel, one who is still on the way, a patron who helps and the next one who is just about to.</summary>
+        [UnityTest]
+        public IEnumerator PrayersGoOn()
+        {
+            yield return Settled(3); Calm(); Me.Reach(Age.Stronghold); var temple = Put(Me, BuildingKind.Temple, 26, true); var men = Enumerable.Range(0, 9).Select(_ => Make<Villager>(Me, UnitKind.Villager, temple.Doorstep)).ToList(); foreach (var v in men) v.Gather(game.FindNode(Me, ResourceKind.Wood, v.transform.position, 300)); Run(1); foreach (var v in men.Take(6)) Assert.IsTrue(v.Pray(temple)); Assert.IsTrue(Run(150, () => Me.Grace > 1.4f), "grace grows: " + Me.Grace);
+            var far = Make<Villager>(Me, UnitKind.Villager, Field(Me, 6, 60)); far.Pray(temple); Run(.3f); Assert.IsFalse(far.IsPraying); string State() => $"{Me.Grace:0.000} {Me.Patrons} {Me.Prayers()} {Me.Prayers(true)} {Me.FaithRate:0.000} {Me.Of(Stat.Work):0.000} {string.Join(",", temple.Congregation.Select(u => u.Id + Doing(u)))}"; string now = State(); int templeId = temple.Id, farId = far.Id, first = men[0].Id; var data = Save("a congregation"); var places = Places(); Run(20); string later = State(); Assert.AreNotEqual(now, later);
+            yield return Resume(data); Same(data, Save("again")); SamePlaces(places); temple = By<Building>(templeId); Assert.AreEqual(now, State()); Run(20); Assert.AreEqual(later, State()); Assert.IsTrue(By<Villager>(farId).IsPraying || By<Villager>(farId).IsMoving); var back = By<Villager>(first); Assert.IsTrue(back.Rise()); Run(.5f); Assert.AreEqual(ResourceKind.Wood, back.GatheringKind, "remembers the work: " + back.Status);
+        }
+
         [UnityTest]
         public IEnumerator EveryKindOfWorkGoesOn()
         {

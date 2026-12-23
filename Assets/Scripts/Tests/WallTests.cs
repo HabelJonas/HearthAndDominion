@@ -113,6 +113,24 @@ namespace HearthAndDominion.Tests
         }
         static string Undone(Player p) => string.Join(", ", p.Buildings.Where(b => !b.Complete).Select(b => $"{b.Title} {b.Progress:0%} at height {b.transform.position.y:0.0}{(b.CutOff ? " cut off" : "")} with {b.Builders} builders"));
 
+        /// <summary>Three building sites behind closed fences do not keep the rival from everything else: it gives them up and builds where it gets to.</summary>
+        [UnityTest]
+        public IEnumerator TheRivalGivesUpWhatNobodyReaches()
+        {
+            yield return Settled(4); foreach (var p in game.Players) p.Reach(Age.Settlement); var lost = new List<Building>(); for (int i = 0; i < 3; i++) { var at = Site(9, 14, 30, Foe); at = game.Map.OnGround(at); Assert.IsTrue(game.CanPlace(Foe, BuildingKind.House, at, Quaternion.identity, out var why), why); lost.Add(game.PlaceBuilding(Foe, BuildingKind.House, at, Quaternion.identity)); Ring(Foe, BuildingKind.Palisade, at, 9); }
+            while (Foe.VillagerCount < 24) Make<Villager>(Foe, UnitKind.Villager, Foe.Home.Doorstep); int before = Foe.Buildings.Count(b => !b.Info.Closes && b.Complete); var mind = new ComputerPlayer(game, Foe, Difficulty.Normal); game.Computers.Add(mind); float gone = 0, t = 0; Run(240, () => { t += .1f; if (gone == 0 && lost.All(b => !b.Here())) gone = t; return false; });
+            int now = Foe.Buildings.Count(b => !b.Info.Closes && b.Complete); Debug.Log($"PLAYTEST three sites nobody gets to: given up after {gone:0} s, {before} buildings before, {now} after four minutes"); Assert.Greater(gone, 0, "gives them up"); Assert.Greater(now, before + 4, "and builds elsewhere"); Assert.IsFalse(Foe.Buildings.Any(b => !b.Complete && b.CutOff && !b.Info.Closes), "every new site can be reached");
+        }
+
+        /// <summary>Where the town is full, the rival looks farther and farther away instead of waiting for ever.</summary>
+        [UnityTest]
+        public IEnumerator TheRivalFindsRoomFartherAway()
+        {
+            yield return Settled(4); foreach (var p in game.Players) p.Reach(Age.Stronghold); var home = Foe.Home.transform.position; int full = 0; for (float z = -98; z <= 98; z += 7) for (float x = -98; x <= 98; x += 7) { var q = game.Map.OnGround(home + new Vector3(x, 0, z)); if (Game.Flat(q, home) < 98 && game.CanPlace(Foe, BuildingKind.House, q, Quaternion.identity, out _)) { game.PlaceBuilding(Foe, BuildingKind.House, q, Quaternion.identity).Work(1000); full++; } }
+            while (Foe.VillagerCount < 24) Make<Villager>(Foe, UnitKind.Villager, Foe.Home.Doorstep); game.Computers.Add(new ComputerPlayer(game, Foe, Difficulty.Normal)); Building temple = null; float t = 0; Run(240, () => { t += .1f; return (temple = Foe.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.Temple)) != null; });
+            Assert.IsNotNull(temple, $"finds a place for a temple beside {full} houses"); Debug.Log($"PLAYTEST beside {full} houses the rival builds its temple {Game.Flat(temple.transform.position, home):0} m away, after {t:0} s"); Assert.IsTrue(Run(120, () => temple.Here() && temple.Complete), "and finishes it");
+        }
+
         /// <summary>The rival fortifies its home, keeps watch on the walls, and nobody of its own is shut out.</summary>
         [UnityTest, Timeout(170000)]
         public IEnumerator TheRivalBuildsAFortress([Values(1, 2, 3)] int seed)

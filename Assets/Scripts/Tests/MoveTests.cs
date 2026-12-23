@@ -12,6 +12,23 @@ namespace HearthAndDominion.Tests
     {
         static float Length(Vector3 from, List<Vector3> way) { float l = 0; foreach (var p in way) { l += Game.Flat(from, p); from = p; } return l; }
 
+        /// <summary>Whoever is shut in by several tiny corners, one around the other, gets out all the same. Real walls keep everybody in.</summary>
+        [UnityTest]
+        public IEnumerator NobodyIsStuckInTinyCorners()
+        {
+            yield return Settled(4); Me.Reach(Age.Kingdom); var at = Site(12, 22); foreach (float half in new[] { 3f, 6, 9, 12 }) Ring(Me, BuildingKind.Palisade, at, half); var v = Make<Villager>(Me, UnitKind.Villager, Me.Home.Doorstep); v.transform.position = game.Map.OnGround(at); var goal = game.Map.OnGround(at + Vector3.forward * 20); var way = new List<Vector3>(); var nav = game.Map.Nav;
+            Assert.IsTrue(nav.FindPath(at, goal, false, way, null, .8f, Me.Index) && nav.Arrives, "there is a way out"); Assert.IsTrue(nav.Squeezes, "by squeezing through"); v.MoveTo(goal); Assert.IsTrue(Run(60, () => Game.Flat(v.transform.position, goal) < 3), $"gets out, but is still {Game.Flat(v.transform.position, at):0} m from the middle: {v.Status}");
+            var yard = Site(16, 28, 80); Ring(Me, BuildingKind.Wall, yard, 16); Assert.IsFalse(nav.FindPath(yard, yard + Vector3.forward * 24, false, way, null, .8f, Me.Index) && nav.Arrives, "a yard with walls stays closed");
+        }
+
+        /// <summary>Gold behind closed walls: nobody runs against them for ever. Whoever was sent there takes another source, and for a while nobody else is sent there.</summary>
+        [UnityTest]
+        public IEnumerator NobodyTriesInVainForEver()
+        {
+            yield return Settled(4); Me.Reach(Age.Kingdom); var at = Site(16, 28); Ring(Me, BuildingKind.Wall, at, 16); ResourceNode Gold(float z) => game.AddNode(new NodeSpawn("GoldDeposit", ResourceKind.Gold, game.Map.OnGround(at + Vector3.forward * z), 500), 1); ResourceNode shut = Gold(0), free = Gold(25); ResourceNode Next(Player p) => game.FindNode(p, ResourceKind.Gold, at, 60); Assert.AreEqual(shut, Next(Me));
+            var v = Make<Villager>(Me, UnitKind.Villager, Me.Home.Doorstep); Assert.IsTrue(v.Gather(shut)); int before = game.Map.Nav.DeadEnds; Assert.IsTrue(Run(90, () => free.Crew.Contains(v) && v.Carrying > 1), "works at the free one: " + v.Status); Assert.Less(game.Map.Nav.DeadEnds - before, 12, "without many tries"); Assert.AreEqual(free, Next(Me), "nobody else is sent there"); Assert.AreEqual(shut, Next(Foe), "the other side has its own ways"); Run(50); Assert.AreEqual(shut, Next(Me), "later it is worth a try again");
+        }
+
         /// <summary>No building may close the only way through. Where something is closed off all the same, builders give up and nobody searches in vain again and again.</summary>
         [UnityTest, Timeout(170000)]
         public IEnumerator NobodyIsWalledIn()

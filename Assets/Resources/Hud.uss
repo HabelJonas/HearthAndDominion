@@ -5,6 +5,21 @@
 .resource { flex-direction: row; align-items: center; margin-right: 12px; min-width: 96px; }
 .people:hover { background-color: rgba(176, 140, 84, 0.2); border-radius: 2px; }
 .resource .icon { width: 38px; height: 38px; margin-right: 6px; }
+.faith:hover { background-color: rgba(176, 140, 84, 0.2); border-radius: 2px; }
+.grace { flex-direction: row; margin-top: 3px; }
+.grace-step { width: 25px; height: 5px; margin-right: 3px; background-color: rgba(255, 255, 255, 0.14); border-radius: 1px; }
+.grace-fill { height: 100%; width: 0; background-color: #8d7a56; border-radius: 1px; }
+.grace-step.full .grace-fill { background-color: #e6c06a; }
+.faith-panel { position: absolute; top: 100%; left: -60px; width: 470px; margin-top: 5px; padding: 13px 16px 14px 16px; background-color: #151413; }
+.patron-row { flex-direction: row; align-items: center; margin-top: 7px; padding: 5px 8px; background-color: rgba(255, 255, 255, 0.05); border-width: 1px; border-color: rgba(255, 255, 255, 0.1); border-radius: 2px; }
+.patron-row.on { background-color: rgba(176, 140, 84, 0.26); border-color: var(--gold); }
+.faith .patron-row .icon { width: 46px; height: 46px; margin-right: 10px; flex-shrink: 0; }
+.patron-words { flex-grow: 1; flex-shrink: 1; }
+.patron-words .goal { font-size: 19px; }
+.patron-words .status { font-size: 14px; margin-top: 0; }
+.patron-state { width: 104px; font-size: 14px; color: var(--muted); -unity-text-align: middle-right; white-space: normal; -unity-font-definition: resource("Fonts/HudBold"); }
+.patron-row.on .patron-state { color: #e6c06a; }
+.faith-panel > .status { margin-top: 6px; }
 .amount { font-size: 21px; -unity-font-definition: resource("Fonts/HudBold"); }
 .workers { font-size: 13px; color: var(--muted); }
 .low { color: #dd7560; }
@@ -30,9 +45,9 @@
 .goal { font-size: 22px; white-space: normal; -unity-font-definition: resource("Fonts/HudTitle"); }
 .goal-text { font-size: 15px; color: var(--muted); white-space: normal; margin-top: 4px; }
 .goal-count { font-size: 13px; color: var(--muted); margin-top: 7px; }
-.selection { position: absolute; left: 12px; bottom: 12px; min-width: 330px; max-width: 84%; flex-direction: row; padding: 12px; align-items: flex-start; }
+.selection { position: absolute; left: 12px; bottom: 12px; min-width: 330px; flex-direction: row; padding: 12px 6px 7px 12px; align-items: flex-start; }
 .portrait { width: 92px; height: 92px; background-color: rgba(255, 255, 255, 0.07); border-radius: 2px; margin-right: 14px; padding: 4px; flex-shrink: 0; }
-.info { width: 220px; margin-right: 12px; flex-shrink: 0; }
+.info { width: 246px; margin-right: 12px; flex-shrink: 0; }
 .stats { font-size: 14px; color: var(--cream); white-space: normal; margin-top: 5px; }
 .mix { flex-direction: row; flex-wrap: wrap; margin-top: 6px; }
 .sort { width: 54px; height: 60px; margin: 0 5px 5px 0; background-color: rgba(255, 255, 255, 0.08); border-radius: 1px; align-items: center; }
@@ -45,8 +60,19 @@
 .status { font-size: 15px; color: var(--muted); white-space: normal; margin-top: 2px; }
 .bar { height: 9px; background-color: rgba(255, 255, 255, 0.14); border-radius: 1px; margin-top: 8px; overflow: hidden; }
 .fill { height: 100%; background-color: var(--gold); }
-.actions { flex-direction: row; flex-wrap: wrap; flex-shrink: 1; max-width: 1160px; }
-.action { width: 91px; height: 88px; margin: 0 6px 6px 0; padding: 3px; background-color: rgba(255, 255, 255, 0.08); border-width: 1px; border-color: rgba(255, 255, 255, 0.16); border-radius: 2px; align-items: center; color: var(--cream); transition-property: background-color, border-color; transition-duration: 0.12s; }
+/* the rows are made in HudActions.cs, nothing here may break lines by itself */
+.actions { flex-direction: column; flex-shrink: 0; }
+.line { flex-direction: row; flex-shrink: 0; align-items: flex-start; }
+.tabs { flex-direction: row; align-items: center; flex-shrink: 0; }
+.tab { flex-direction: row; align-items: center; margin: -5px 5px 8px 0; padding: 3px 15px 5px 15px; font-size: 18px; color: var(--muted); background-color: rgba(255, 255, 255, 0.05); border-width: 0 0 2px 0; border-color: rgba(255, 255, 255, 0.12); border-radius: 2px 2px 0 0; -unity-font-definition: resource("Fonts/HudTitle"); }
+.tab:hover { color: var(--cream); background-color: rgba(176, 140, 84, 0.22); }
+.tab.on { color: var(--gold); background-color: rgba(176, 140, 84, 0.17); border-color: var(--gold); }
+.tab.early { color: #6f6a61; }
+.tab.early.on { color: #b0906a; }
+.tab.ready { color: #14110d; background-color: var(--gold); }
+.tab.ready:hover, .tab.ready.on { background-color: #dcbd80; }
+.tab-hint { font-size: 12px; margin: -9px 0 0 10px; color: #77726a; }
+.action { flex-shrink: 0; width: 91px; height: 88px; margin: 0 6px 6px 0; padding: 3px; background-color: rgba(255, 255, 255, 0.08); border-width: 1px; border-color: rgba(255, 255, 255, 0.16); border-radius: 2px; align-items: center; color: var(--cream); transition-property: background-color, border-color; transition-duration: 0.12s; }
 .action:hover { background-color: rgba(176, 140, 84, 0.24); border-color: var(--gold); }
 .action:active { background-color: rgba(176, 140, 84, 0.4); }
 .action .icon { width: 54px; height: 54px; }
@@ -55,7 +81,7 @@
 .trade { border-color: rgba(124, 150, 112, 0.55); }
 .blessing { border-color: rgba(190, 172, 120, 0.7); }
 .action-name { font-size: 12px; white-space: normal; -unity-font-definition: resource("Fonts/HudBold"); -unity-text-align: middle-center; margin: 0; padding: 0; }
-.key { position: absolute; left: 5px; top: 2px; font-size: 12px; color: var(--gold); }
+.key { position: absolute; left: 2px; top: 2px; padding: 0 4px 1px 4px; font-size: 11px; color: var(--gold); background-color: rgba(14, 13, 12, 0.72); border-radius: 2px; }
 .tooltip { position: absolute; left: 12px; bottom: 148px; width: 390px; padding: 11px 14px; }
 .why { color: #dd7560; font-size: 15px; white-space: normal; margin-top: 6px; }
 .costs { flex-direction: row; margin-top: 7px; }
@@ -103,12 +129,17 @@
 .quiet { color: var(--cream); background-color: rgba(255, 255, 255, 0.06); border-color: rgba(146, 122, 84, 0.5); }
 .quiet:hover { background-color: rgba(176, 140, 84, 0.3); }
 .gold { color: var(--gold); }
-.group { margin-right: 8px; }
-.group .heading { margin: -3px 0 3px 1px; font-size: 13px; }
+.group { margin-right: 12px; flex-shrink: 0; }
+.group .heading { margin: -3px 0 3px 1px; font-size: 13px; white-space: nowrap; }
 .group .early { color: #c98a5e; }
-.group-row { flex-direction: row; flex-wrap: wrap; }
+.buttons-row { flex-direction: row; flex-shrink: 0; }
 .better, .landmark { background-color: rgba(122, 146, 166, 0.13); }
 .landmark { background-color: rgba(176, 140, 84, 0.2); }
+.action.patron .icon { opacity: 0.5; }
+.action.lit { background-color: rgba(214, 170, 84, 0.34); border-color: #e6c06a; }
+.action.lit .icon { opacity: 1; }
+.action.patron .tag { top: 2px; left: auto; right: 2px; translate: 0 0; padding: 0 5px 1px 5px; font-size: 11px; background-color: #a08a60; }
+.action.lit .tag { background-color: #e6c06a; }
 .action.off .icon { opacity: 0.45; }
 .action.off { border-color: rgba(255, 255, 255, 0.12); color: #b3aca0; }
 .solid { background-color: #151413; }
@@ -116,16 +147,27 @@
 .action.poor .lacks .icon { opacity: 1; }
 .action.poor { border-color: rgba(176, 84, 66, 0.55); }
 .action.early { background-color: rgba(10, 10, 10, 0.62); border-color: rgba(176, 122, 84, 0.28); color: #86807a; }
-.action.early { width: 60px; height: 50px; padding: 2px; justify-content: center; }
-.action.early .icon { width: 44px; height: 44px; opacity: 0.42; }
-.action.early .action-name, .action.early .key { display: none; }
+.action.early .icon { opacity: 0.4; }
+.action.early .key { display: none; }
+/* small ones stand two high, together as tall as a big one */
+.small-ones .action { width: 58px; height: 41px; padding: 1px; justify-content: center; }
+.small-ones .action .icon { width: 36px; height: 36px; }
+.small-ones .tag { top: auto; bottom: 1px; left: auto; right: 1px; translate: 0 0; padding: 0 4px; font-size: 10px; }
+/* a landmark says what it brings */
+.action.card-tile { width: 440px; flex-direction: row; padding: 5px 9px 5px 26px; }
+.action.card-tile .icon { width: 76px; height: 76px; }
+.card-words { width: 316px; margin-left: 11px; }
+.card-words .goal { font-size: 20px; align-self: flex-start; margin: 0; }
+.card-words .mark-text { -unity-text-align: upper-left; }
+.action.card-tile .tag { top: 5px; left: auto; right: 6px; translate: 0 0; }
+.action.card-tile .lacks { top: auto; bottom: 4px; right: 4px; }
 .action.done { background-color: rgba(112, 142, 88, 0.13); border-color: rgba(112, 142, 88, 0.5); }
 .action.done .icon { opacity: 0.55; }
-.tag { position: absolute; top: 31px; left: 50%; translate: -50% 0; padding: 1px 8px 2px 8px; font-size: 13px; white-space: nowrap; color: #14110d; background-color: var(--gold); border-radius: 1px; -unity-font-definition: resource("Fonts/HudBold"); }
+.tag { position: absolute; top: 20px; left: 50%; translate: -50% 0; padding: 1px 8px 2px 8px; font-size: 13px; white-space: nowrap; color: #14110d; background-color: var(--gold); border-radius: 1px; -unity-font-definition: resource("Fonts/HudBold"); }
 .early .tag { background-color: #c98a5e; }
 .done .tag { background-color: #8fae74; }
-.action .lacks { position: absolute; right: 2px; top: 2px; padding: 1px; border-radius: 1px; background-color: rgba(120, 34, 24, 0.85); }
-.action .lacks .icon { width: 19px; height: 19px; }
+.action .lacks { position: absolute; right: 2px; top: 2px; max-width: 46px; flex-direction: row-reverse; flex-wrap: wrap; }
+.action .lacks .icon { width: 20px; height: 20px; margin: 0 0 1px 1px; border-radius: 1px; background-color: rgba(120, 34, 24, 0.9); }
 .age { padding: 2px 8px 2px 14px; }
 .age:hover { background-color: rgba(176, 140, 84, 0.2); }
 .age-words { min-width: 200px; }

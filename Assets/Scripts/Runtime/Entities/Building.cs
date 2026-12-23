@@ -19,7 +19,6 @@ namespace HearthAndDominion
         public Field Field { get; private set; }
         /// <summary>Where the ropes of a well run over the beam.</summary>
         public Vector3 Pulley => transform.position + Vector3.up * (Owner.Civ.Kind == CivKind.Germans ? 3.05f : 3.35f);
-        public ResourceNode RallyNode; public Vector3? RallyPoint;
         public override string Title => Owner.Civ.NameOf(Kind);
         public override float Sight => Complete ? Info.Sight * (Kind == BuildingKind.Lookout ? Owner.Of(Stat.LookoutSight) : 1) : 24;
         public override float Size => Info.Radius;
@@ -162,21 +161,30 @@ namespace HearthAndDominion
             if (Queue.Count == 0 || HousingFull || (TrainProgress += dt / TrainSeconds(Queue[0])) < 1) return;
             var kind = Queue[0]; Queue.RemoveAt(0); TrainProgress = 0; var info = Owner.Info(kind); Vector3 spot;
             if (info.Class == UnitClass.Ship) { if (!Game.Map.Nav.Nearest(transform.position + transform.forward * 30, true, 60, out spot)) return; var ship = (Ship)Game.SpawnUnit(Owner, kind, spot); ship.transform.rotation = transform.rotation; if (RallyPoint is { } sea && Game.Map.Nav.IsSailable(sea)) ship.MoveTo(sea); Game.Trained(this, ship); return; }
-            spot = Exit(RallyNode ? RallyNode.transform.position : RallyPoint ?? Doorstep);
-            var unit = Game.SpawnUnit(Owner, kind, Game.Map.OnGround(spot));
-            if (unit is Villager v) { if (RallyNode && RallyNode.Amount > 0 && v.Gather(RallyNode)) { } else if (RallyPoint is { } p) v.MoveTo(p); } else if (unit is Monk m) { if (RallyPoint is { } p) m.MoveTo(p); else if (Info.Prayers) m.Pray(this); } else if (unit is Fighter f) { if (RallyPoint is { } p) f.AttackMove(p); else f.MoveTo(Doorstep + (Doorstep - transform.position).normalized * (3 + unit.Id % 3 * 2) + transform.right * ((unit.Id / 3 % 5 - 2) * 2.2f)); }
+            spot = Exit(Flag ?? Doorstep); var unit = Game.SpawnUnit(Owner, kind, Game.Map.OnGround(spot)); SendOff(unit);
             Game.Trained(this, unit);
         }
 
         // ---------- faith ----------
-        readonly List<Monk> praying = new(); public readonly List<Relic> Relics = new();
+        readonly List<Unit> praying = new(); public readonly List<Relic> Relics = new();
+        /// <summary>Everyone who prays here or is on the way.</summary>
+        public IReadOnlyList<Unit> Congregation => praying;
         public int Praying => praying.Count;
-        public bool StartPraying(Monk m, out int slot)
+        public bool OpensForPrayer => Complete && Alive && Info.Prayers && !Burning;
+        public int Prayers(bool coming) { int n = 0; foreach (var u in praying) if (u && (coming || u.IsPraying)) n += u is Monk ? Balance.MonkPrayers : 1; return n; }
+        /// <summary>Faith in one second: from those who kneel here, from relics, and from the building itself.</summary>
+        public float FaithRate { get { float f = Info.FaithPerSecond + Relics.Count * Balance.RelicFaith; foreach (var u in praying) if (u && u.IsPraying) f += u is Monk ? Balance.PrayerFaith : Balance.LayFaith; return f * Owner.Of(Stat.Faith); } }
+        /// <summary>Finds a place to kneel: in rows before the door, with a way between them, or along the walls when there is no room.</summary>
+        public bool StartPraying(Unit u, out Vector3 spot)
         {
-            praying.RemoveAll(x => !x.Here()); slot = -1; if (praying.Count >= Balance.PrayerPlaces) return false; float bd = float.MaxValue; for (int i = 0; i < Foot.Slots; i++) { var p = Foot.Slot(i, 1.1f); float d = Game.Flat(p, Doorstep); foreach (var o in praying) if (Game.Flat(o.Prayer, p) < 1.5f) d += 1000; if (d < bd) { bd = d; slot = i; } }
-            praying.Add(m); return true;
+            praying.RemoveAll(x => !x.Here() || x == u); spot = Doorstep; if (praying.Count >= Balance.PrayerPlaces) return false; var ahead = Doorstep - transform.position; ahead.y = 0; ahead.Normalize(); var side = new Vector3(ahead.z, 0, -ahead.x); bool found = false;
+            for (int i = 0; i < 16 && !found; i++) { spot = Doorstep + ahead * (1.6f + i / 4 * 2.1f) + side * ((i % 2 == 0 ? -1 : 1) * (1.5f + i / 2 % 2 * 1.8f)) + new Vector3(Noise.Hash(Id, i, 5) - .5f, 0, Noise.Hash(Id, i, 6) - .5f) * .4f; found = Free(ref spot); }
+            if (!found) { spot = Doorstep; float bd = float.MaxValue; for (int i = 0; i < Foot.Slots; i++) { var p = Foot.Slot(i, 1.1f); float d = Game.Flat(p, Doorstep); if (d < bd && Free(ref p)) { bd = d; spot = p; } } } praying.Add(u); return true;
         }
-        public void StopPraying(Monk m) => praying.Remove(m);
+        bool Free(ref Vector3 p) { p = Game.Map.OnGround(p); if (!Game.Map.Nav.IsWalkable(p, Owner.Index) || Mathf.Abs(p.y - Doorstep.y) > 1.6f || p.y < .4f) return false; foreach (var o in praying) if (Game.Flat(o.Prayer, p) < 1.3f) return false; return true; }
+        /// <summary>Somebody has arrived. Games that were saved before villagers could pray need this.</summary>
+        internal void Kneel(Unit u) { if (!praying.Contains(u)) praying.Add(u); }
+        public void StopPraying(Unit u) => praying.Remove(u);
         public void Keep(Relic r) { Relics.Add(r); r.Rest(this); Game.Notify(Owner, "A relic rests in your temple. It brings faith and gold."); }
 
         // ---------- defence ----------
@@ -184,7 +192,7 @@ namespace HearthAndDominion
         float shot, care; readonly List<Unit> targets = new();
         void Defend(float dt)
         {
-            if (Info.Arm != null) { Aim(dt); return; } if (Arrows == 0 || (shot -= dt) > 0) return; shot = .4f; Game.FoesNear(Owner, this, Balance.ArrowRange + (Info.Part == WallPart.Tower || Kind == BuildingKind.Castle ? 8 : 0), Arrows, targets); if (targets.Count == 0) return; shot = Balance.ArrowSeconds / (IsWall ? Owner.Of(Stat.TowerSpeed) : 1); bool fire = Kind == BuildingKind.Colossus;
+            if (Info.Arm != null) { Aim(dt); return; } if (Arrows == 0 || (shot -= dt) > 0) return; shot = .4f; Game.FoesNear(Owner, this, ArrowReach(Kind), Arrows, targets); if (targets.Count == 0) return; shot = Balance.ArrowSeconds / (IsWall ? Owner.Of(Stat.TowerSpeed) : 1); bool fire = Kind == BuildingKind.Colossus;
             for (int i = 0; i < Arrows; i++) { var t = targets[i % targets.Count]; var from = transform.position + Vector3.up * Mathf.Min(height * .8f, 16) + Vector3.ClampMagnitude(new Vector3(t.transform.position.x - transform.position.x, 0, t.transform.position.z - transform.position.z), Info.Foot.x * .7f); Game.Shoot(this, from + UnityEngine.Random.insideUnitSphere, t, Balance.ArrowDamage * (1 + .15f * (int)Owner.Age) * (fire ? 1.6f : 1), fire ? "Flame" : "Arrow", i * .06f); }
         }
 
@@ -194,7 +202,7 @@ namespace HearthAndDominion
         }
 
         // ---------- forester ----------
-        public int TreesAround { get { int n = 0; foreach (var x in Game.Nodes) if (x.Kind == ResourceKind.Wood && Game.Flat(x.transform.position, transform.position) < 27) n++; return n; } }
+        public int TreesAround { get { int n = 0; foreach (var x in Game.Nodes) if (x.Kind == ResourceKind.Wood && Game.Flat(x.transform.position, transform.position) < TreeRange) n++; return n; } }
         void TickForester(float dt)
         {
             if ((plantTimer += dt * Owner.Of(Stat.Planting)) < 9) return; plantTimer = 0; if (TreesAround >= 16) return;
@@ -214,8 +222,8 @@ namespace HearthAndDominion
             if (!Complete) { if (Kind == BuildingKind.Hearth) Work(dt); return; } // the ship's crew builds the Hearth
             if (Kind == BuildingKind.ForesterLodge) TickForester(dt); if (Field) Field.Grow(dt); if (Kind == BuildingKind.Well) Watch(dt); Burn(dt); if (!Alive) return; TickTraining(dt); Defend(dt);
             if (Making is { } u && (MakeProgress += dt / Balance.Upgrades[u].Seconds) >= 1) { Making = null; Owner.Learn(u); Game.Notify(Owner, $"{Balance.Upgrades[u].Name}: {Balance.Upgrades[u].Description}"); }
-            if (Info.FaithPerSecond > 0) Owner.Stock.Add(ResourceKind.Faith, Info.FaithPerSecond * Owner.Of(Stat.Faith) * dt); if (Info.GoldPerSecond > 0) Owner.Stock.Add(ResourceKind.Gold, Info.GoldPerSecond * dt);
-            if (Relics.Count > 0) { Owner.Stock.Add(ResourceKind.Faith, Relics.Count * Balance.RelicFaith * Owner.Of(Stat.Faith) * dt); Owner.Stock.Add(ResourceKind.Gold, Relics.Count * Balance.RelicGold * dt); }
+            if (Info.Prayers || Info.FaithPerSecond > 0) Owner.Stock.Add(ResourceKind.Faith, FaithRate * dt); if (Info.GoldPerSecond > 0) Owner.Stock.Add(ResourceKind.Gold, Info.GoldPerSecond * dt);
+            if (Relics.Count > 0) Owner.Stock.Add(ResourceKind.Gold, Relics.Count * Balance.RelicGold * dt);
             if (Info.HealRadius > 0 && (care += dt) > 1) { foreach (var e in Owner.Entities) if (e is Unit { Present: true, Life: < 1 } x && x.Class != UnitClass.Ship && x.Class == UnitClass.Siege == (Kind == BuildingKind.SiegeWorkshop) && Foot.Distance(x.transform.position) < Info.HealRadius) x.Heal(2 * Owner.Of(Stat.Healing) * care); care = 0; }
         }
 

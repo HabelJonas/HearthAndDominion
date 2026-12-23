@@ -59,9 +59,9 @@ namespace HearthAndDominion.Tests
         protected IEnumerator Type(string text) { foreach (char c in text) { InputSystem.QueueTextEvent(keys, c); yield return null; } }
 
         /// <summary>Saves a picture of the whole screen when HD_SHOTS points to a folder; otherwise does nothing.</summary>
-        protected IEnumerator Shot(string name)
+        protected IEnumerator Shot(string name, int w = 1920, int h = 1080)
         {
-            var folder = System.Environment.GetEnvironmentVariable("HD_SHOTS"); if (string.IsNullOrEmpty(folder)) yield break; var doc = Object.FindAnyObjectByType<UIDocument>(); cam = Object.FindAnyObjectByType<RtsCamera>().GetComponent<Camera>(); RenderTexture New() => new(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            var folder = System.Environment.GetEnvironmentVariable("HD_SHOTS"); if (string.IsNullOrEmpty(folder)) yield break; var doc = Object.FindAnyObjectByType<UIDocument>(); cam = Object.FindAnyObjectByType<RtsCamera>().GetComponent<Camera>(); RenderTexture New() => new(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var world = New(); var ui = New(); var panel = doc.panelSettings; panel.targetTexture = ui; panel.clearColor = true; panel.colorClearValue = Color.clear; cam.targetTexture = world; for (int i = 0; i < 6; i++) yield return null; MatchBase.Save(world, System.IO.Path.Combine(folder, name + "-world.png"), false); MatchBase.Save(ui, System.IO.Path.Combine(folder, name + "-ui.png"), true); panel.targetTexture = null; panel.clearColor = false; cam.targetTexture = null; Object.Destroy(world); Object.Destroy(ui); for (int i = 0; i < 4; i++) yield return null;
         }
     }

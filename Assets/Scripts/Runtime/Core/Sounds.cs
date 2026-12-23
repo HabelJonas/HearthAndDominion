@@ -24,7 +24,7 @@ namespace HearthAndDominion
             ["bird"] = (.28f, 1, 2, .5f, .08f), ["gull"] = (.28f, 1.3f, 2, 2, .07f), ["crow"] = (.3f, 1.5f, 2, 2.5f, .07f), ["gust"] = (.32f, 1, 1, 4, .08f), ["prayer"] = (.5f, .9f, 1, 5, 0), ["heal"] = (.63f, .9f, 2, 1.2f, 0), ["convert"] = (.79f, 1.1f, 1, 2, 0), ["thunder"] = (1.5f, 3, 3, .12f, .08f), ["storm"] = (1.26f, 3, 1, 1, 0),
             ["harvest"] = (.89f, 9, 1, 1, 0), ["healing"] = (.89f, 9, 1, 1, 0), ["wrath"] = (.89f, 9, 1, 1, 0), ["gift"] = (.89f, 9, 1, 1, 0),
             ["click"] = (.25f, 1, 3, .03f, .04f), ["place"] = (.5f, 1, 3, .05f, .05f), ["no"] = (.56f, 1, 1, .25f, 0), ["queue"] = (.45f, 1, 2, .05f, .02f), ["ready"] = (.5f, 1, 1, .4f, 0), ["built"] = (.71f, 1, 1, .8f, 0), ["better"] = (.84f, 1, 1, .5f, 0), ["notice"] = (.45f, 1, 1, 1.5f, 0), ["trade"] = (.56f, 1, 2, .08f, .04f), ["crate"] = (.71f, 1, 1, .5f, 0), ["hungry"] = (.71f, 1, 1, 5, 0), ["relic"] = (.79f, 1, 1, 2, 0),
-            ["alarmgermans"] = (1.19f, 1, 1, 6, 0), ["alarmgreeks"] = (1.12f, 1, 1, 6, 0), ["firebellgermans"] = (1, 1, 1, 6, 0), ["firebellgreeks"] = (.95f, 1, 1, 6, 0), ["agegermans"] = (1.33f, 1, 1, 3, 0), ["agegreeks"] = (1.33f, 1, 1, 3, 0), ["victory"] = (1.41f, 1, 1, 3, 0), ["defeat"] = (1.41f, 1, 1, 3, 0),
+            ["alarmgermans"] = (1.19f, 1, 1, 6, 0), ["alarmgreeks"] = (1.12f, 1, 1, 6, 0), ["firebellgermans"] = (1, 1, 1, 6, 0), ["firebellgreeks"] = (.95f, 1, 1, 6, 0), ["agegermans"] = (1.33f, 1, 1, 3, 0), ["agegreeks"] = (1.33f, 1, 1, 3, 0), ["patrongermans"] = (.95f, 1, 1, 3, 0), ["patrongreeks"] = (.95f, 1, 1, 3, 0), ["victory"] = (1.41f, 1, 1, 3, 0), ["defeat"] = (1.41f, 1, 1, 3, 0),
             ["waves"] = (1, 1, 1, 0, 0), ["wind"] = (1, 1, 1, 0, 0), ["fire"] = (1, 1, 4, 0, 0)
         };
         /// <summary>Buildings keep their exact pitch: their horns, bells and harps are in tune with the music.</summary>
@@ -60,7 +60,7 @@ namespace HearthAndDominion
         public static void Begin()
         {
             Read(); if (!current) { var go = new GameObject("Sounds"); DontDestroyOnLoad(go); current = go.AddComponent<Sounds>(); current.StartCoroutine(Fetch()); }
-            var s = current; foreach (var o in s.slots) if (o.Line != Line.Screen) o.Source.Stop(); foreach (var l in s.loops.Values) l.Source.Stop(); s.news.Clear(); s.told.Clear(); s.seen = null; AudioListener.pause = false;
+            var s = current; foreach (var o in s.slots) if (o.Line != Line.Screen) o.Source.Stop(); foreach (var l in s.loops.Values) l.Source.Stop(); s.news.Clear(); s.told.Clear(); s.last.Clear(); s.seen = null; AudioListener.pause = false;
         }
 
         static float Part(Line line) { float v = line == Line.Voice ? Settings.Voices : Settings.Sounds; return v * v; }

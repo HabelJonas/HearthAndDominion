@@ -24,14 +24,15 @@ namespace HearthAndDominion
     }
     public enum Blessing { Harvest, Healing, Wrath, Gift, Thunder, Storm }
 
-    /// <summary>What improvements, landmarks and civilizations change. Most of them multiply, those from InfantryArmor to WallRange add up.</summary>
+    /// <summary>What improvements, landmarks and civilizations change. Most of them multiply, those from InfantryArmor to WallRange add up, and so does Mending, the health that everyone regains in a second.</summary>
     public enum Stat
     {
         Work, Wood, Stone, Food, Water, Farm, Fish, Hunt, Carry, Walk, Build, Training, Recruiting, SoldierCost, ResearchCost, ShipSpeed, ShipCost, ShipHealth, InfantryHealth, RiderHealth, RiderSpeed, SoldierHealth, Attack, BuildingHealth, LookoutSight, MealFood, MealWater, Faith, Healing, Converting, Planting, Breeding, ArcherSiege,
         InfantryArmor, Armor, ArcherRange, ArcherAttack, HuntRange, HouseRoom, HearthArrows, LookoutArrows, WellArea, WallRange,
-        WallHealth, SiegePower, TowerSpeed, Kindling, FireRuns
+        WallHealth, SiegePower, TowerSpeed, Kindling, FireRuns,
+        Mending
     }
-    public readonly struct Perk { public readonly Stat Stat; public readonly float Value; public Perk(Stat stat, float value) { Stat = stat; Value = value; } public static bool Adds(Stat s) => s is >= Stat.InfantryArmor and <= Stat.WallRange; }
+    public readonly struct Perk { public readonly Stat Stat; public readonly float Value; public Perk(Stat stat, float value) { Stat = stat; Value = value; } public static bool Adds(Stat s) => s is >= Stat.InfantryArmor and <= Stat.WallRange or Stat.Mending; }
 
     public readonly struct Cost
     {
@@ -62,7 +63,8 @@ namespace HearthAndDominion
         public bool Breaks, Docks;
         public float Seconds, Health, Attack, Interval = 1.5f, Range = 1.8f, Speed = 6.5f, Armor, ArrowArmor, Size = 1.3f, Sight = 34, Bonus = 1, Splash, Charge = 1; public UnitClass BonusAgainst = UnitClass.Building; public Age Age; public int People = 1, Limit, Cargo, Hold;
         // looks: how many legs, how large, and what is in the hand
-        public string Weapon, Missile = "Arrow"; public int Legs = 2; public float Scale = 1.35f;
+        public string Weapon, Missile = "Arrow"; /// <summary>So many different people do this work. The first model has the plain name, the others a number behind it.</summary>
+        public int Looks = 1; public int Legs = 2; public float Scale = 1.35f;
         public bool Shoots => Range > 6;
     }
 
@@ -70,6 +72,9 @@ namespace HearthAndDominion
     /// <summary>What merchants buy (for gold) and sell.</summary>
     public sealed class TradeInfo { public string Name; public ResourceKind Kind; public float Amount, Gold; public bool Sell; }
     public sealed class BlessingInfo { public string Name, Description, Icon; public float Faith, Radius, Seconds; public bool Aimed; public Perk[] Perks = System.Array.Empty<Perk>(); }
+
+    /// <summary>Somebody in heaven who helps a people for as long as enough of them pray.</summary>
+    public sealed class PatronInfo { public string Name, Text, Icon; public Perk[] Perks; }
 
     /// <summary>Every number that decides pace and difficulty lives here.</summary>
     public static class Balance
@@ -94,9 +99,14 @@ namespace HearthAndDominion
         public const float HerdSeconds = 50, DeerMeat = 90, BoarMeat = 170, WolfMeat = 40;
 
         // religion
-        public const float PrayerFaith = .22f, RelicFaith = .12f, RelicGold = .35f, HealPerSecond = 4, HealRange = 14, ConvertSeconds = 7, ConvertRange = 15, ConvertPause = 18; public const int PrayerPlaces = 5;
+        /// <summary>Faith in a second from one monk, and from one villager.</summary>
+        public const float PrayerFaith = .22f, LayFaith = .06f; /// <summary>Seconds until the next patron hears the prayers, and until one turns away again. Reach: how far from the walls people may kneel.</summary>
+        public const float GraceComes = 20, GraceGoes = 60, PrayerReach = 9; public const int MonkPrayers = 3, Patrons = 3;
+        /// <summary>How many prayers a patron (1 to 3) wants to hear: a part of all people, but at least a few.</summary>
+        public static int PrayersFor(int patron, int people) => patron switch { 1 => Mathf.Max(2, Mathf.CeilToInt(people * .05f)), 2 => Mathf.Max(5, Mathf.CeilToInt(people * .1f)), _ => Mathf.Max(9, Mathf.CeilToInt(people * .16f)) };
+        public const float RelicFaith = .12f, RelicGold = .35f, HealPerSecond = 4, HealRange = 14, ConvertSeconds = 7, ConvertRange = 15, ConvertPause = 18; public const int PrayerPlaces = 10;
         // fighting
-        public const float SiegeFactor = .55f, BuildingArmor = 4, BuildingArrowArmor = 5, ArrowDamage = 9, ArrowSeconds = 2.2f, ArrowRange = 34, RepairSeconds = 60, AggroRange = 27, LeashRange = 36;
+        public const float SiegeFactor = .55f, BuildingArmor = 4, BuildingArrowArmor = 5, ArrowDamage = 9, ArrowSeconds = 2.2f, ArrowRange = 34, PreyRange = 130, RepairSeconds = 60, AggroRange = 27, LeashRange = 36;
         // fire, counted in buckets: every run of one person takes one bucket off. Hands: seconds to fill a bucket, and again to throw it. Draw: how much longer it takes at the rope of the well, when the stock is empty
         public const float BucketWater = 10, BucketHands = 1.25f, BucketDraw = 4, WellArea = 40, FireFear = 15, VolleySeconds = 4, LeapSeconds = 10, LeapRange = 8; public const int NewFire = 3;
         /// <summary>Each and Most: how likely one volley lights it, for every archer and at most. Largest: buckets. Growth: seconds until it needs one bucket more. Harm: the part of its health that every bucket of fire takes in a second. Leap: how likely it catches fire from a neighbour.</summary>
@@ -136,7 +146,7 @@ namespace HearthAndDominion
             [BuildingKind.Dock] = new() { Name = "Dock", Description = "Stands at the shore. Builds transports that carry troops, and warships. Merchants buy and sell here.", Cost = new(130, stone: 30), Seconds = 26, Radius = 7.5f, Foot = new(6, 3.8f), FootBack = 1.8f, Merchants = true, Age = Age.Settlement, Sight = 60, Health = 1200, Trains = new[] { UnitKind.Transport, UnitKind.Warship } },
             [BuildingKind.Smithy] = new() { Name = "Smithy", Description = "Forges better weapons and armor for all troops.", Cost = new(110, stone: 60), Seconds = 24, Radius = 6.5f, Foot = new(5, 4.2f), Age = Age.Settlement, Health = 1000 },
             [BuildingKind.Stable] = new() { Name = "Stable", Description = "Trains fast riders, who run down archers.", Cost = new(150, stone: 50), Seconds = 30, Radius = 8.5f, Foot = new(7, 5.5f), Age = Age.Stronghold, Health = 1200, Trains = new[] { UnitKind.Rider } },
-            [BuildingKind.Temple] = new() { Name = "Temple", Description = "Trains monks. Up to 5 monks pray here for faith, which pays for blessings. Relics kept here bring faith and gold.", Cost = new(140, stone: 120, gold: 30), Seconds = 34, Radius = 8.5f, Foot = new(5.5f, 7), Age = Age.Stronghold, Health = 1400, Prayers = true, HealRadius = 16, Trains = new[] { UnitKind.Monk } },
+            [BuildingKind.Temple] = new() { Name = "Temple", Description = "People pray here for faith, which pays for blessings, and while enough of them pray, heaven helps everyone. Trains monks. Relics kept here bring faith and gold.", Cost = new(140, stone: 120, gold: 30), Seconds = 34, Radius = 8.5f, Foot = new(5.5f, 7), Age = Age.Stronghold, Health = 1400, Prayers = true, HealRadius = 16, Trains = new[] { UnitKind.Monk } },
 
             // walls, gates, towers and what breaks them
             [BuildingKind.Palisade] = new() { Name = "Palisade", Description = "A fence of sharpened logs. Cheap and quick to build, but it does not hold out long.", Cost = new(8), Seconds = 3.5f, Radius = 3, Foot = new(3, .75f), Sight = 16, Health = 420, Age = Age.Settlement, Part = WallPart.Piece, Armor = 3, ArrowArmor = 14 },

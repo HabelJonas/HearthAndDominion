@@ -209,11 +209,13 @@ namespace HearthAndDominion
         /// <summary>Is there a wall between two neighbouring places that has to be broken?</summary>
         bool Costs(Vector3 a, Vector3 b, List<Footprint> list) { foreach (var f in list) if (f.Bars(land.Me) && Breaks(f) && f.Crosses(a, b, 0)) return true; return false; }
 
+        /// <summary>So many closed corners in a row somebody can get out of. Behind a castle at the shore there may be several, one beside the other.</summary>
+        const int Corners = 8;
         bool Find(Vector3 a, Vector3 b, Layer l, bool ship, List<Vector3> path, Footprint to, float margin)
         {
             path.Clear(); a.y = b.y = 0; Squeezes = false; if (to != null && Reaches(a, to, margin, l, out var side)) { path.Add(side); return true; } if (to == null && l.Open(l.Index(b)) && Clear(a, b, l, null, true)) { path.Add(b); return true; }
             int s = Entry(a, l); if (s < 0) return false; pocket.Clear();
-            for (int attempt = 0; attempt < 3; attempt++)
+            for (int attempt = 0; attempt <= Corners; attempt++)
             {
                 Field f; Vector3 end = b;
                 if (to == null)
@@ -225,7 +227,7 @@ namespace HearthAndDominion
                 if (Search(f, l, s)) { cells.Clear(); cells.Add(a); for (int i = s; i >= 0; i = f.Next[i]) cells.Add(l.Center(i)); if (to == null) cells.Add(end); Straighten(l, ship, path, to, margin); return true; }
                 // closed off: go as near as possible, or squeeze out of a closed corner. The dead end is remembered until something is built or torn down.
                 if (f.Cut != null && f.Cut.Contains(s)) { int stop = f.Near; path.Clear(); if (stop == s) path.Add(l.Center(s)); else Find(a, l.Center(stop), l, ship, path, null, margin); Arrives = false; DeadEnds++; return true; }
-                int near = Closest(l, s, to != null ? to.Center : b, to, out int seen); if (seen < 40 && attempt < 2) { foreach (int i in visited) pocket.Add(i); int o = NearestCell(a, l, 60, l.Region[s], i => !pocket.Contains(i)); if (o >= 0) { s = o; Squeezes = true; continue; } }
+                int near = Closest(l, s, to != null ? to.Center : b, to, out int seen); if (seen < 40 && attempt < Corners) { foreach (int i in visited) pocket.Add(i); int o = NearestCell(a, l, 60, l.Region[s], i => !pocket.Contains(i)); if (o >= 0) { s = o; Squeezes = true; continue; } }
                 f.Cut = new HashSet<int>(visited); f.Near = near; Arrives = false; DeadEnds++;
                 cells.Clear(); for (int i = near; i != s; i = back[i]) cells.Add(l.Center(i)); cells.Add(l.Center(s)); cells.Add(a); cells.Reverse(); Straighten(l, ship, path, null, margin); return true;
             }

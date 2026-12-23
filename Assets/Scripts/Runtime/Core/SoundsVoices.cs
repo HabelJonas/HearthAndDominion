@@ -8,10 +8,10 @@ namespace HearthAndDominion
     public sealed partial class Sounds
     {
         static string Tongue(CivKind k) => k == CivKind.Germans ? "de" : "gr";
-        /// <summary>The voice of a trade. Villagers and spearmen have several, and everyone always keeps the same one.</summary>
+        /// <summary>The voice of a trade. Villagers have one that fits their looks: every second one is a woman. Everyone always keeps the same one.</summary>
         static string VoiceOf(Unit u) => u switch
         {
-            Animal => null, Villager { IsHunter: true } => "hunter1", Villager => "villager" + (1 + u.Id % 3), Monk => "monk1", Ship => "sailor1",
+            Animal => null, Villager { IsHunter: true } => "hunter1", Villager => "villager" + (u.Look switch { 0 => 1, 2 => 2, 4 => 3, 5 => 5, _ => 4 }), Monk => "monk1", Ship => "sailor1",
             _ => u.Kind switch { UnitKind.Spearman => "spearman" + (1 + u.Id % 2), UnitKind.Archer => "archer1", UnitKind.Rider => "rider1", UnitKind.Champion => "champion1", UnitKind.Beast => null, _ => "crew1" }
         };
         /// <summary>The first of these lines that this person knows, or null. People who have been won over still speak their own language.</summary>

@@ -225,6 +225,11 @@ MonoBehaviour:
   - {fileID: 919132149155446097, guid: 482faf286e151f65f8f6c07bdf890c28, type: 3}
   - {fileID: 919132149155446097, guid: 3f43bf7db81395b08b75dffda0b3c795, type: 3}
   - {fileID: 919132149155446097, guid: a70ce275d76793595b5ba40ad5e66581, type: 3}
+  - {fileID: 919132149155446097, guid: 3ae2b1c482383309e91fef860d659219, type: 3}
+  - {fileID: 919132149155446097, guid: 06c12d40115f4f800978917957cdd5c4, type: 3}
+  - {fileID: 919132149155446097, guid: 288f8f8d1f2cb07778ee57c2801296e8, type: 3}
+  - {fileID: 919132149155446097, guid: fa4ea419d30af78b3a06dfb35776b5cf, type: 3}
+  - {fileID: 919132149155446097, guid: dcb82fa36eab9cf748337efa24980a88, type: 3}
   - {fileID: 919132149155446097, guid: d305a5935f34e876ca1b89294a107193, type: 3}
   - {fileID: 919132149155446097, guid: 3056722d95503a7c09dd5e099c4fe711, type: 3}
   - {fileID: 919132149155446097, guid: 8948898ff1fdec72ba98f7991bef14f7, type: 3}
@@ -233,6 +238,11 @@ MonoBehaviour:
   - {fileID: 919132149155446097, guid: d554fa8f1e6abba09b3a1b62f7d9c7f1, type: 3}
   - {fileID: 919132149155446097, guid: 066bb7d9087802a469b4521e865a94a1, type: 3}
   - {fileID: 919132149155446097, guid: 7f8d1ca58a84394179ec72fdef252188, type: 3}
+  - {fileID: 919132149155446097, guid: 877d2a620c74e841689276281da410e0, type: 3}
+  - {fileID: 919132149155446097, guid: e75482e3c35bef85cba8863e2030b37e, type: 3}
+  - {fileID: 919132149155446097, guid: e29a44b9f28beb63eafe2219bddce3ea, type: 3}
+  - {fileID: 919132149155446097, guid: bec0d801511b133d2896ae5517622ed0, type: 3}
+  - {fileID: 919132149155446097, guid: 279907570d7379b2999e33d20a39ef13, type: 3}
   - {fileID: 919132149155446097, guid: 4177f4b7f043b25908d2252a1199143b, type: 3}
   Paint: {fileID: 2100000, guid: d7ead9c7e07269f51b21ce4c66d37a7b, type: 2}
   Ground: {fileID: 2100000, guid: 3b9f2f0071395974f8aecc3e247dfc27, type: 2}
@@ -240,6 +250,7 @@ MonoBehaviour:
   Foliage: {fileID: 2100000, guid: ee7b5adce9646d55a89ad12ae78f7980, type: 2}
   Sea: {fileID: 2100000, guid: 51bc195fc92b898a0b5d079e40ec8fa4, type: 2}
   Overlay: {fileID: 2100000, guid: 215f2e62a7ac4c8c5852a0e78b58e305, type: 2}
+  Zone: {fileID: 2100000, guid: a5cdd6fdf46371bc9a433fb51f1960e7, type: 2}
   Bars: {fileID: 2100000, guid: a109f7670c12700cfaa7fd9d68636704, type: 2}
   Wake: {fileID: 2100000, guid: e18781a605248d8b897fbdc76cb68e2d, type: 2}
   Cloud: {fileID: 2100000, guid: 0f6c04b6bcd3108f0804760d4e43f2cd, type: 2}

@@ -25,6 +25,9 @@ namespace HearthAndDominion
         public void Setup(UnitKind kind, UnitInfo info) { Kind = kind; Info = info; BuildBody(); Prepare(); }
         protected virtual void Prepare() { }
 
+        /// <summary>Kneels before a temple. Prayer: the place for it.</summary>
+        public virtual bool IsPraying => false; public virtual Vector3 Prayer => transform.position;
+
         // ---------- orders for later ----------
         /// <summary>What comes after the work at hand, in this order.</summary>
         public readonly List<Errand> Errands = new();
@@ -164,7 +167,10 @@ namespace HearthAndDominion
 
         // ---------- the body ----------
         protected Limbs body; protected int blows; [Unsaved] Vector3 last; [field: Unsaved] protected float Pacing { get; private set; }
-        protected virtual void BuildBody() { Visual.localScale = Vector3.one * Info.Scale; body = Limbs.For(Game.Assets, Info.Model, Visual, Owner.IsWild ? null : Owner, Id, Info.Scale); body.Struck = Struck; last = transform.position; }
+        /// <summary>Which of the different people of this kind it is. Everybody keeps the same face and voice for life. Villagers: odd numbers are women.</summary>
+        public int Look => Id % Info.Looks;
+        string LookOf(int look) => look == 0 ? Info.Model : Info.Model + (look + 1);
+        protected virtual void BuildBody() { Visual.localScale = Vector3.one * Info.Scale; body = Limbs.For(Game.Assets, LookOf(Look), Visual, Owner.IsWild ? null : Owner, Id, Info.Scale); body.Struck = Struck; last = transform.position; }
         /// <summary>A tool hits something, or water leaves a bucket.</summary>
         protected virtual void Struck() { if (Dousing) Splash(); }
         public override void ChangeOwner(Player owner) { base.ChangeOwner(owner); if (body) body.Side = owner; }

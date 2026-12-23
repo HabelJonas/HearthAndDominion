@@ -6,13 +6,14 @@ namespace HearthAndDominion
     /// <summary>Villagers, soldiers, monks, riders on their horses, and the minotaur.</summary>
     public sealed class Person : Limbs
     {
-        int hips, chest, headBone, cape, cape2, shield, seat, steed; readonly int[] arm = new int[2], fore = new int[2], hand = new int[2], thigh = new int[2], shin = new int[2], foot = new int[2]; float armLong, legLong; Quad horse; Vector3 mount; bool rides;
+        int hips, chest, headBone, cape, cape2, shield, seat, steed; int[] skirt; readonly int[] arm = new int[2], fore = new int[2], hand = new int[2], thigh = new int[2], shin = new int[2], foot = new int[2]; float armLong, legLong; Quad horse; Vector3 mount; bool rides;
         float phase, go, run, fade = 1, round, before, wind; int state = -1, rounds, tick; Pose from, now; Act act;
         GameObject right, left, load, back; string rightName, leftName, loadName, backName; Transform rope, line, stringA, stringB, fish, arrow; Clip clip;
 
         protected override void Prepare()
         {
             var f = Figure; hips = f.Find("Hips"); chest = f.Find("Chest"); headBone = f.Find("Head"); cape = f.Find("Cape"); cape2 = f.Find("Cape2"); shield = f.Find("Shield"); for (int i = 0; i < 2; i++) { string s = i == 0 ? "R" : "L"; arm[i] = f.Find("Arm" + s); fore[i] = f.Find("Fore" + s); hand[i] = f.Find("Hand" + s); thigh[i] = f.Find("Thigh" + s); shin[i] = f.Find("Shin" + s); foot[i] = f.Find("Foot" + s); }
+            if (f.Find("SkirtFR") >= 0) skirt = new[] { f.Find("SkirtFR"), f.Find("SkirtFL"), f.Find("SkirtBR"), f.Find("SkirtBL"), f.Find("HemFR"), f.Find("HemFL"), f.Find("HemBR"), f.Find("HemBL") };
             armLong = (f.Rest(arm[0]).y - f.Rest(hand[0]).y) / .66f; rides = f.Find("Body") >= 0; seat = f.Find("Seat"); steed = f.Find("Body"); if (rides) { horse = new Quad(f, own); mount = f.Rest(hips) - new Vector3(0, .84f, 0); } legLong = rides ? 1 : f.Rest(hips).y / .84f; from = now = Pose.Stand;
         }
 
@@ -108,28 +109,53 @@ namespace HearthAndDominion
                 var t = i == 0 ? p.FootR : p.FootL; float toe = i == 0 ? p.ToeR : p.ToeL, s = i == 0 ? 1 : -1; var rest = f.Rest(foot[i]); var goal = new Vector3(rest.x + (t.x - s * .155f) * legLong, rest.y + (t.y - .11f) * legLong, t.z * legLong); var root = f.On(hips, f.Rest(thigh[i])); f.Reach(thigh[i], shin[i], foot[i], root, goal, Quaternion.Euler(0, p.HipTurn.y * .6f + s * 9, 0) * new Vector3(0, .15f, 1), true);
                 f.Turn[foot[i]] = Quaternion.Euler(toe, p.HipTurn.y * .5f + s * 8, 0);
             }
+            if (skirt != null) Drape(f);
             if (shield >= 0) { var q = frameTurn * p.Shield; f.Set(shield, l + q * (f.Rest(shield) - f.Rest(hand[1])), q); }
             if (cape >= 0) { float flow = Mathf.Clamp(wind * 9, 0, 58), wave = Mathf.Sin(clock * (4 + wind)) * (3 + wind * 1.4f), lean = Mathf.Max(0, p.Chest.x + p.HipTurn.x); f.Hang(cape, chest, Quaternion.Euler(Mathf.Max(2, flow * .7f + wave - lean * .5f), 0, Mathf.Sin(clock * 1.3f) * 2)); f.Hang(cape2, cape, Quaternion.Euler(flow * .35f + Mathf.Sin(clock * (4 + wind) - 1.2f) * (4 + wind * 1.6f), 0, 0)); }
             if (right) { right.transform.localPosition = r; right.transform.localRotation = frameTurn * p.Tool; } if (left) { left.transform.localPosition = l; left.transform.localRotation = frameTurn * (leftName == "ToolBasket" ? Quaternion.identity : p.Left); }
         }
 
+        /// <summary>A skirt hangs down by itself. The leg in front pushes the front of it ahead, the leg behind pulls its back along, and each side follows the other one half of the way. Who kneels on both knees has it under the shins.</summary>
+        void Drape(Figure f)
+        {
+            var back = Quaternion.Inverse(f.Turn[hips]); Vector3 u0 = back * (f.At[shin[0]] - f.At[thigh[0]]), u1 = back * (f.At[shin[1]] - f.At[thigh[1]]), l0 = back * (f.At[foot[0]] - f.At[shin[0]]), l1 = back * (f.At[foot[1]] - f.At[shin[1]]); float a0 = Ahead(u0), a1 = Ahead(u1), b0 = Ahead(l0), b1 = Ahead(l1), flow = Mathf.Min(14, wind * 2.6f) + Mathf.Sin(clock * (5 + wind)) * Mathf.Min(4, wind);
+            float flat = Smooth(50, 80, Vector3.Angle(f.Turn[hips] * Vector3.up, Vector3.up)), k0 = Knee(0, b0), k1 = Knee(1, b1), kneel = Mathf.Max(k0, k1); float Knee(int i, float b) => Smooth(55, 85, -b) * (1 - Smooth(.14f, .3f, f.At[shin[i]].y)) * (1 - flat); // which knees are on the ground
+            Vector3 down = f.Turn[hips] * Vector3.down, ahead = f.Turn[hips] * Vector3.forward; float level = new Vector2(down.y, ahead.y).magnitude, tilt = Mathf.Atan2(ahead.y, -down.y) * Mathf.Rad2Deg;
+            float Touch(float height, float length) => Mathf.Acos(Mathf.Clamp01(height / (length * level))) * Mathf.Rad2Deg; float Free(float angle, float way, float need) { need *= 1 - flat; return Mathf.Abs(angle + tilt) < need ? way * need - tilt : angle; } // cloth that is too long to hang freely lies down on the ground, and on the calves of those who kneel
+            for (int i = 0; i < 2; i++)
+            {
+                float a = i == 0 ? a0 : a1, b = i == 0 ? b0 : b1, a2 = i == 0 ? a1 : a0, b2 = i == 0 ? b1 : b0, own = i == 0 ? k0 : k1; if (own > 0 && skirt[4] >= 0) f.At[foot[i]] += new Vector3(ahead.x * .2f, -.05f, ahead.z * .2f) * own; // the feet disappear under the cloth
+                float side = Mathf.Max(0, Mathf.Asin(Mathf.Clamp(i == 0 ? u0.x : -u1.x, -.7f, .7f) / u0.magnitude) * Mathf.Rad2Deg) * (i == 0 ? .85f : -.85f);
+                float front = Mathf.Max(0, a * .85f, a2 * .5f), low = Mathf.Lerp(Mathf.Max(0, b * .9f, b2 * .45f), -82, own), behind = Mathf.Min(-flow * .4f, a * .85f, a2 * .5f), end = Mathf.Max(-84, Mathf.Min(behind * .8f - flow * .6f, b * .82f, b2 * .4f));
+                if (flat > 0) { front = Mathf.Lerp(front, Mathf.Max(a0, a1) - 13, flat); behind = Mathf.Lerp(behind, Mathf.Min(a0, a1) + 13, flat); low = Mathf.Lerp(low, Mathf.Max(b0, b1) - 9, flat); end = Mathf.Lerp(end, Mathf.Min(b0, b1) + 9, flat); } // on somebody who lies on the ground the cloth sinks down on the legs
+                Hem(skirt[i], skirt[i + 4], front, low, 1, .05f); Hem(skirt[i + 2], skirt[i + 6], behind, end, -1, .05f + (skirt[i + 6] < 0 ? .11f : .19f) * kneel);
+                void Hem(int top, int hem, float above, float below, float way, float floor)
+                {
+                    f.Hang(top, hips, Quaternion.Euler(-Free(above, way, Touch(f.On(hips, f.Rest(top)).y - floor, hem >= 0 ? f.Rest(top).y - f.Rest(hem).y : .35f)), 0, side)); if (hem < 0) return;
+                    var p = f.On(top, f.Rest(hem)); below = Free(below, way > 0 && own > .5f ? -1 : way, Touch(p.y - .03f, f.Rest(hem).y - .1f)); if (way < 0) below = Mathf.Lerp(below, 26 - Touch(p.y - .02f, .43f) - tilt, kneel); // behind the feet the wide hem comes down to the ground
+                    f.Set(hem, p, f.Turn[hips] * Quaternion.Euler(-below, 0, side));
+                }
+            }
+        }
+        static float Ahead(Vector3 v) => Mathf.Atan2(v.z, -v.y) * Mathf.Rad2Deg;
+
         /// <summary>Decides what is in which hand and on the back.</summary>
         void Hold(in Mood m, in Pose p)
         {
             string tool = act == Act.Douse && round > .47f ? "ToolBucket" : act == Act.Dip && round > .5f ? "ToolBucketFull" : m.Tool, arms = act == Act.Throw && round is > .3f and < .95f ? null : m.Weapon; bool busy = tool != null || m.Load != null || act is Act.Pray or Act.Berries or Act.Haul; string r = tool != null ? InLeft(tool) ? null : tool : busy || InLeft(arms) ? null : arms, l = tool != null && InLeft(tool) ? tool : !busy && InLeft(arms) ? arms : null;
-            Give(ref right, ref rightName, r, SizeOf(r)); Give(ref left, ref leftName, l, SizeOf(l)); Give(ref back, ref backName, busy && arms == "Bow" ? "Bow" : null, .85f); Give(ref load, ref loadName, m.Load == "Push" ? null : m.Load);
+            Give(ref right, ref rightName, r, SizeOf(r)); Give(ref left, ref leftName, l, SizeOf(l)); Give(ref back, ref backName, busy && arms == "Bow" ? "Bow" : null, .85f); Give(ref load, ref loadName, m.Load == "Push" ? null : m.Load, m.Load == "LoadWater" ? .92f : .8f);
         }
 
         void Things(in Mood m, in Pose p)
         {
-            var f = Figure; if (back) { back.transform.localPosition = f.On(chest, f.Rest(chest) + new Vector3(-.05f, .22f, -.36f)); back.transform.localRotation = f.Turn[chest] * Pose.Aim(new(.55f, .83f, 0), Vector3.back); }
+            var f = Figure; if (back) { back.transform.localPosition = f.On(chest, f.Rest(chest) + new Vector3(-.05f, .22f, Mathf.LerpUnclamped(-.25f, -.36f, Mathf.InverseLerp(.22f, .375f, f.Rest(arm[0]).x)))); back.transform.localRotation = f.Turn[chest] * Pose.Aim(new(.55f, .83f, 0), Vector3.back); }
             if (load)
             {
-                var t = load.transform; var c = f.Rest(chest); switch (loadName)
+                var t = load.transform; var s = f.Rest(arm[0]); switch (loadName) // on the shoulder, on both, or between the hands
                 {
-                    case "LoadWood": t.localPosition = f.On(chest, c + new Vector3(.34f, .7f, .04f)); t.localRotation = f.Turn[chest] * Quaternion.Euler(-7, 84, 0); break;
-                    case "LoadWater": t.localPosition = f.On(chest, c + new Vector3(0, .6f, -.08f)); t.localRotation = Quaternion.Euler(0, now.Chest.y * .5f, Mathf.Sin(phase * Mathf.PI * 4) * 3 * go); break;
-                    default: t.localPosition = (f.At[hand[0]] + f.At[hand[1]]) * .5f + new Vector3(0, loadName == "LoadFood" ? -.3f : -.08f, loadName == "LoadFood" ? .06f : .04f); t.localRotation = Quaternion.Euler(-6, 0, 0); break;
+                    case "LoadWood": t.localPosition = f.On(chest, new Vector3(s.x + .06f, s.y + .1f + s.x * .3f, .04f)); t.localRotation = f.Turn[chest] * Quaternion.Euler(-7, 84, 0); break;
+                    case "LoadWater": t.localPosition = f.On(chest, new Vector3(0, s.y + .13f, -.08f)); t.localRotation = Quaternion.Euler(0, now.Chest.y * .5f, Mathf.Sin(phase * Mathf.PI * 4) * 3 * go); break;
+                    default: t.localPosition = (f.At[hand[0]] + f.At[hand[1]]) * .5f + new Vector3(0, loadName == "LoadFood" ? -.25f : -.07f, loadName == "LoadFood" ? .05f : .03f); t.localRotation = Quaternion.Euler(-6, 0, 0); break;
                 }
             }
             if (act == Act.Haul) { var top = f.At[hand[0]].y > f.At[hand[1]].y ? 0 : 1; Vector3 high = transform.TransformPoint(f.At[hand[top]]), low = transform.TransformPoint(f.At[hand[1 - top]]); Thread(Get(ref rope, "Rope"), low, high, 1.3f); Thread(Get(ref line, "Rope"), high, m.Focus, 1.3f); } else if (act != Act.Fish) { Away(rope); Away(line); }
