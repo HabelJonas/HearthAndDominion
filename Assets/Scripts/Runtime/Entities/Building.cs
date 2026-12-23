@@ -10,6 +10,7 @@ namespace HearthAndDominion
         [field: Unsaved] public BuildingKind Kind { get; private set; }
         [field: Unsaved] public BuildingInfo Info { get; private set; }
         public Footprint Foot { get; private set; }
+        public bool OfStone => Balance.OfStone(Kind);
         public float Progress { get; private set; }
         public bool Complete { get; private set; }
         public float BuiltAt { get; private set; }
@@ -187,6 +188,8 @@ namespace HearthAndDominion
         }
 
         protected override void OnHurt(Entity by) => ShowFire();
+        /// <summary>How many flames one sees.</summary>
+        public int Burns => flames.Count;
         void ShowFire()
         {
             int wanted = !Complete || Life > .6f ? 0 : Life > .3f ? 2 : 5; while (flames.Count > wanted) { Destroy(flames[^1]); flames.RemoveAt(flames.Count - 1); }
@@ -225,7 +228,7 @@ namespace HearthAndDominion
 
         void Update()
         {
-            if (Shown && IsWall) Move(Time.deltaTime);             if (Shown && flames.Count > 0) for (int i = 0; i < flames.Count; i++) flames[i].transform.localScale = Vector3.one * (1.4f + .3f * i) * (1 + .18f * Mathf.Sin(Time.time * 11 + i * 2));
+            if (Shown && IsWall) Move(Time.deltaTime); if (Shown && flames.Count > 0) for (int i = 0; i < flames.Count; i++) flames[i].transform.localScale = Vector3.one * (1.4f + .3f * i) * (1 + .18f * Mathf.Sin(Time.time * 11 + i * 2));
             if (!bucket) return; if (Source.Workers > 0 && AnyAtWork()) crank += Time.deltaTime * .9f * Owner.WorkRate; bucket.localPosition = new Vector3(0, 1.55f + Mathf.Cos(crank * Mathf.PI) * .65f, 0); bucket.localRotation = Quaternion.Euler(0, crank * 40, 0);
         }
         bool AnyAtWork() { foreach (var e in Owner.Entities) if (e is Villager v && v.IsWorkingAt(Source)) return true; return false; }

@@ -184,12 +184,12 @@ namespace HearthAndDominion
         }
 
         // ---------- looks ----------
-        static readonly string[] Loads = { "LoadWood", "LoadFood", "LoadWater", "LoadStone", "LoadGold", null }; Act doing;
+        static readonly string[] Loads = { "LoadWood", "LoadFood", "LoadWater", "LoadStone", "LoadGold", null }; Act doing; [Unsaved] string bag;
         protected override void BuildBody() { base.BuildBody(); body.Struck = Struck; }
         Act Doing => !swinging || IsMoving ? Act.None : Task == VillagerTask.Building ? Act.Hammer : !node ? Act.None : node.Owner ? node.Owner.Kind switch { BuildingKind.Well => Act.Haul, BuildingKind.Farm => mows ? Act.Scythe : Act.Hoe, _ => Act.Fish } : node.IsCarcass ? Act.Butcher : node.Kind switch { ResourceKind.Wood => node.Felled ? Act.Split : Act.Chop, ResourceKind.Food => Act.Berries, _ => Act.Mine };
         protected override void Describe(ref Mood m)
         {
-            doing = Doing; m.Calm = false; m.Load = Carrying > 2 && !swinging && Task != VillagerTask.Fighting ? Loads[(int)CarryKind] : null; if (doing != Act.None) { m.Act = doing; m.Rate = Mathf.Sqrt(Owner.WorkRate); } else if (m.Act != Act.None && !IsHunter) m.Act = Task == VillagerTask.Hunting ? Act.Throw : Act.Fight;
+            doing = Doing; m.Calm = false; m.Load = Carrying > 2 && !swinging && Task != VillagerTask.Fighting ? Loads[(int)CarryKind] : null; if (bag != null && m.Load == null && !swinging) Sounds.Stored(bag, transform.position); bag = m.Load; if (doing != Act.None) { m.Act = doing; m.Rate = Mathf.Sqrt(Owner.WorkRate); } else if (m.Act != Act.None && !IsHunter) m.Act = Task == VillagerTask.Hunting ? Act.Throw : Act.Fight;
             m.Tool = doing switch { Act.Hammer => "ToolHammer", Act.Chop or Act.Split => "ToolAxe", Act.Mine => "ToolPick", Act.Berries => "ToolBasket", Act.Hoe => "ToolHoe", Act.Scythe => "ToolScythe", Act.Fish => "ToolRod", Act.Butcher => "ToolKnife", _ => null };
             if (!IsHunter && Task is VillagerTask.Fighting or VillagerTask.Hunting) m.Weapon = Task == VillagerTask.Hunting ? "Spear" : "ToolAxe"; m.Angry = Task is VillagerTask.Fighting or VillagerTask.Hunting; if (doing is Act.Haul or Act.Fish) m.Focus = Focus;
         }
@@ -198,7 +198,7 @@ namespace HearthAndDominion
         /// <summary>The tool strikes: chips, sparks, soil and drops fly.</summary>
         void Struck()
         {
-            if (!Shown) return; var fx = Game.Effects; Vector3 At(float ahead, float up) => transform.position + transform.forward * ahead + Vector3.up * up; switch (doing)
+            if (!Shown) return; Sounds.Work(doing, node, site, transform.position); var fx = Game.Effects; Vector3 At(float ahead, float up) => transform.position + transform.forward * ahead + Vector3.up * up; switch (doing)
             {
                 case Act.Hammer: fx.Burst(At(1.1f, 1.7f), new Color(.86f, .7f, .46f), 2, 2.4f); break; case Act.Hoe: fx.Burst(At(1.5f, .4f), new Color(.42f, .28f, .17f), 4, 2.2f); break; case Act.Scythe: fx.Burst(At(1.4f, .7f), new Color(.93f, .77f, .33f), 6, 3); break;
                 case Act.Fish: fx.Burst(Focus, new Color(.86f, .95f, 1), 9, 3.4f); break; case Act.Haul: fx.Burst(node.Owner.Pulley + Vector3.down * 1.2f, new Color(.6f, .88f, .98f), 1, 1.2f); break; case Act.Mine: node.Hit(transform.position); fx.Sparks(At(1.45f, 1.25f), 5); break; case Act.Butcher or Act.None: break; default: if (node) node.Hit(transform.position); break;

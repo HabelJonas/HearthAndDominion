@@ -25,11 +25,13 @@ namespace HearthAndDominion
 
         void Start()
         {
-            var doc = GetComponent<UIDocument>().rootVisualElement; doc.pickingMode = PickingMode.Ignore; doc.styleSheets.Add(Resources.Load<StyleSheet>("Hud")); root = Box(doc, "root"); game = Box(root, "root"); BuildLayout(); BuildScreens(); BuildSettings(); BuildFriends(); BuildSaves(); RefreshMenus(); if (!Benchmark.On) { MusicPlayer.Begin(); Application.targetFrameRate = Mathf.Max(120, Mathf.CeilToInt((float)Screen.currentResolution.refreshRateRatio.value)); } // more pictures than the screen can show only make heat
+            var doc = GetComponent<UIDocument>().rootVisualElement; doc.pickingMode = PickingMode.Ignore; doc.styleSheets.Add(Resources.Load<StyleSheet>("Hud")); root = Box(doc, "root"); game = Box(root, "root"); BuildLayout(); BuildScreens(); BuildSettings(); BuildFriends(); BuildSaves(); RefreshMenus(); Sounds.Begin(); root.RegisterCallback<PointerDownEvent>(Clicked, TrickleDown.TrickleDown); if (!Benchmark.On) { MusicPlayer.Begin(); Application.targetFrameRate = Mathf.Max(120, Mathf.CeilToInt((float)Screen.currentResolution.refreshRateRatio.value)); } // more pictures than the screen can show only make heat
             Game.Message += Toast; Game.PopupShown += Popup; Game.Alarmed += Alarm; Game.Ended += ShowEnd; Game.Noting += Note; if (Game.Running) Begin(); else Game.Started += Begin;
             if (Game.LoadProblem != null) { ShowSaves(true, false, Game.LoadProblem); Game.LoadProblem = null; }
         }
         void Note(Outlook o) => o.Goal = objectives.Index;
+        /// <summary>Every button clicks. Those that give orders have sounds of their own.</summary>
+        static void Clicked(PointerDownEvent p) { for (var v = p.target as VisualElement; v != null && p.button == 0; v = v.parent) if (v is Button b) { if (!b.ClassListContains("action")) Sounds.Here("click"); return; } }
         void OnDestroy() { foreach (var p in photos) Destroy(p); Settings.Changed -= RefreshSettings; if (debug != null) CloseDebug(); if (Game) { Game.Message -= Toast; Game.PopupShown -= Popup; Game.Alarmed -= Alarm; Game.Ended -= ShowEnd; Game.Noting -= Note; Game.Started -= Begin; } if (map) Destroy(map); Time.timeScale = 1; }
 
         void BuildLayout()
@@ -90,16 +92,23 @@ namespace HearthAndDominion
             }
         }
 
-        void Alarm(Vector3 at, string text) { pings.Add((at, Time.unscaledTime)); Toast(text + " Z shows you where."); if (toasts.childCount > 0) toasts[toasts.childCount - 1].AddToClassList("alarm"); }
+        void Alarm(Vector3 at, string text) { Sounds.Alarm(at, text.StartsWith("Wild")); pings.Add((at, Time.unscaledTime)); Toast(text + " Z shows you where."); if (toasts.childCount > 0) toasts[toasts.childCount - 1].AddToClassList("alarm"); }
         readonly List<(Vector3 at, float since)> pings = new();
 
         public void TogglePause() { if (Blocking) return; if (Shares) { Session.Current.TogglePause(); return; } bool on = Time.timeScale > 0; Time.timeScale = on ? 0 : 1; Show(paused, on); }
         public void Trigger(int i) { RefreshSelection(); if (i < actions.Count) Run(actions[i]); }
         void Run(ActionItem a)
         {
-            if (a.Done) Toast($"Your people already know {a.Name}."); else if (a.Need > Game.Human.Age) Toast($"{a.Name} needs the {Balance.AgeName(a.Need.Value)}. Point at the age at the top to see how to get there."); else if (a.WhyNot() is { } why) Toast(why + "."); else if (!Game.Human.Stock.Has(a.Cost)) Toast("Not enough " + string.Join(" and ", Balance.Resources.Where(k => Game.Human.Stock[k] < a.Cost[k]).Select(k => k.ToString().ToLowerInvariant())) + "."); else a.Run();
+            var me = Game.Human; if (a.Done) Refuse($"Your people already know {a.Name}."); else if (a.Need > me.Age) Refuse($"{a.Name} needs the {Balance.AgeName(a.Need.Value)}. Point at the age at the top to see how to get there."); else if (a.WhyNot() is { } why) Refuse(why + ".");
+            else if (!me.Stock.Has(a.Cost)) { var lacks = Balance.Resources.Where(k => me.Stock[k] < a.Cost[k]).Select(k => k.ToString().ToLowerInvariant()).ToList(); Refuse("Not enough " + string.Join(" and ", lacks) + "."); Sounds.Cry(lacks[0]); }
+            else
+            {
+                bool costs = Balance.Resources.Any(k => a.Cost[k] > 0), deal = a.Button.ClassListContains("trade"), prays = a.Button.ClassListContains("blessing"); a.Run(); if (Controls.Placing != null || Controls.Aiming != Aim.None || !costs) Sounds.Here("click"); else if (!prays) Sounds.Here(deal ? "trade" : "queue"); if (Controls.Single<Building>() is { HousingFull: true }) Sounds.Cry("houses", .3f, 20);
+            }
             Refresh();
         }
+        /// <summary>Something is not possible: says why.</summary>
+        public void Refuse(string text) { Toast(text); Sounds.Here("no"); }
 
         // ---------- refresh ----------
         void Update()

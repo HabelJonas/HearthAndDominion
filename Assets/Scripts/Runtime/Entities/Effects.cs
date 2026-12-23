@@ -78,7 +78,7 @@ namespace HearthAndDominion
 
         readonly List<(Transform body, Vector3 from, Vector3 to, float age, float length)> tossed = new();
         /// <summary>A bundle that is thrown from hand to hand, from the ship to the pier.</summary>
-        public void Toss(Vector3 from, Vector3 to, string model) { var g = Game.Current.Assets.Spawn(model, transform).transform; g.position = from; g.localScale = Vector3.one * 1.7f; tossed.Add((g, from, to, 0, Mathf.Clamp(Vector3.Distance(from, to) / 26, .7f, 1.8f))); }
+        public void Toss(Vector3 from, Vector3 to, string model) { var g = Game.Current.Assets.Spawn(model, transform).transform; g.position = from; g.localScale = Vector3.one * 1.7f; float length = Mathf.Clamp(Vector3.Distance(from, to) / 26, .7f, 1.8f); tossed.Add((g, from, to, 0, length)); Sounds.Stored(model, to, length); }
         void MoveTossed(float dt)
         {
             for (int i = tossed.Count - 1; i >= 0; i--) { var (g, a, b, age, length) = tossed[i]; age += dt; float k = Mathf.Clamp01(age / length); g.position = Vector3.Lerp(a, b, k) + Vector3.up * (Vector3.Distance(a, b) * .9f * k * (1 - k)); g.Rotate(60 * dt, 140 * dt, 0); tossed[i] = (g, a, b, age, length); if (k < 1) continue; Burst(b, new Color(.86f, .78f, .62f), 4, 2.5f); Destroy(g.gameObject); tossed.RemoveAt(i); }

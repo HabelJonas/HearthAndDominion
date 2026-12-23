@@ -54,7 +54,7 @@ namespace HearthAndDominion
         static Vector3 Center(Unit from, Entity t) => t is Building ? from.transform.position + from.transform.forward * 2 : t.transform.position;
         void ShowBlow(Unit from, Entity t, bool wide, bool charge)
         {
-            if (charge) Effects.Burst(t.transform.position + Vector3.up * 1.5f, new Color(1, .9f, .6f), 8, 6); if (t is Building b) { var at = b.Foot.Edge(from.transform.position, 0) + Vector3.up * 1.8f; Effects.Burst(at, new Color(.8f, .72f, .6f), 3, 3.5f); Effects.Dust(at, .3f, 1, .5f); } else if (t.Shown) { var at = Vector3.Lerp(t.transform.position, from.transform.position, .3f) + Vector3.up * 1.7f; Effects.Sparks(at, 3); Effects.Dust(t.transform.position, .5f, 1, .4f); } if (!wide) return;
+            Sounds.Blow(from, t, charge); if (charge) Effects.Burst(t.transform.position + Vector3.up * 1.5f, new Color(1, .9f, .6f), 8, 6); if (t is Building b) { var at = b.Foot.Edge(from.transform.position, 0) + Vector3.up * 1.8f; Effects.Burst(at, new Color(.8f, .72f, .6f), 3, 3.5f); Effects.Dust(at, .3f, 1, .5f); } else if (t.Shown) { var at = Vector3.Lerp(t.transform.position, from.transform.position, .3f) + Vector3.up * 1.7f; Effects.Sparks(at, 3); Effects.Dust(t.transform.position, .5f, 1, .4f); } if (!wide) return;
             if (from.Class == UnitClass.Myth && from.Info.Legs == 0) for (int i = 0; i < 4; i++) Effects.Burst(from.transform.position + from.transform.forward * (3 + i * 1.4f) + Vector3.up * 2, i % 2 == 0 ? new Color(1, .6f, .15f) : new Color(1, .85f, .3f), 6, 5);
         }
 
@@ -78,9 +78,9 @@ namespace HearthAndDominion
         {
             for (int i = shots.Count - 1; i >= 0; i--)
             {
-                var s = shots[i]; bool lands = Lands(s.Model); if ((s.Wait -= dt) > 0) continue; if (s.Target.Here() && (!lands || s.Time <= 0)) s.Aim = Middle(s.Target, s.From); s.Time += dt; float k = Mathf.Clamp01(s.Time / s.Length), arc = s.Length * Flight(s.Model).arc; Vector3 p = Vector3.Lerp(s.From, s.Aim, k) + Vector3.up * (arc * 4 * k * (1 - k)), v = s.Aim - s.From + Vector3.up * (arc * 4 * (1 - 2 * k));
+                var s = shots[i]; bool lands = Lands(s.Model); if ((s.Wait -= dt) > 0) continue; if (s.Time <= 0) Sounds.Shot(s.Model, s.By ? s.By : null, s.From); if (s.Target.Here() && (!lands || s.Time <= 0)) s.Aim = Middle(s.Target, s.From); s.Time += dt; float k = Mathf.Clamp01(s.Time / s.Length), arc = s.Length * Flight(s.Model).arc; Vector3 p = Vector3.Lerp(s.From, s.Aim, k) + Vector3.up * (arc * 4 * k * (1 - k)), v = s.Aim - s.From + Vector3.up * (arc * 4 * (1 - 2 * k));
                 s.Body.SetPositionAndRotation(p, v.sqrMagnitude > .01f ? lands ? Quaternion.Euler(s.Time * 260, s.From.x * 40, 0) : Quaternion.LookRotation(v) : Quaternion.identity); bool seen = Fog.IsVisible(p); if (s.Body.gameObject.activeSelf != seen) s.Body.gameObject.SetActive(seen);
-                if (k < 1) continue; if (lands) { Impact(s, seen); } else if (s.Target.Here()) { if (!IsReplica) s.Target.Hurt(Reduced(s.Target, s.Power, true, s.By), s.By ? s.By : null); if (seen) Effects.Burst(s.Aim, s.Model == "Flame" ? new Color(1, .6f, .2f) : new Color(1, .95f, .85f), 2, 2.5f); }
+                if (k < 1) continue; if (lands || s.Target.Here()) Sounds.Landed(s.Model, s.Aim); if (lands) { Impact(s, seen); } else if (s.Target.Here()) { if (!IsReplica) s.Target.Hurt(Reduced(s.Target, s.Power, true, s.By), s.By ? s.By : null); if (seen) Effects.Burst(s.Aim, s.Model == "Flame" ? new Color(1, .6f, .2f) : new Color(1, .95f, .85f), 2, 2.5f); }
                 s.Body.gameObject.SetActive(false); quiver[s.Model].Push(s.Body); shots.RemoveAt(i);
             }
         }
@@ -111,12 +111,12 @@ namespace HearthAndDominion
         /// <summary>Somebody has died or something has been destroyed: it falls down where everybody can see it.</summary>
         void Lay(Entity e)
         {
-            e.Owner.Entities.Remove(e); everyone.Remove(e.Id); e.Fall(); Echo?.Dead(e); if (e is Building b) { var rubble = b.Shown ? Assets.Spawn("Rubble", transform) : null; if (rubble) { rubble.transform.SetPositionAndRotation(b.transform.position, b.transform.rotation); rubble.transform.localScale = new Vector3(b.Foot.X / 3.8f, Mathf.Clamp(b.Foot.X / 5, .8f, 2), b.Foot.Z / 3.4f); Effects.Collapse(b.Visual, b.Model, rubble, b.Foot.X); } }
+            Sounds.Fallen(e); e.Owner.Entities.Remove(e); everyone.Remove(e.Id); e.Fall(); Echo?.Dead(e); if (e is Building b) { var rubble = b.Shown ? Assets.Spawn("Rubble", transform) : null; if (rubble) { rubble.transform.SetPositionAndRotation(b.transform.position, b.transform.rotation); rubble.transform.localScale = new Vector3(b.Foot.X / 3.8f, Mathf.Clamp(b.Foot.X / 5, .8f, 2), b.Foot.Z / 3.4f); Effects.Collapse(b.Visual, b.Model, rubble, b.Foot.X); } }
             else if (e is Ship && e.Shown) Effects.Sink(e.Visual); else if (e is Unit dead and not Animal && e.Shown) Effects.Fell(dead);
             Destroy(e.gameObject);
         }
         void Vanish(Unit u) { if (!u) return; u.Owner.Entities.Remove(u); everyone.Remove(u.Id); u.Owner.Losses++; u.Fall(); Echo?.Gone(u); Destroy(u.gameObject); }
-        void Join(Unit u, Player to) { u.Owner.Entities.Remove(u); u.Forget(); u.ChangeOwner(to); to.Entities.Add(u); if (u is Fighter f) f.Stop(); else if (u is Villager v) v.Stop(); Effects.Rise(u.transform.position + Vector3.up, new Color(1, .85f, .3f), 14); }
+        void Join(Unit u, Player to) { Sounds.At("convert", u.transform.position); u.Owner.Entities.Remove(u); u.Forget(); u.ChangeOwner(to); to.Entities.Add(u); if (u is Fighter f) f.Stop(); else if (u is Villager v) v.Stop(); Effects.Rise(u.transform.position + Vector3.up, new Color(1, .85f, .3f), 14); }
 
         readonly float[] alarmAt = { -99, -99 }; readonly Vector3[] alarmed = new Vector3[2];
         public Vector3? LastAlarm => Clock - alarmAt[Seat] < 60 ? alarmed[Seat] : null;
@@ -171,6 +171,7 @@ namespace HearthAndDominion
         }
         void ShowBlessing(Player p, Blessing kind, Vector3 at)
         {
+            Sounds.Bless(p, kind, at);
             if (kind is Blessing.Thunder or Blessing.Storm) Effects.Lightning(at, kind == Blessing.Thunder ? 5 : 9, Balance.Blessings[kind].Radius, Fog.IsVisible(at));
             if (kind is Blessing.Healing or Blessing.Wrath) foreach (var e in p.Entities) if (e.Shown && (kind == Blessing.Healing ? e is Unit : e is Soldier)) Effects.Rise(e.transform.position + Vector3.up * 1.5f, kind == Blessing.Healing ? new Color(.6f, 1, .6f) : new Color(1, .5f, .2f), 3);
         }

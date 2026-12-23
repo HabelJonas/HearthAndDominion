@@ -14,6 +14,7 @@ namespace HearthAndDominion
         {
             settings = Box(root, "screen veil", true); var sheet = Box(settings, "panel sheet narrow solid"); Text(sheet, "name", "Settings");
             Text(sheet, "heading", "Sound"); Switch(sheet, "Music", () => Settings.Music, v => Settings.Music = v); Slide(sheet, "Music volume", "volume", () => Settings.Volume, v => { Settings.Volume = v; if (v > 0) Settings.Music = true; });
+            Slide(sheet, "Sounds", "sounds", () => Settings.Sounds, v => Settings.Sounds = v); Slide(sheet, "Voices", "voices", () => Settings.Voices, v => { Settings.Voices = v; Sounds.Sample(); });
             Text(sheet, "heading", "Camera and mouse"); Slide(sheet, "Camera speed", "camera-speed", () => Settings.CameraSpeed, v => Settings.CameraSpeed = v); Switch(sheet, "Move at the screen edge", () => Settings.EdgeScroll, v => Settings.EdgeScroll = v); Switch(sheet, "Keep the mouse in the window", () => Settings.LockPointer, v => Settings.LockPointer = v);
             Text(sheet, "heading", "Saved games"); Switch(sheet, "Save every 5 minutes", () => Settings.Autosave, v => Settings.Autosave = v);
             Text(sheet, "heading", "Display"); Switch(sheet, "Technical figures (F3)", () => Settings.Debug, v => Settings.Debug = v);

@@ -69,7 +69,9 @@ namespace HearthAndDominion
 
         void Glow(Vector3 at, float every, Color c) { if (effect > 0) return; effect = every; if (Shown) Game.Effects.Rise(at + Vector3.up * 1.2f, c, 3); }
 
-        protected override void Describe(ref Mood m) { m.Act = IsPraying ? Act.Pray : Game.Clock - struckAt < .5f ? task == Task.Convert ? Act.Preach : Act.Bless : Act.None; }
+        /// <summary>What one sees this monk do right now.</summary>
+        public Act Doing => IsPraying ? Act.Pray : Game.Clock - struckAt < .5f ? task == Task.Convert ? Act.Preach : Act.Bless : Act.None;
+        protected override void Describe(ref Mood m) => m.Act = Doing;
 
         public string Status => IsBoarding ? "Going on board" : Aboard ? "On board" : task switch { Task.Walk => "Walking", Task.Heal => "Healing", Task.Convert => rest > 0 ? $"Gathering strength, {Mathf.CeilToInt(rest)} s" : $"Preaching to an enemy, {Conversion * 100:0}%", Task.Pray => IsPraying ? "Praying for faith" : "Walking to the temple", Task.Fetch => "Fetching a relic", Task.Carry => "Bringing the relic home", _ => patient ? "Healing" : rest > 0 ? $"Resting, {Mathf.CeilToInt(rest)} s" : "Looks after the wounded" };
     }

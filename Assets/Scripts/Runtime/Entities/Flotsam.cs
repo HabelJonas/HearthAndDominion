@@ -20,7 +20,7 @@ namespace HearthAndDominion
         }
         void Vanish()
         {
-            game.Flotsam.Remove(this); if (Shown) game.Effects.Burst(transform.position + Vector3.up, new Color(.85f, .95f, 1), 14, 5); Destroy(gameObject);
+            game.Flotsam.Remove(this); Sounds.At("crate", transform.position); if (Shown) game.Effects.Burst(transform.position + Vector3.up, new Color(.85f, .95f, 1), 14, 5); Destroy(gameObject);
         }
 
         void Update() { float t = Time.time + phase; model.transform.SetLocalPositionAndRotation(new Vector3(0, Mathf.Sin(t * 1.2f) * .2f, 0), Quaternion.Euler(Mathf.Sin(t * .9f) * 5, Mathf.Sin(t * .2f) * 20, Mathf.Sin(t * .7f + 1) * 6)); }

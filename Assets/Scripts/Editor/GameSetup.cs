@@ -29,7 +29,7 @@ namespace HearthAndDominion.Editor
             assets.Sea = Make("HD_LowPolySea", Shader.Find("HearthAndDominion/Low Poly Sea")); assets.Overlay = Make("HD_Overlay", Shader.Find("HearthAndDominion/Overlay")); assets.Bars = Make("HD_Bars", Shader.Find("HearthAndDominion/Bars")); EditorUtility.SetDirty(assets);
 
             if (!File.Exists(ThemePath)) { File.WriteAllText(ThemePath, "@import url(\"unity-theme://default\");\n"); AssetDatabase.ImportAsset(ThemePath); }
-            var panel = Load<PanelSettings>(PanelPath); panel.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ThemePath); panel.scaleMode = PanelScaleMode.ScaleWithScreenSize; panel.referenceResolution = new Vector2Int(1920, 1080); panel.match = 1; EditorUtility.SetDirty(panel);
+            var panel = Load<PanelSettings>(PanelPath); panel.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ThemePath); panel.scaleMode = PanelScaleMode.ScaleWithScreenSize; panel.referenceResolution = new Vector2Int(1920, 1080); panel.screenMatchMode = PanelScreenMatchMode.Expand; EditorUtility.SetDirty(panel);
 
             MakeFont("LiberationSans-Regular", "HudText"); MakeFont("LiberationSans-Bold", "HudBold");
 
