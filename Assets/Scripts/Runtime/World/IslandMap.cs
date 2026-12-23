@@ -15,7 +15,9 @@ namespace HearthAndDominion
     }
     public readonly struct Lake { public readonly Vector2 Center; public readonly float Radius; public Lake(Vector2 center, float radius) { Center = center; Radius = radius; } }
     /// <summary>Bushes, ferns, rocks and logs: only to look at.</summary>
-    public readonly struct DecorSpawn { public readonly string Model; public readonly Vector3 Position; public readonly float Size, Turn; public DecorSpawn(string model, Vector3 position, float size, float turn) { Model = model; Position = position; Size = size; Turn = turn; } }
+    public readonly struct DecorSpawn { public readonly string Model; public readonly Vector3 Position; public readonly float Size, Turn; /// <summary>How far it reaches, for buildings that take its place.</summary>
+        public float Room => Model switch { "OldTemple" or "OldWreck" => 4.6f, "OldWall" => 4, "OldStones" or "OldGraves" => 3, "OldBattle" or "OldBones" => 2.2f, "Rubble" => 3, _ => 0 };
+        public DecorSpawn(string model, Vector3 position, float size, float turn) { Model = model; Position = position; Size = size; Turn = turn; } }
 
     /// <summary>A low causeway of sand between two islands. Line runs from shore to shore.</summary>
     public sealed class Bridge { public Island A, B; public readonly List<Vector2> Line = new(); public Vector2 Middle => Line[Line.Count / 2]; }
@@ -336,7 +338,7 @@ namespace HearthAndDominion
             // wolves live in the hills, away from every possible harbour
             var harbours = HearthSites(island); for (int k = 0; k < 40; k++) if (Spot(8, 5, 30, .6f, out var w) && !harbours.Exists(h => (h.Position - w).sqrMagnitude < 62 * 62)) { Herds.Add(new HerdSpawn(AnimalKind.Wolf, w, 2 + r.Next(2))); break; }
             if (Relics.Count < 5 && Spot(5, 3, 24, .4f, out var holy)) { Relics.Add(holy); taken.Add((holy, 4.5f)); }
-            PlaceForests(island, taken, harbours);
+            PlaceForests(island, taken, harbours); PlaceRemains(island, taken, harbours);
         }
 
         // ---------- forests and undergrowth ----------
@@ -374,6 +376,26 @@ namespace HearthAndDominion
                     if (what == null || harbour < 17 || !Open(q, what == "RockLarge" ? 3.5f : 1.2f)) continue; Decor.Add(new DecorSpawn(what, q, size, turn));
                 }
             }
+        }
+
+        // ---------- what others left behind ----------
+        /// <summary>Ruins, graves, standing stones, wrecks and dead trees: only to look at, a building may replace them. They have dice of their own, so that nothing else on the island depends on them.</summary>
+        void PlaceRemains(Island island, List<(Vector3 p, float r)> taken, List<HearthSite> harbours)
+        {
+            var r = new System.Random(island.Seed * 13 + 5); var c = new Vector3(island.Center.x, 0, island.Center.y); var kept = new List<(Vector3 p, float r)>(taken); var trees = new List<Vector3>(); foreach (var n in Nodes) if (Game.Flat(n.Position, c) < island.Radius * 1.5f) { if (n.Kind == ResourceKind.Wood) trees.Add(n.Position); else kept.Add((n.Position, 2)); }
+            void Leave(string model, int count, float room, float low, float high, float uneven, bool shore = false)
+            {
+                float crown = room + (room < 2.5f ? .7f : 4), landing = room + (shore ? 20 : 29); for (int i = 0; i < 400 && count > 0; i++)
+                {
+                    float a = Range(r, 0, Mathf.PI * 2), d = Mathf.Sqrt((float)r.NextDouble()) * island.Radius * 1.2f, size = Range(r, .9f, 1.12f), turn = Range(r, 0, 360); var way = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); if (shore) for (d = island.Radius * 1.5f; d > 20 && HeightAt(c + way * d) < -.1f;) d -= 1.5f;
+                    var p = OnGround(c + way * d); if (p.y < low || p.y > high || IslandAt(p, 9) != island || OnBridge(p, room + 3)) continue; bool good = true; for (int k = 0; k < 8 && good; k++) good = Mathf.Abs(HeightAt(p + Quaternion.Euler(0, k * 45, 0) * Vector3.forward * room) - p.y) < uneven;
+                    foreach (var h in harbours) good &= Game.Flat(h.Position, p) > landing; if (good) foreach (var t in trees) if ((t - p).sqrMagnitude < crown * crown) { good = false; break; } if (good) foreach (var t in kept) if ((t.p - p).sqrMagnitude < (t.r + room) * (t.r + room)) { good = false; break; } if (!good) continue;
+                    if (shore) turn = Quaternion.LookRotation(new Vector3(HeightAt(p.x, p.z - 5) - HeightAt(p.x, p.z + 5), 0, HeightAt(p.x + 5, p.z) - HeightAt(p.x - 5, p.z)) + Vector3.right * .001f).eulerAngles.y + Range(r, -22, 22); // wrecks lie along the beach
+                    Decor.Add(new DecorSpawn(model, p, size, turn)); kept.Add((p, room + 1)); count--;
+                }
+            }
+            var b = island.Biome; bool south = b is Biome.Mediterranean or Biome.Tropical; Leave("OldWreck", 2, 5.5f, -.5f, .8f, 2.6f, true); Leave("OldTemple", b == Biome.Mediterranean ? 2 : south ? 1 : 0, 5, 2.4f, 18, .7f); Leave("OldWall", south ? 1 : 2, 4.4f, 2.4f, 18, .7f); Leave("OldStones", b == Biome.Mediterranean ? 0 : b == Biome.Highland ? 2 : 1, 3.4f, 3, 26, .8f);
+            Leave("OldGraves", 1 + r.Next(2), 3.6f, 2.4f, 16, .5f); Leave("OldBattle", 2, 2.8f, 2, 20, .8f); Leave("OldCairn", 2, 1.6f, 9, 34, 1); Leave("OldBones", south ? 2 : 1, 3, 1.6f, 18, .6f); Leave("DeadTree", b == Biome.Tropical ? 5 : 8, 2.2f, 2, 24, 1.4f); Leave("DeadTree2", b == Biome.Tropical ? 4 : 8, 2.2f, 2, 24, 1.4f); Leave("DeadPine", south ? 2 : 12, 1.6f, 2, 34, 1.6f);
         }
 
         void PlaceStarts(System.Random r)

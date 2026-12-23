@@ -135,7 +135,14 @@ def _whole(fn): # a primitive is one piece, also when it is made of others
     return f
 for _n in ('loft', 'box', 'cyl', 'lathe', 'ico', 'beam', 'gable', 'hip', 'poly'): setattr(Geo, _n, _whole(getattr(Geo, _n)))
 
+AGE = 0. # how much wind and weather have done to the paint of everything that is made from now on: 0 new, 1 for the game
+def aged(c, lit, k):
+    """Takes the shine off white walls, gold and straw and some colour off the rest. Leaves alone what glows and what takes the colour of an owner."""
+    s = np.where(c <= .0031308, c*12.92, 1.055*np.maximum(c, 1e-6)**(1/2.4)-.055); v = s.max(1, keepdims=True); s = (v+(s-v)*(1-.24*k))*(1-k*(.05+.17*smooth(.55, .95, v))); new = np.where(s <= .04045, s/12.92, ((s+.055)/1.055)**2.4)
+    r = np.maximum(c[:, 0], 1e-6); keep = lit | ((c[:, 0] > .2) & (c[:, 1]/r < .16) & (c[:, 2]/r < .16)); return np.where(keep[:, None], c, new)
+
 def _attrs(me, loopcol, a):
+    if AGE: loopcol = aged(loopcol.astype('f8'), np.repeat(a[:, 0] > 0, [p.loop_total for p in me.polygons]), AGE)
     ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER'); ca.data.foreach_set('color', np.c_[loopcol, np.ones(len(loopcol), 'f')].astype('f').ravel())
     for i, k in enumerate(('emit', 'metal', 'trans')):
         me.attributes.new(k, 'FLOAT', 'FACE').data.foreach_set('value', a[:, i].astype('f'))

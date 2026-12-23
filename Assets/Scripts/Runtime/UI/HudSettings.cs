@@ -1,6 +1,8 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 
 namespace HearthAndDominion
@@ -17,8 +19,15 @@ namespace HearthAndDominion
             Slide(sheet, "Sounds", "sounds", () => Settings.Sounds, v => Settings.Sounds = v); Slide(sheet, "Voices", "voices", () => Settings.Voices, v => { Settings.Voices = v; Sounds.Sample(); });
             Text(sheet, "heading", "Camera and mouse"); Slide(sheet, "Camera speed", "camera-speed", () => Settings.CameraSpeed, v => Settings.CameraSpeed = v); Switch(sheet, "Move at the screen edge", () => Settings.EdgeScroll, v => Settings.EdgeScroll = v); Switch(sheet, "Keep the mouse in the window", () => Settings.LockPointer, v => Settings.LockPointer = v);
             Text(sheet, "heading", "Saved games"); Switch(sheet, "Save every 5 minutes", () => Settings.Autosave, v => Settings.Autosave = v);
-            Text(sheet, "heading", "Display"); Switch(sheet, "Technical figures (F3)", () => Settings.Debug, v => Settings.Debug = v);
+            Text(sheet, "heading", "Display"); Slide(sheet, "Brightness", "brightness", () => Settings.Brightness, v => Settings.Brightness = v); settingRows.Add(Brighten); Switch(sheet, "Technical figures (F3)", () => Settings.Debug, v => Settings.Debug = v);
             var buttons = Box(sheet, "buttons"); Press(buttons, "big", "Done", () => ShowSettings(false)); Press(buttons, "big quiet", "Reset", Settings.Reset); Show(settings, false); Settings.Changed += RefreshSettings; RefreshSettings();
+        }
+        ColorAdjustments tones; float exposure; public float Exposure => tones ? tones.postExposure.value : 0;
+        /// <summary>Screens differ. The middle of the bar is the picture as it was made.</summary>
+        void Brighten()
+        {
+            if (!tones) { var look = FindAnyObjectByType<Volume>(); if (!look || !look.profile.TryGet(out tones)) return; exposure = tones.postExposure.value; }
+            tones.postExposure.value = exposure + (Settings.Brightness - .5f) * 1.8f;
         }
         void RefreshSettings() { foreach (var r in settingRows) r(); }
         bool fromPause;

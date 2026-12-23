@@ -202,7 +202,7 @@ def g_castle(g):
         with g.at(0, 0, 7.5, rz=PI/2): g.gable(10.4, 6.8, 5.6, TEAM, (0, 0, 0), .55, STONE[1], .3)
         arch_win(g, 0, -5.25, 8., 1.1, 2.6); door(g, 0, -5.22, .2, 1.7, 2.8); [dormer2(g, s, y) for s in (-1, 1) for y in (-2.6, 1.2)]; [g.box(.8, .8, 3.4, BRICK[0], (1.4, y, 11.)) for y in (-3.4, 3.6)]; SMOKE.append((-4., 7.2, 14.8))
     with g.at(6.2, -3.6, 0): fach(g, 5.4, 4.6, 2, (0, 0, 0), PI/2, fh=2.6, front_door=0., pitch=.95, chim=1.2)
-    with g.at(-2.2, -4.6, 0): g.cyl(1.1, 1.05, .9, 9, STONE[0], (0, 0, 0)); g.cyl(.8, .8, .1, 9, '#4aa8c4', (0, 0, .85)); [g.beam((s*.95, 0, .8), (s*.95, 0, 2.4), .08, TIM) for s in (-1, 1)]; g.hip(2.2, 1.6, .9, TEAM, (0, 0, 2.4), .2)
+    with g.at(-2.2, -4.6, 0): g.cyl(1.1, 1.05, .9, 9, STONE[0], (0, 0, 0)); g.cyl(.8, .8, .1, 9, '#567f8c', (0, 0, .85)); [g.beam((s*.95, 0, .8), (s*.95, 0, 2.4), .08, TIM) for s in (-1, 1)]; g.hip(2.2, 1.6, .9, TEAM, (0, 0, 2.4), .2)
     [spruce(g, x, y, .1, q) for x, y, q in ((-8.4, -4.4, .9), (-8.2, -7.4, .7), (8.4, 7.6, .8))]; rack(g, 3.4, -7.6, .15, 0, 4); dummy(g, .9, -6.8, .15); hay(g, 8.2, -7.6, .1, .7); barrel(g, 6.4, -7.8, .15, 1.1); crate(g, 7., 1., .15, 1.1, .3)
 def _c4(g, r, w, z):
     with g.at(rz=r*PI/2): [g.box(.45, .6, .8, STONE[1], (x, -w/2-.05, z), .8) for x in (-2.4, -1.2, 0, 1.2, 2.4)]
@@ -241,7 +241,7 @@ def h_wallof(look):
             for s in (-1, 1):
                 q = 0 if s < 0 else PI; [torch(g, x, s*1.44, 3.1, q) for x in (-1.1, 1.1)]
                 for i in range(7): t = i/6; g.ico(g.r.uniform(.3, .5)*(1.2-t*.5), g.r.choice(('#7d9a4c', '#93ad5c', '#6b8742')), (s*(1.7+.4*math.sin(i*2.1)), s*(1.62-.12*t), .2+t*2.9), (1.15, .42, 1), .16, 1, '#50682f')
-                for i in range(5): g.ico(.12, '#c94f8a', (s*(1.7+g.r.uniform(-.5, .5)), s*1.85, .6+i*.6), sub=0)
+                for i in range(5): g.ico(.12, '#8a4a63', (s*(1.7+g.r.uniform(-.5, .5)), s*1.85, .6+i*.6), sub=0)
     return f
 def round_shield(g, x, y, z, r=.6, rz=0):
     with g.at(x, y, z, rz=rz, rx=PI/2):

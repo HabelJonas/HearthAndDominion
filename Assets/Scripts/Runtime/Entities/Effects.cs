@@ -66,15 +66,23 @@ namespace HearthAndDominion
         // ---------- sinking ships and collapsing buildings ----------
         readonly List<(Transform body, float age, float speed, float tilt, GameObject rubble)> sinking = new();
         public void Sink(Transform ship) { ship.SetParent(transform, true); sinking.Add((ship, 0, 1.6f, 9, null)); Burst(ship.position + Vector3.up * 3, new Color(.85f, .95f, 1), 26, 8); }
-        readonly List<(Transform house, Renderer[] walls, GameObject rubble, float age)> ruins = new(); MaterialPropertyBlock ruin; static readonly int RuinId = Shader.PropertyToID("_Ruin");
+        const float RubbleStays = 150; readonly List<(Transform house, Renderer[] walls, GameObject rubble, float age)> ruins = new(); MaterialPropertyBlock ruin; static readonly int RuinId = Shader.PropertyToID("_Ruin");
         /// <summary>The building breaks apart into its stones and beams, and only rubble is left.</summary>
         public void Collapse(Transform house, Transform model, GameObject rubble, float wide) { house.SetParent(transform, true); foreach (Transform c in house) if (c != model) Destroy(c.gameObject); ruins.Add((house, model.GetComponentsInChildren<Renderer>(), rubble, 0)); Dust(house.position + Vector3.up, wide * .8f, 26, wide * .55f); Burst(house.position + Vector3.up * 3, new Color(.8f, .75f, .68f), 30, 10); }
+        /// <summary>A new house is built where the rubble lies.</summary>
+        public void Tidy(System.Predicate<Vector3> inTheWay) { foreach (var r in ruins) if (r.rubble && inTheWay(r.rubble.transform.position)) Destroy(r.rubble); }
+        /// <summary>What has fallen smoulders for a while.</summary>
+        void Smoulder(Transform rubble, float age, float dt)
+        {
+            if (age is < 3 or > 100 || Random.value > dt * 1.3f * (1.1f - age / 100) || !Game.Current.Fog.IsVisible(rubble.position)) return; var d = Random.insideUnitSphere * 2.2f; float dark = Random.Range(.20f, .36f);
+            Clouds.Add(rubble.TransformPoint(new Vector3(d.x, .5f, d.z)), new Vector3(.9f, Random.Range(1.3f, 2.1f), .3f), .5f, 2.7f, Random.Range(3.5f, 5.5f), new Color(dark * 1.04f, dark, dark * .97f), .55f, .25f);
+        }
         void MoveRuins(float dt)
         {
             ruin ??= new MaterialPropertyBlock(); for (int i = ruins.Count - 1; i >= 0; i--)
             {
-                var (house, walls, rubble, age) = ruins[i]; age += dt; if (house) { foreach (var w in walls) if (w) { w.GetPropertyBlock(ruin); ruin.SetFloat(RuinId, age); w.SetPropertyBlock(ruin); } if (age > 5.2f) { Destroy(house.gameObject); house = null; } } if (rubble) { float s = Mathf.SmoothStep(0, 1, (age - .5f) / 1.2f); if (age < 2) rubble.transform.localScale = new Vector3(rubble.transform.localScale.x, Mathf.Max(.01f, s * 1.2f), rubble.transform.localScale.z); if (age > 40) rubble.transform.position += Vector3.down * dt * .3f; }
-                ruins[i] = (house, walls, rubble, age); if (age < 50) continue; if (rubble) Destroy(rubble); ruins.RemoveAt(i);
+                var (house, walls, rubble, age) = ruins[i]; age += dt; if (house) { foreach (var w in walls) if (w) { w.GetPropertyBlock(ruin); ruin.SetFloat(RuinId, age); w.SetPropertyBlock(ruin); } if (age > 5.2f) { Destroy(house.gameObject); house = null; } } if (rubble) { float s = Mathf.SmoothStep(0, 1, (age - .5f) / 1.2f); if (age < 2) rubble.transform.localScale = new Vector3(rubble.transform.localScale.x, Mathf.Max(.01f, s * 1.2f), rubble.transform.localScale.z); if (age > RubbleStays) rubble.transform.position += Vector3.down * dt * .3f; Smoulder(rubble.transform, age, dt); }
+                ruins[i] = (house, walls, rubble, age); if (rubble && age < RubbleStays + 10 || age < 6) continue; if (rubble) Destroy(rubble); ruins.RemoveAt(i);
             }
         }
         void MoveSinking(float dt)
@@ -94,8 +102,9 @@ namespace HearthAndDominion
             for (int i = tossed.Count - 1; i >= 0; i--) { var (g, a, b, age, length) = tossed[i]; age += dt; float k = Mathf.Clamp01(age / length); g.position = Vector3.Lerp(a, b, k) + Vector3.up * (Vector3.Distance(a, b) * .9f * k * (1 - k)); g.Rotate(60 * dt, 140 * dt, 0); tossed[i] = (g, a, b, age, length); if (k < 1) continue; Burst(b, new Color(.86f, .78f, .62f), 4, 2.5f); Destroy(g.gameObject); tossed.RemoveAt(i); }
         }
 
-        /// <summary>Someone who has fallen lies there for a while.</summary>
-        public void Fell(Unit u) { var body = u.GiveBody(); u.Visual.SetParent(transform, true); if (body) body.Die(); else Destroy(u.Visual.gameObject); }
+        readonly Queue<Limbs> dead = new();
+        /// <summary>Someone who has fallen lies there for a while. After a great slaughter the first ones go earlier.</summary>
+        public void Fell(Unit u) { var body = u.GiveBody(); u.Visual.SetParent(transform, true); if (!body) { Destroy(u.Visual.gameObject); return; } body.Die(); dead.Enqueue(body); while (dead.Count > 60 || dead.Count > 0 && !dead.Peek()) { var first = dead.Dequeue(); if (first) first.GoUnder(); } }
 
         void Update()
         {

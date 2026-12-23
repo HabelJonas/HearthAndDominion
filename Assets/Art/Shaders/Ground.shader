@@ -50,7 +50,7 @@ Shader "HearthAndDominion/Ground"
                 float broad = HDNoise(q * .045), fine = HDNoise(q * .23), tiny = HDNoise(q * 1.1); float2 uv = HDMapUV(q);
                 half4 cover = SAMPLE_TEXTURE2D(_HDCoverTex, sampler_HDCoverTex, uv + (float2(fine, tiny) - .5) * .0016); half3 tint = SRGBToLinear(SAMPLE_TEXTURE2D(_HDTintTex, sampler_HDCoverTex, uv).rgb);
                 half4 g1 = Tex(_Grass, q / 9.5), g2 = Tex(_Grass, r / 23); half4 g = lerp(g1, g2, .38); half detail = lerp(1, dot(LinearToSRGB(g.rgb) * 2, .333), .75);
-                half3 grass = tint * detail * lerp(half3(.88, .95, .94), half3(1.10, 1.05, .92), broad);
+                half3 grass = tint * detail * lerp(half3(.80, .88, .90), half3(1.12, 1.04, .90), broad);
                 half4 sand = Tex(_Sand, r / 11), dirt = Tex(_Dirt, q / 6), d2 = Tex(_Dirt, r / 13);
 
                 half slope = 1 - n.y, wear = HDWear(q);
@@ -60,19 +60,19 @@ Shader "HearthAndDominion/Ground"
                 half rockAmount = smoothstep(.21, .33, slope - .16 * smoothstep(5, 2.2, p.y) + (fine - .5) * .06 + (tiny - .5) * .03);
 
                 half3 c = grass; half h = g.a * .8;
-                c = lerp(c, c * half3(1.36, 1.10, .74) + half3(.022, .013, 0), dry * .6); // straw and heath
-                half3 litter = lerp(half3(.115, .085, .045), half3(.21, .135, .06), d2.a) * lerp(.85, 1.2, tiny); litter = lerp(litter, half3(.07, .13, .035), smoothstep(.45, .75, HDNoise(q * .37 + 5)) * .7); c = lerp(c, litter, forest * .86); h = lerp(h, d2.a * .7, forest);
-                c = lerp(c, half3(.075, .10, .045) * lerp(.8, 1.3, g.a), wet * .75);
-                c = lerp(c, lerp(half3(.27, .25, .21), half3(.40, .37, .32), dirt.a) * lerp(.85, 1.15, tiny), gravel * .7); h = lerp(h, dirt.a, gravel * .7);
-                half3 beach = sand.rgb * half3(1.04, .98, .88) * lerp(.92, 1.08, HDNoise(float2(q.x * .35 + q.y * .1, q.y * .9))); c = lerp(c, beach, sandAmount); h = lerp(h, sand.a * .35, sandAmount);
-                half3 path = lerp(half3(.23, .15, .085), half3(.40, .29, .18), dirt.a); c = lerp(c, path * lerp(1, 1.2, sandAmount), dirtAmount * lerp(.92, .5, sandAmount)); h = lerp(h, dirt.a * .5, dirtAmount);
+                c = lerp(c, c * half3(1.22, 1.02, .78) + half3(.010, .006, .001), dry * .6); // straw and heath
+                half3 litter = lerp(half3(.080, .064, .043), half3(.150, .108, .066), d2.a) * lerp(.85, 1.2, tiny); litter = lerp(litter, half3(.050, .075, .032), smoothstep(.45, .75, HDNoise(q * .37 + 5)) * .7); c = lerp(c, litter, forest * .86); h = lerp(h, d2.a * .7, forest);
+                c = lerp(c, half3(.046, .056, .034) * lerp(.8, 1.3, g.a), wet * .8);
+                c = lerp(c, lerp(half3(.19, .184, .172), half3(.32, .310, .290), dirt.a) * lerp(.85, 1.15, tiny), gravel * .7); h = lerp(h, dirt.a, gravel * .7);
+                half3 beach = lerp(dot(sand.rgb, half3(.3, .59, .11)).xxx, sand.rgb, .40) * half3(.76, .75, .73) * lerp(.92, 1.08, HDNoise(float2(q.x * .35 + q.y * .1, q.y * .9))); c = lerp(c, beach, sandAmount); h = lerp(h, sand.a * .35, sandAmount);
+                half3 path = lerp(half3(.140, .102, .070), half3(.275, .212, .150), dirt.a); c = lerp(c, path * lerp(1, 1.2, sandAmount), dirtAmount * lerp(.92, .5, sandAmount)); h = lerp(h, dirt.a * .5, dirtAmount);
 
                 // cliffs: broad facets with layers of stone, moss on every ledge
                 float3 dx = ddx(p), dy = ddy(p); half3 facet = normalize(cross(dy, dx)); facet = facet.y < 0 ? -facet : facet; half3 cliff = normalize(lerp(n, facet, .72));
                 float strata = p.y * .62 + HDNoise(q * .06) * 3 + dot(facet.xz, float2(.7, .4)) * .6; half layer = HDNoise(float2(strata * 1.7, dot(q, float2(.03, .04)))), band = HDNoise(float2(strata * .5, dot(q, float2(.05, .02)) + 9));
-                half3 stone = lerp(half3(.25, .205, .165), half3(.47, .405, .33), layer * .42 + band * .58); stone *= lerp(.82, 1.16, HDNoise(p.xz * .3 + p.y * .4)); stone = lerp(stone, half3(.30, .33, .36), smoothstep(20, 34, p.y) * .5);
+                half3 stone = lerp(half3(.165, .156, .150), half3(.37, .348, .322), layer * .42 + band * .58); stone *= lerp(.82, 1.16, HDNoise(p.xz * .3 + p.y * .4)); stone = lerp(stone, half3(.17, .185, .20), smoothstep(20, 34, p.y) * .5);
                 stone = lerp(stone, grass * .9, smoothstep(.70, .88, n.y + (tiny - .5) * .22 + (fine - .5) * .12) * .75); c = lerp(c, stone, rockAmount); h = lerp(h, layer, rockAmount);
-                half snow = smoothstep(.35, .6, cover.b + (fine - .5) * .35) * high * smoothstep(.56, .36, slope + (tiny - .5) * .1 + (1 - facet.y) * .12); c = lerp(c, half3(.80, .87, .96), snow);
+                half snow = smoothstep(.35, .6, cover.b + (fine - .5) * .35) * high * smoothstep(.56, .36, slope + (tiny - .5) * .1 + (1 - facet.y) * .12); c = lerp(c, half3(.60, .645, .69), snow);
 
                 // the wet edge, and the sea bed below it
                 half under = smoothstep(.15, -.5, p.y); c *= lerp(half3(.60, .60, .62), 1, smoothstep(.02, .8, p.y + (fine - .5) * .35)); c = lerp(c, c * half3(.95, 1.02, 1) + .02, under);
@@ -81,7 +81,7 @@ Shader "HearthAndDominion/Ground"
                 float3 grad = sign(det) * (ddx(h) * cx + ddy(h) * cy) * _Relief * near * (1 - rockAmount); half3 bumped = normalize(max(abs(det), 1e-5) * n - clamp(grad, -abs(det) * .8, abs(det) * .8)); bumped = normalize(lerp(bumped, cliff, rockAmount));
 
                 HDSurface s = (HDSurface)0; s.albedo = c; s.normal = bumped; s.occlusion = lerp(1, .74 + .26 * saturate(h * 1.6), .7) * lerp(1, .8, forest * .7); s.wrap = .08; s.smoothness = max(wet * .55, (1 - smoothstep(0, .7, p.y)) * .5) * (1 - under); s.rim = .25;
-                half3 lit = HDShade(s, p, i.positionCS); lit += c * _MainLightColor.rgb * Caustics(q * .55) * smoothstep(-.15, -.9, p.y) * smoothstep(-9, -2, p.y) * .5; return half4(HDApplyFog(lit, p), 1);
+                half3 lit = HDShade(s, p, i.positionCS); lit += c * _MainLightColor.rgb * Caustics(q * .55) * smoothstep(-.15, -.9, p.y) * smoothstep(-9, -2, p.y) * .16; return half4(HDApplyFog(lit, p), 1);
             }
             ENDHLSL
         }

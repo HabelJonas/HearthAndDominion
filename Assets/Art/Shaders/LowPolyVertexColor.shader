@@ -88,6 +88,14 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
                 half hi = max(c.r, max(c.g, c.b)), lo = min(c.r, min(c.g, c.b)); half stone = smoothstep(.30, .16, (hi - lo) / max(hi, .01)) * smoothstep(.07, .13, hi) * lerp(1, .35, smoothstep(.5, .7, hi)); if (up > .25 || stone <= 0) return c;
                 float r2 = p.y / .62, row2 = floor(r2), f2 = min(frac(r2), 1 - frac(r2)) * .62, a2 = u / 1.15 + HDHash(row2) * 3, s2 = floor(a2), g2 = min(frac(a2), 1 - frac(a2)) * 1.15; half tone2 = (HDHash(float2(row2, s2)) - .5) * .24, joint = 1 - smoothstep(.015, .05 + px, min(f2, g2)); return c * (1 + near * stone * (tone2 - joint * .22));
             }
+            // What years of rain and mud do to a building: no wall is clean, dirt runs down under the eaves, the foot is splashed, moss sits on the slopes.
+            half3 Weather(half3 c, float3 p, float2 root, float3 dx, float3 dy)
+            {
+                float3 m = normalize(cross(dy, dx)); float up = abs(m.y), u = dot(p, normalize(cross(float3(0, 1, 0), m) + 1e-5)); half wall = 1 - smoothstep(.2, .45, up), broad = HDNoise(p.xz * .19 + p.y * .23 + root * .37), fine = HDNoise(float2(u * .95 + root.x, p.y * .8 + p.x * .3));
+                c *= lerp(.74, 1.05, broad * .55 + fine * .45); half runs = smoothstep(.48, .82, HDNoise(float2(u * 2.1 + root.y, p.y * .17 + root.x))); c = lerp(c, c * half3(.55, .555, .54), runs * wall * .6);
+                half splash = smoothstep(1.9, .1, p.y + (fine - .5) * 1.8) * wall * smoothstep(-1.5, -.2, p.y); c = lerp(c, half3(.105, .083, .060) * (.65 + .7 * broad), splash * .6);
+                half moss = smoothstep(.5, .8, HDNoise(p.xz * .43 + root)) * smoothstep(.2, .5, up); return lerp(c, lerp(half3(.062, .074, .038), half3(.105, .098, .082), smoothstep(.93, .99, up)), moss * .4);
+            }
             // Large dark patches with ragged edges that grow together, and between them the paint loses its colour.
             half3 Soot(half3 c, float3 p)
             {
@@ -97,13 +105,14 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             Varyings Vert(Attributes v)
             {
                 Varyings o = (Varyings)0; o.place = float4(v.positionOS.xyz, v.spotY.x > .02 && v.spotY.y <= 0); UNITY_SETUP_INSTANCE_ID(v); UNITY_TRANSFER_INSTANCE_ID(v, o); Assemble(v); o.positionWS = WorldPosition(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS); o.normalWS = TransformObjectToWorldNormal(v.normalOS);
-                half3 base = SRGBToLinear(v.color.rgb); o.color = lerp(base, _TeamColor.rgb * saturate(base.r * 1.9), (1 - v.color.a) * _TeamAmount); return o;
+                half3 base = SRGBToLinear(v.color.rgb), team = _TeamColor.rgb; team = lerp(team, lerp(dot(team, half3(.2126, .7152, .0722)), team, .6) * .88, o.place.w); // roofs are slate and clay with a touch of the owner's colour, flags and people wear it openly
+                o.color = lerp(base, team * saturate(base.r * 1.9), (1 - v.color.a) * _TeamAmount); return o;
             }
             half4 Frag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i); half3 v = GetWorldSpaceNormalizeViewDir(i.positionWS), n = normalize(i.normalWS); n = dot(n, v) < 0 ? -n : n;
-                HDSurface s = (HDSurface)0; s.albedo = i.color * _Tint.rgb; float3 dx = ddx(i.place.xyz), dy = ddy(i.place.xyz); if (i.place.w > .99 && _Glow <= 0 && _Metallic < .2 && i.color.g < max(i.color.r, i.color.b) * 1.04) s.albedo = Masonry(s.albedo, i.place.xyz, dx, dy); if (_Char > 0) s.albedo = Soot(s.albedo, i.place.xyz); s.normal = n; s.occlusion = 1; s.wrap = .06 + _Translucency * .3; s.translucent = _Translucency; s.smoothness = _Smoothness; s.metallic = _Metallic; s.rim = .9;
-                half3 c = HDShade(s, i.positionWS, i.positionCS) + s.albedo * _Glow; return half4(HDApplyFog(c, i.positionWS), 1);
+                HDSurface s = (HDSurface)0; s.albedo = i.color * _Tint.rgb; float3 dx = ddx(i.place.xyz), dy = ddy(i.place.xyz); if (i.place.w > .99 && _Glow <= 0 && _Metallic < .2 && i.color.g < max(i.color.r, i.color.b) * 1.04) s.albedo = Masonry(s.albedo, i.place.xyz, dx, dy); if (i.place.w > .99 && _Glow <= 0) s.albedo = Weather(s.albedo, i.place.xyz, UNITY_MATRIX_M._m03_m23, dx, dy); if (_Char > 0) s.albedo = Soot(s.albedo, i.place.xyz); s.normal = n; s.occlusion = 1; s.wrap = .06 + _Translucency * .3; s.translucent = _Translucency; s.smoothness = _Smoothness; s.metallic = _Metallic; s.rim = .9;
+                half3 c = HDShade(s, i.positionWS, i.positionCS); if (_Glow > 0) { half warm = saturate((s.albedo.r - s.albedo.b) * 1.5); half3 light = s.albedo * lerp(1, half3(1, .7, .38), warm); light.g = lerp(light.g, min(light.g, light.r * .22), warm); c = c * .3 + light * _Glow; } return half4(HDApplyFog(c, i.positionWS), 1);
             }
             ENDHLSL
         }

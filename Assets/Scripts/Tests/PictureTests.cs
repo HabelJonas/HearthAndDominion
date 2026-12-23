@@ -44,6 +44,14 @@ namespace HearthAndDominion.Tests
             Debug.Log($"PLAYTEST {n}: {most} trees within 26 m, {game.Nodes.Count(k => k.Kind == ResourceKind.Wood)} trees on the map, {map.Decor.Count} plants and stones"); yield return Shot(n + "-1-forest", rig, wood, 25, 85); yield return Shot(n + "-2-shore", rig, shore, 20, 75); yield return Shot(n + "-3-island", rig, c, 25, 210); yield return Shot(n + "-4-close", rig, Vector3.Lerp(wood, shore, .3f), 60, 38);
         }
 
+        /// <summary>What others left behind, each from close up, and crows where many have died.</summary>
+        [UnityTest, Timeout(120000)]
+        public IEnumerator Remains()
+        {
+            yield return Settled(3); Find(); controls.Select(); foreach (var model in new[] { "OldWall", "OldTemple", "OldGraves", "OldStones", "OldWreck", "OldBattle", "OldCairn", "OldBones" }) { var d = game.Map.Decor.Where(x => x.Model == model).OrderBy(x => game.Map.Nodes.Count(n => n.Kind == ResourceKind.Wood && Game.Flat(n.Position, x.Position) < 26)).First(); yield return Shot("old-" + model.Substring(3).ToLowerInvariant(), rig, d.Position, d.Turn + 160, 34); }
+            var at = Field(Me, 14, 60); rig.Look(20, 40); rig.Focus(at, true); for (int i = 0; i < 12; i++) Make<Soldier>(i % 2 == 0 ? Foe : Me, UnitKind.Spearman, at + Quaternion.Euler(0, i * 77, 0) * Vector3.forward * (2 + i * .5f)).Hurt(1e6f, null); game.Tick(.1f); Time.timeScale = 4; for (float until = Time.time + 24; Time.time < until && game.Crows.Around(at, 14, out _, true) < 5;) yield return null; Time.timeScale = 1; yield return Shot("old-crows", rig, at, 20, 34);
+        }
+
         /// <summary>Every movement as a strip of eight moments, to judge the poses. Rows float in the air in front of a plain background.</summary>
         [UnityTest]
         public IEnumerator Movements([Values(0, 1, 2, 3, 4, 5, 6, 7)] int page)

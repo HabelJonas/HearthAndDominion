@@ -28,8 +28,8 @@ namespace HearthAndDominion
         void RefreshAge()
         {
             var me = Game.Human; age.text = Balance.AgeName(me.Age); bool last = me.NextAge == me.Age; var work = me.LandmarkInWork; bool lit = me.Home && me.Home.Complete; var first = last ? default : me.LandmarksFor(me.NextAge).First(); var missing = last ? new List<string>() : Missing(me, first); string next = Balance.Roman(me.NextAge); bool ready = lit && !last && !work && missing.Count == 0;
-            ageText.text = work ? $"Age {Balance.Roman(work.Info.Age)}: {work.Title} {work.Progress * 100:0}%" : last ? "V of V, the last age" : !lit ? $"I of V, {me.Civ.Name}" : ready ? $"Ready for age {next}! Point here" : $"For age {next}: {string.Join(", ", missing.Take(2))}{(missing.Count > 2 ? " ..." : "")}"; ageBox.EnableInClassList("ready", ready);
-            if (ready && announced != me.NextAge) { announced = me.NextAge; Toast($"You can reach the {Balance.AgeName(me.NextAge)}! Point at the age at the top and choose a landmark."); }
+            ageText.text = work ? $"Age {Balance.Roman(work.Info.Age)}: {work.Title} {work.Progress * 100:0}%" : last ? "V of V, the last age" : !lit ? $"I of V, {me.Civ.Name}" : ready ? $"Ready for age {next}. Point here" : $"For age {next}: {string.Join(", ", missing.Take(2))}{(missing.Count > 2 ? " ..." : "")}"; ageBox.EnableInClassList("ready", ready);
+            if (ready && announced != me.NextAge) { announced = me.NextAge; Toast($"The {Balance.AgeName(me.NextAge)} is within reach. Point at the age at the top and choose a landmark."); }
             if (!Visible(agePanel)) return; if (shownAge != me.Age) { shownAge = me.Age; BuildNeeds(me, last); }
             if (last) { ageNext.text = "Dominion Age (V of V)"; ageHow.text = $"You have reached the last age. Destroy {Rival}'s Hearth and all landmarks to win."; return; }
             ageNext.text = $"Next: {Balance.AgeName(me.NextAge)} ({next} of V)";

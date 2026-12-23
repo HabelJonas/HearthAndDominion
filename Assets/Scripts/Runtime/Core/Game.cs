@@ -40,7 +40,7 @@ namespace HearthAndDominion
         public event Action Ended;
         public Player Winner { get; private set; }
         public readonly List<Flotsam> Flotsam = new();
-        public Effects Effects { get; private set; }
+        public Effects Effects { get; private set; } public Crows Crows { get; private set; }
         readonly List<ResourceNode> living = new(); // saplings
         [Unsaved] readonly List<Deck> decks = new(); Dice random; float flotsamTimer;
         public event Action Started;
@@ -67,7 +67,7 @@ namespace HearthAndDominion
             foreach (var n in Map.Nodes) AddNode(n);
             foreach (var h in Map.Herds) Herds.Add(new Herd(this, h.Kind, h.Position, h.Count));
             foreach (var r in Map.Relics) AddRelic(r);
-            foreach (var d in Map.Decor) AddDecor(new DecorSpawn(d.Model, d.Position - Vector3.up * (d.Model.StartsWith("Rock") ? .25f : .06f), d.Size, d.Turn));
+            foreach (var d in Map.Decor) AddDecor(new DecorSpawn(d.Model, d.Position - Vector3.up * (d.Model.StartsWith("Rock") ? .25f : d.Model.StartsWith("Old") ? .12f : .06f), d.Size, d.Turn));
             for (int i = 0; i < 2; i++)
             {
                 var ship = (Ship)SpawnUnit(Players[i], UnitKind.Hearthbearer, Map.Starts[i]); Players[i].Ship = ship;
@@ -80,7 +80,7 @@ namespace HearthAndDominion
         /// <summary>The land, the sea and the peoples, still without anything that lives.</summary>
         void Build()
         {
-            eyes[0] = new FogOfWar(Seat == 0); if (Setup.Versus || Seat == 1) eyes[1] = new FogOfWar(Seat == 1); World = new GameObject("World").AddComponent<WorldView>(); World.transform.SetParent(transform, false); World.Build(Map, Assets); Effects = new GameObject("Effects").AddComponent<Effects>(); Effects.transform.SetParent(transform, false); Effects.Setup(Assets.Paint, Assets.Cloud); Effects.Glow = Assets.Bars;
+            eyes[0] = new FogOfWar(Seat == 0); if (Setup.Versus || Seat == 1) eyes[1] = new FogOfWar(Seat == 1); World = new GameObject("World").AddComponent<WorldView>(); World.transform.SetParent(transform, false); World.Build(Map, Assets); Effects = new GameObject("Effects").AddComponent<Effects>(); Effects.transform.SetParent(transform, false); Effects.Setup(Assets.Paint, Assets.Cloud); Effects.Glow = Assets.Bars; Crows = new GameObject("Crows").AddComponent<Crows>(); Crows.transform.SetParent(transform, false); Crows.Setup(this);
             Players.Add(new Player(this, 0, "You", new Color(.09f, .27f, .58f), true, Civilization.Of(Setup.Human))); Players.Add(new Player(this, 1, "Rival", new Color(.66f, .09f, .06f), Setup.Versus, Civilization.Of(Setup.Rival))); Wild = new Player(this, 2, "Wild", Color.gray, false, null);
             nature = new GameObject("Nature").transform; nature.SetParent(transform, false); if (Session.Current) Session.Current.Introduce(this);
         }
@@ -99,7 +99,10 @@ namespace HearthAndDominion
         }
 
         /// <summary>Something to look at that a building may replace.</summary>
-        public void AddDecor(DecorSpawn d) { Echo?.Born(d); decor.Add((d, World.Forest.Add(d.Model, d.Position, d.Size, d.Turn, d.Model is "Rock" or "RockLarge" or "Bush" or "BushDry" or "Log" or "Stump"))); }
+        /// <summary>What only stands there to be looked at.</summary>
+        public IEnumerable<DecorSpawn> Scenery { get { foreach (var d in decor) yield return d.what; } }
+        void ClearScenery(Predicate<DecorSpawn> inTheWay) { for (int i = decor.Count - 1; i >= 0; i--) if (inTheWay(decor[i].what)) { World.Forest.Remove(decor[i].handle); Crows.Leave(decor[i].what.Position); decor.RemoveAt(i); } Effects.Tidy(p => inTheWay(new DecorSpawn("Rubble", p, 1, 0))); }
+        public void AddDecor(DecorSpawn d) { Echo?.Born(d); decor.Add((d, World.Forest.Add(d.Model, d.Position, d.Size, d.Turn, d.Model is "Rock" or "RockLarge" or "Bush" or "BushDry" or "Log" or "Stump" || d.Model.StartsWith("Old") || d.Model.StartsWith("Dead")))); }
         Relic AddRelic(Vector3 at) { var relic = new GameObject("Relic").AddComponent<Relic>(); relic.transform.SetParent(transform, false); relic.Setup(this, at); Relics.Add(relic); return relic; }
 
         public ResourceNode AddCarcass(Animal a) { var node = AddCarcass(new NodeSpawn(a.Info.Model, ResourceKind.Food, a.transform.position, a.Meat), (a.Info.Scale, a.transform.eulerAngles.y), a.GiveBody()); node.SetShown(Fog.IsExplored(a.transform.position)); return node; }
@@ -169,7 +172,7 @@ namespace HearthAndDominion
             foreach (var p in Players)
             {
                 if (p.Defeated || Winner != null) continue; if (p.Home) p.Founded = true; bool alive = p.Home || p.Buildings.Any(b => b.Kind == BuildingKind.Hearth || b.Info.Landmark) || (!p.Founded && p.Ships.Any(s => s.Kind == UnitKind.Hearthbearer)); if (alive) continue;
-                p.Defeated = true; Winner = Players.First(o => o != p); foreach (var o in Players) Notify(o, o == p ? "Your last fire has gone out." : $"{p.Person ?? "The rival"}'s last fire has gone out. The sea is yours!"); Echo?.End(Winner); Ended?.Invoke();
+                p.Defeated = true; Winner = Players.First(o => o != p); foreach (var o in Players) Notify(o, o == p ? "Your last fire has gone out." : $"{p.Person ?? "The rival"}'s last fire has gone out. The sea is yours."); Echo?.End(Winner); Ended?.Invoke();
             }
         }
 
@@ -188,11 +191,11 @@ namespace HearthAndDominion
         public void Spread(Player about, string what) { foreach (var p in Players) if (p != about) Notify(p, about.Called + what); }
         public void AgeReached(Player p)
         {
-            bool fire = p.Age == Age.Stronghold; Notify(p, $"You reached the {Balance.AgeName(p.Age)}!{(fire ? " Your archers now set buildings on fire." : "")}"); Spread(p, $" has reached the {Balance.AgeName(p.Age)}.{(fire ? " Their archers can set buildings on fire now, so keep wells and villagers near your houses." : "")}"); AgeUp?.Invoke(p);
+            bool fire = p.Age == Age.Stronghold; Notify(p, $"The {Balance.AgeName(p.Age)} has begun.{(fire ? " Your archers now set buildings on fire." : "")}"); Spread(p, $" has reached the {Balance.AgeName(p.Age)}.{(fire ? " Their archers can set buildings on fire now, so keep wells and villagers near your houses." : "")}"); AgeUp?.Invoke(p);
         }
         public void Finished(Building b)
         {
-            if (b.Kind == BuildingKind.Hearth) Notify(b.Owner, "Your Hearth is lit. Create villagers to start your settlement!"); else if (!b.Info.Closes || b.Info.Part == WallPart.Gate) Notify(b.Owner, $"{b.Title} finished."); else if (!b.Owner.Buildings.Any(o => o.Info.Closes && !o.Complete)) Notify(b.Owner, "Your walls are finished.");
+            if (b.Kind == BuildingKind.Hearth) Notify(b.Owner, "Your Hearth is lit. Create villagers, for hunger will not wait."); else if (!b.Info.Closes || b.Info.Part == WallPart.Gate) Notify(b.Owner, $"{b.Title} finished."); else if (!b.Owner.Buildings.Any(o => o.Info.Closes && !o.Complete)) Notify(b.Owner, "Your walls are finished.");
             if (b.Info.Landmark) { Spread(b.Owner, $" has completed the {b.Title}."); b.Owner.Reach(b.Info.Age); }
         }
         public void Trained(Building at, Unit u) { if (u is not Villager) Notify(at.Owner, $"{u.Title} ready."); }
@@ -263,7 +266,7 @@ namespace HearthAndDominion
         {
             var info = Balance.Buildings[kind]; bool hearth = kind == BuildingKind.Hearth; float pad = hearth ? 15 : kind == BuildingKind.FisherHut ? 3.6f : kind == BuildingKind.Dock ? 5.5f : Mathf.Max(info.Foot.x, info.Foot.y) + 1.6f, room = hearth ? 18 : info.Radius + 1.5f; p.y = level; var foot = new Footprint(p, rotation, info, true);
             for (int i = Nodes.Count - 1; i >= 0; i--) if (Nodes[i] is { } n && !n.Owner && (Flat(n.Position, p) < room && (hearth || n.Kind == ResourceKind.Wood || n.IsCarcass) || !Balance.AtShore(kind) && foot.Distance(n.Position) < n.Radius + 1.4f)) n.Remove();
-            for (int i = decor.Count - 1; i >= 0; i--) if (Flat(decor[i].what.Position, p) < room + 1) { World.Forest.Remove(decor[i].handle); decor.RemoveAt(i); }
+            ClearScenery(d => Flat(d.Position, p) < room + 1 + d.Room);
             Map.Flatten(p, pad, level); World.Rebuild(p, pad * 1.5f); World.Paths.Yard(p, hearth ? 13 : info.Radius * .95f);
             foreach (var n in Nodes) if (!n.Owner && Flat(n.Position, p) < pad * 1.6f) n.Settle();
             var b = Spawn<Building>(info.Name, player, p); b.transform.rotation = rotation; b.Setup(kind); b.Block(true); MakeRoom(b); Echo?.Born(b, level); return b;

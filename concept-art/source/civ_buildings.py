@@ -47,7 +47,7 @@ def forge(g, x, y, z=0, stone=STONE):
     with g.mat(emit=1.7): g.box(1.3, .8, .25, '#ff9a3c', (x, y-.35, z+1.1))
 def trough(g, x, y, z=0, rz=0):
     with g.at(x, y, z, rz=rz):
-        g.box(2.6, .8, .7, '#8a6238', (0, 0, 0), 1.06); g.box(2.3, .55, .1, '#58b8d0', (0, 0, .62))
+        g.box(2.6, .8, .7, '#8a6238', (0, 0, 0), 1.06); g.box(2.3, .55, .1, '#5f8994', (0, 0, .62))
 def hay(g, x, y, z=0, s=1.): g.ico(1.1*s, '#dfb84e', (x, y, z+.4*s), (1.1, 1, .85), .12, 1, '#b08c34')
 def fence(g, pts, h=1.2, c='#8a6238'):
     for a, b in zip(pts, pts[1:]):
@@ -198,7 +198,7 @@ def g_hearth3(g):
     for q in ((1.6, -6.6, 1.2, .4), (3, -7.4, 1., .1)): crate(g, *q[:2], .2, *q[2:])
 def g_house1(g): slab(g, 8, 7, '#a08a68', h=.05); fach(g, 6.6, 5.2, 1, (0, .3, 0), stone=False, fh=2.6, chim=1.9, front_door=-.9, over=.8); [g.beam((3.9, -1.6+.36*i, .25+.34*k), (3.9, -1.2+.36*i, .25+.34*k), .16, '#b07c44', 6) for k in range(3) for i in range(7-k)]; barrel(g, -3.6, -2.6, .05, .9)
 def g_house2(g):
-    slab(g, 8, 7, STONE[1], h=.1); fach(g, 6.8, 5.4, 2, (0, .3, 0), chim=1.9, front_door=-.9, fh=2.6); dormer(g, 1.2, -1.75, 7.35, 1.5); g.box(1.8, .5, .35, TIM, (1.5, -2.95, 3.6)); [g.ico(.24, ('#e05a7a', '#f2c14a')[i % 2], (.9+i*.4, -3., 4.05), sub=0) for i in range(4)]; barrel(g, -3.6, -2.6, .1, .9); g.box(.5, .1, .9, TEAM, (-2.7, -3.2, 2.7))
+    slab(g, 8, 7, STONE[1], h=.1); fach(g, 6.8, 5.4, 2, (0, .3, 0), chim=1.9, front_door=-.9, fh=2.6); dormer(g, 1.2, -1.75, 7.35, 1.5); g.box(1.8, .5, .35, TIM, (1.5, -2.95, 3.6)); [g.ico(.24, ('#9a4a4c', '#a88a4c')[i % 2], (.9+i*.4, -3., 4.05), sub=0) for i in range(4)]; barrel(g, -3.6, -2.6, .1, .9); g.box(.5, .1, .9, TEAM, (-2.7, -3.2, 2.7))
 def g_well(g):
     ring(g); tim = '#6b4a30'
     for s in (-1, 1): g.box(.28, .28, 3.1, tim, (s*1.62, 0, 1.3)); g.beam((s*1.62, 0, 3.4), (s*.9, 0, 4.2), .09, tim)
@@ -498,7 +498,7 @@ def ring(g, c=STONE):
 def pail(g, x, y, z, s=1.):
     with g.at(x, y, z, sc=s):
         g.cyl(.3, .4, .62, 9, '#a87a4c', cap=False); g.cyl(.37, .39, .08, 9, '#4a4f55', (0, 0, .14), cap=False); g.cyl(.4, .41, .08, 9, '#4a4f55', (0, 0, .46), cap=False)
-        with g.mat(emit=.2): g.cyl(.37, .37, .05, 9, '#4cc4e0', (0, 0, .5))
+        g.cyl(.37, .37, .05, 9, '#5b8793', (0, 0, .5))
 def beds(g, a, b, c):
     g.box(17, 14, 3.2, '#8a6238', (0, 0, -3), .99)
     for i in range(8):

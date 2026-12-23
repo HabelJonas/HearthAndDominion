@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    /// <summary>Started with "-benchmark": two computers play up to a big town, then the frame rate is measured at several places, and the game closes. Silent, and the settings of the player stay as they are.</summary>
+    /// <summary>Started with "-benchmark": two computers play up to a big town, then the frame rate is measured at several places, and the game closes. Silent, and the settings of the player stay as they are. With "-match file" the town is kept in that file and used again by later runs, so that two versions of the game can be compared with the very same town.</summary>
     public sealed class Benchmark : MonoBehaviour
     {
         public static bool On { get; private set; }
@@ -21,14 +21,25 @@ namespace HearthAndDominion
         IEnumerator Start()
         {
             yield return null; yield return null; QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; var game = Game.Current; var rig = FindAnyObjectByType<RtsCamera>(); rig.enabled = false; // the pointer must not move the camera
+            var words = System.Environment.GetCommandLineArgs().ToList(); int at = words.IndexOf("-match"); string kept = at >= 0 && at + 1 < words.Count ? words[at + 1] : null; bool same = kept != null && System.IO.File.Exists(kept);
+            if (same)
+            {
+                Game.Pending = System.IO.File.ReadAllBytes(kept); UnityEngine.SceneManagement.SceneManager.LoadScene("Game"); yield return null; yield return null; game = Game.Current; if (!game || !game.Running) { Debug.LogError($"BENCHMARK loading failed: {Game.LoadProblem}"); Application.Quit(); yield break; }
+                rig = FindAnyObjectByType<RtsCamera>(); rig.enabled = false; yield return Town(game, rig); Debug.Log("BENCHMARK done"); Application.Quit(); yield break;
+            }
             yield return Measure("menu", 3); game.Begin(new MatchSetup { Seed = 5, Human = CivKind.Greeks, Rival = CivKind.Germans, ComputerControlsHuman = true }); yield return null; yield return Measure("start at sea", 4);
             game.enabled = false; yield return Skip(game, 8); game.enabled = true; rig.Focus(game.Human.Home.transform.position, true); yield return Measure("small town, 8 min", 4);
-            game.enabled = false; yield return Skip(game, 26); game.enabled = true; game.Fog.Revealed = true; rig.Look(20, 130); var home = game.Human.Home.transform.position;
+            game.enabled = false; yield return Skip(game, 26); game.enabled = true; if (kept != null) System.IO.File.WriteAllBytes(kept, game.Save());
+            yield return Town(game, rig); yield return LoadAgain(game); Debug.Log("BENCHMARK done"); Application.Quit();
+        }
+
+        static IEnumerator Town(Game game, RtsCamera rig)
+        {
+            game.Fog.Revealed = true; rig.Look(20, 130); var home = game.Human.Home.transform.position;
             rig.Focus(home, true); yield return Measure("big town, 26 min", 5); rig.Look(20, 60); rig.Focus(home, true); yield return Measure("big town, close", 5); rig.Look(20, rig.MaxDistance); rig.Focus(home, true); yield return Measure("big town, far away", 5);
             rig.Look(20, 130); rig.Focus(home, true); foreach (var b in game.Human.Buildings.Where(b => b.Complete && !b.IsWall).OrderBy(b => Game.Flat(b.transform.position, home)).Take(20).ToList()) b.Ignite(-1); yield return Measure("20 fires", 6);
             for (int i = 0; i < 3; i++) { var watch = System.Diagnostics.Stopwatch.StartNew(); int size = game.Save().Length; Debug.Log($"BENCHMARK saving {watch.Elapsed.TotalMilliseconds:0.0} ms, {size / 1024} KB"); yield return null; }
             rig.Look(20, 90); var wood = game.Nodes.Where(n => n.Kind == ResourceKind.Wood).OrderByDescending(n => game.Nodes.Count(o => o.Kind == ResourceKind.Wood && Game.Flat(o.Position, n.Position) < 25)).First(); rig.Focus(wood.Position, true); yield return Measure("deep forest", 5);
-            yield return LoadAgain(game); Debug.Log("BENCHMARK done"); Application.Quit();
         }
 
         /// <summary>The match goes through a real file and a new scene, in a folder of its own: the saves of the player stay as they are.</summary>

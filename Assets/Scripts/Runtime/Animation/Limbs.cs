@@ -34,11 +34,15 @@ namespace HearthAndDominion
 
         /// <summary>From here on the body moves by itself: it falls, lies there, and sinks into the ground unless it is needed.</summary>
         public void Die(bool stay = false, bool atOnce = false) { dying = atOnce ? 9 : 0; stays = stay; enabled = !atOnce; if (atOnce) Lie(); }
+        /// <summary>So many seconds the fallen lie on the field.</summary>
+        public const float Lies = 26;
+        /// <summary>There are too many, so this one goes now.</summary>
+        public void GoUnder() { if (dying >= 0) dying = Mathf.Max(dying, Lies); }
         void Lie() { Fall(9); Figure.Commit(); }
         void Update()
         {
             if (dying < 0) { enabled = false; return; } dying += Time.deltaTime; if (dying < 2) { Fall(dying); Figure.Commit(); return; } if (stays) { Lie(); enabled = false; return; }
-            if (dying > 6) transform.parent.position += Vector3.down * (Time.deltaTime * .45f); if (dying > 9) Destroy(transform.parent.gameObject);
+            if (dying > Lies) transform.parent.position += Vector3.down * (Time.deltaTime * .45f); if (dying > Lies + 3) Destroy(transform.parent.gameObject);
         }
 
         /// <summary>For pictures and tests: poses even when no camera looks, stops in one moment of falling, or jumps to one moment of a movement.</summary>

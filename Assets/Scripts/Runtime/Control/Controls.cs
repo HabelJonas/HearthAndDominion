@@ -26,7 +26,7 @@ namespace HearthAndDominion
         void Start()
         {
             view = Rig.GetComponent<Camera>(); Material Tint(Color c) { var m = new Material(Game.Assets.Overlay); m.SetColor("_Color", c); return m; }
-            good = Tint(new Color(.35f, 1, .45f, .5f)); bad = Tint(new Color(1, .25f, .2f, .5f)); ring = Tint(new Color(1, .93f, .7f, .85f)); enemyRing = Tint(new Color(1, .3f, .2f, .85f)); water = Tint(new Color(.42f, .8f, 1, .8f)); wet = Tint(new Color(.16f, .58f, 1, .4f)); dry = Tint(new Color(1, .55f, .12f, .36f)); nodeRing = Tint(new Color(.6f, .95f, 1, .8f));
+            good = Tint(new Color(.46f, .88f, .44f, .5f)); bad = Tint(new Color(.95f, .22f, .16f, .5f)); ring = Tint(new Color(.93f, .84f, .62f, .85f)); enemyRing = Tint(new Color(.92f, .24f, .16f, .85f)); water = Tint(new Color(.42f, .70f, .84f, .8f)); wet = Tint(new Color(.16f, .58f, 1, .4f)); dry = Tint(new Color(1, .55f, .12f, .36f)); nodeRing = Tint(new Color(.66f, .84f, .86f, .8f));
             marker = Disc("Order Marker", 1.2f, .45f, ring); marker.SetActive(false); rally = Disc("Rally Point", 1f, .7f, good).transform; rally.gameObject.SetActive(false);
             Game.Noting += Note; if (Game.Running) Begin(); else Game.Started += Begin;
         }

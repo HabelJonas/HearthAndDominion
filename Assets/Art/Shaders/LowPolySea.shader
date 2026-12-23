@@ -3,11 +3,11 @@ Shader "HearthAndDominion/Low Poly Sea"
 {
     Properties
     {
-        _Shallow ("Shallow", Color) = (.30, .78, .72, 1)
-        _Mid ("Mid", Color) = (.06, .47, .56, 1)
-        _Deep ("Deep", Color) = (.025, .19, .34, 1)
+        _Shallow ("Shallow", Color) = (.29, .40, .385, 1)
+        _Mid ("Mid", Color) = (.15, .265, .295, 1)
+        _Deep ("Deep", Color) = (.086, .172, .212, 1)
         _WaveHeight ("Wave Height", Range(0, 2)) = .55
-        _Clear ("Clearness", Range(.1, 3)) = 1
+        _Clear ("Clearness", Range(.1, 3)) = .55
         _Facets ("Facets", Range(0, 1)) = .35
     }
     SubShader
@@ -48,7 +48,7 @@ Shader "HearthAndDominion/Low Poly Sea"
 
                 float2 uv = i.screen.xy / i.screen.w; float self = i.screen.w; float2 bent = uv + n.xz * .035 * saturate(24 / self); float behind = LinearEyeDepth(SampleSceneDepth(bent), _ZBufferParams); if (behind < self) { bent = uv; behind = LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams); }
                 float hull = LinearEyeDepth(SampleSceneDepth(uv), _ZBufferParams) - self, bed = -HDHeight(q); float down = max(0, bed) * (.85 + .3 * HDNoise(q * .035)), thick = min((behind - self) * max(.35, v.y), down + 6);
-                half3 scene = SampleSceneColor(bent); half3 passes = exp(-max(0, thick) * half3(.52, .15, .11) / _Clear);
+                half3 scene = SampleSceneColor(bent); half3 passes = exp(-max(0, thick) * half3(.42, .235, .225) / _Clear);
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p), p, half4(1, 1, 1, 1)); half lit = sun.shadowAttenuation * (1 - .5 * HDClouds(q)); half3 light = sun.color * (saturate(dot(n, sun.direction)) * lit) + SampleSH(n);
                 half3 body = lerp(_Shallow.rgb, _Mid.rgb, smoothstep(.3, 5.5, down)); body = lerp(body, _Deep.rgb, smoothstep(4, 19, down)); body *= .9 + .2 * HDNoise(q * .017 + 3); half3 c = lerp(body * light * .82, scene, passes * smoothstep(16, 3, down));
@@ -64,7 +64,7 @@ Shader "HearthAndDominion/Low Poly Sea"
                 half wash = 1 - smoothstep(.03, .15 + .05 * tide, down + (grain - .5) * .16), veil = lace * smoothstep(1.35 + .35 * tide, .1, down) * .62 * shore, surf = smoothstep(.58, .95, ring - (grain - .5) * 1.1) * smoothstep(2.6, .7, down) * smoothstep(.12, .5, down) * .62;
                 half object = smoothstep(1.3, .05, hull / max(.25, v.y) * .75 + grain * .9) * step(1.2, bed) * .9; half crest = smoothstep(.985, 1.05, at / 2.7 + grain * .23) * .3 * saturate(down * .2) * calm;
                 half foam = saturate(max(max(wash * lerp(.25, .9, still), object), max(veil, surf) * still) + crest);
-                c = lerp(c, half3(.93, .97, 1) * (sun.color * lit * .42 + SampleSH(half3(0, 1, 0)) * .95), foam); return half4(HDApplyFog(c, p), 1);
+                c = lerp(c, half3(.74, .78, .79) * (sun.color * lit * .42 + SampleSH(half3(0, 1, 0)) * .95), foam); return half4(HDApplyFog(c, p), 1);
             }
             ENDHLSL
         }

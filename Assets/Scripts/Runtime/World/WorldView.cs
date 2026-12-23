@@ -81,8 +81,8 @@ namespace HearthAndDominion
 
         static Color Hex(string h) { ColorUtility.TryParseHtmlString(h, out var c); return c; }
         // temperate, mediterranean, highland, tropical: meadow, sunny spots, shady spots
-        static readonly Color[][] Grass = { new[] { Hex("#66863f"), Hex("#879a4b"), Hex("#47703a") }, new[] { Hex("#8e8d50"), Hex("#aea066"), Hex("#6b7944") }, new[] { Hex("#5b7a49"), Hex("#7c8c5a"), Hex("#456549") }, new[] { Hex("#54893e"), Hex("#7da24a"), Hex("#37733c") } };
-        static readonly Color Sand = Hex("#e6cf9c"), Rock = Hex("#948a7e");
+        static readonly Color[][] Grass = { new[] { Hex("#63703f"), Hex("#7e7b4a"), Hex("#4a5a3a") }, new[] { Hex("#807a50"), Hex("#988a60"), Hex("#636743") }, new[] { Hex("#5b664a"), Hex("#77745a"), Hex("#465545") }, new[] { Hex("#546a42"), Hex("#6e7849"), Hex("#3c563b") } };
+        static readonly Color Sand = Hex("#a3977a"), Rock = Hex("#726f69");
 
         public Color GrassTint(Vector3 p)
         {
@@ -91,7 +91,7 @@ namespace HearthAndDominion
         }
 
         /// <summary>Flat colour for the minimap.</summary>
-        public Color MapColor(Vector3 p, float up) { var k = map.CoverAt(p); var c = Color.Lerp(GrassTint(p), Hex("#2f5a30"), k.r / 255f * .75f); c = Color.Lerp(c, Hex("#b9a760"), k.g / 255f * .3f); c = Color.Lerp(c, Rock, Mathf.SmoothStep(0, 1, (.88f - up) / .1f)); if (p.y > 15) c = Color.Lerp(c, Color.white, k.b / 255f * .8f); return Color.Lerp(c, Sand, Mathf.SmoothStep(0, 1, (2 - p.y) / .5f)); }
+        public Color MapColor(Vector3 p, float up) { var k = map.CoverAt(p); var c = Color.Lerp(GrassTint(p), Hex("#26352a"), k.r / 255f * .75f); c = Color.Lerp(c, Hex("#7d7049"), k.g / 255f * .3f); c = Color.Lerp(c, Rock, Mathf.SmoothStep(0, 1, (.88f - up) / .1f)); if (p.y > 15) c = Color.Lerp(c, Hex("#b9c0c4"), k.b / 255f * .8f); return Color.Lerp(c, Sand, Mathf.SmoothStep(0, 1, (2 - p.y) / .5f)); }
 
         void BuildSea(Material material)
         {

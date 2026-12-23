@@ -8,7 +8,7 @@ namespace HearthAndDominion
     {
         public Game Game; public Controls Controls; public RtsCamera Rig;
         readonly List<Vector3> v = new(); readonly List<Color32> c = new(); readonly List<int> t = new(); Mesh mesh; MeshRenderer view;
-        static readonly Color32 Dark = new(10, 16, 22, 190), Good = new(104, 214, 96, 255), Fair = new(240, 196, 70, 255), Bad = new(232, 72, 52, 255), Work = new(236, 192, 104, 255), Holy = new(255, 226, 130, 255);
+        static readonly Color32 Dark = new(12, 11, 10, 205), Good = new(116, 168, 84, 255), Fair = new(206, 164, 66, 255), Bad = new(196, 58, 40, 255), Work = new(201, 168, 104, 255), Holy = new(222, 204, 146, 255);
         public int Count { get; private set; }
 
         void Start() { mesh = new Mesh { name = "Health Bars" }; mesh.MarkDynamic(); gameObject.AddComponent<MeshFilter>().sharedMesh = mesh; view = gameObject.AddComponent<MeshRenderer>(); view.sharedMaterial = Game.Assets.Bars; view.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }

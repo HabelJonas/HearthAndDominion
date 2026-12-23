@@ -65,6 +65,7 @@ def bird(r):
     else: y = [(sweep(.05 + .03 * (i % 2), f0 * (1 + .18 * (i % 3)), f0 * (1.1 + .1 * (i % 2))) * env(.05 + .03 * (i % 2), .006, .02, .02), i * .1, 1) for i in range(r.integers(5, 9))]
     return room(mix(*y), .5, .25)
 def gull(r): p = r.uniform(.9, 1.12); return room(mix(*[(throat(r, .34, [1150 * p, 1750 * p, 1600 * p, 1080 * p], ([1400, 2100, 1500], [2900, 3500, 2900], [4800, 5200, 4800]), .02, .06), i * .42, 1 - i * .2) for i in range(r.integers(2, 4))]), .4, .15)
+def crow(r): p = r.uniform(.88, 1.1); n = r.integers(2, 5); return room(mix(*[(sat(norm(throat(r, .31, [395 * p, 505 * p, 490 * p, 380 * p], ([880, 1180, 1120, 900], [1500, 1850, 1750, 1500], [2600, 2900, 2800, 2600]), .06, .5, 62), 1), 1.7), i * r.uniform(.43, .5), 1 - .13 * i) for i in range(n)]), 1.3, .34)
 def loop(x, cross=1.2): n = int(cross * SR); k = np.linspace(0, 1, n); y = x[:-n].copy(); y[:n] = y[:n] * np.sqrt(k) + x[-n:] * np.sqrt(1 - k); return y
 def waves(r): d = 13.2; t = T(d); y = np.zeros_like(t); base = lp(noise(d, r), 420) * .8; \
     e = sum(np.exp(-((t - c) / w) ** 2) * g for c, w, g in ((1.4, 1.5, .9), (5.3, 1.7, 1), (9.4, 1.6, .85), (12.6, 1.5, .9))); return loop(base * (.35 + .65 * e) + bp(noise(d, r), 1500, .5) * e ** 1.6 * .8 + hp(noise(d, r), 4200) * e ** 2.4 * .22)
@@ -80,37 +81,37 @@ def ui_click(r): return mix((wood(r, 880, .05, .02), 0, 1), (crack(r, .006, 2000
 def ui_place(r): return mix((thud(r, 92, .22), 0, 1.2), (wood(r, 240, .16, .07), 0, .7), (rustle(r, .16, 20, 1, 1500, 5000), .01, .35))
 def ui_no(r): return mix((pluck('A2', .3, .25, r) * env(.3, .001, .05, .08), 0, 1), (pluck('G2', .4, .25, r) * env(.4, .001, .06, .1), .13, 1), (wood(r, 170, .1, .05), .0, .3))
 def ui_queue(r): return mix((drum(r, 130, .18), 0, .6), (pluck('E4', .5, .4, r), .0, .5))
-def ui_ready(r): return room(mix((pluck('E4', .9, .5, r), 0, .8), (pluck('A4', 1.1, .5, r), .11, 1)), .4, .15)
-def ui_built(r): return room(mix((hammer(r), 0, .5), (hammer(r), .16, .7), (tune(pluck, ['A3', 'C4', 'E4', 'A4'], .085, d=1.3, soft=.5, r=r), .3, .8)), .5, .18)
-def ui_better(r): return room(mix((tune(pluck, ['A4', 'C5', 'D5', 'E5', 'G5', 'A5'], .07, .6, d=1.2, soft=.7, r=r), 0, 1), (bell('A5', 1.8), .42, .16), (pluck('A3', 1.5, .4, r), 0, .6)), .7, .25)
-def ui_notice(r): return room(mix((pluck('C5', .7, .35, r), 0, .6), (pluck('E5', .8, .35, r), .09, .5)), .3, .12)
+def ui_ready(r): return room(mix((pluck('E3', .9, .45, r), 0, .8), (pluck('A3', 1.1, .45, r), .12, 1)), .5, .18)
+def ui_built(r): return room(mix((hammer(r), 0, .5), (hammer(r), .16, .7), (tune(pluck, ['A2', 'E3', 'A3'], .13, d=1.4, soft=.45, r=r), .32, .8)), .6, .2)
+def ui_better(r): return room(mix((tune(pluck, ['A3', 'C4', 'D4', 'E4'], .1, .6, d=1.3, soft=.6, r=r), 0, 1), (bell('A3', 2.2, .5), .4, .22), (pluck('A2', 1.5, .4, r), 0, .6)), .8, .27)
+def ui_notice(r): return room(mix((pluck('E4', .7, .35, r), 0, .6), (pluck('A3', .9, .35, r), .1, .6)), .4, .15)
 def ui_trade(r): return mix((store_gold(r), 0, 1), (store_gold(r), .16, .6))
-def ui_crate(r): return mix((creak(r, .3, (260, 420), 1, (30, 80)), 0, .5), (wood(r, 260, .16, .07), .26, 1), (store_gold(r), .34, .5), (tune(pluck, ['E4', 'A4', 'C5'], .07, .5, d=.9, r=r), .4, 1))
+def ui_crate(r): return mix((creak(r, .3, (260, 420), 1, (30, 80)), 0, .5), (wood(r, 260, .16, .07), .26, 1), (store_gold(r), .34, .5), (tune(pluck, ['E3', 'A3', 'C4'], .09, .5, d=1.0, r=r), .4, 1))
 def ui_hungry(r): return room(mix((bell('A3', 2.2, .4), 0, .7), (bell('A3', 2.2, .4), .7, .5)), .6, .2)
-def ui_relic(r): return room(mix((choir('A3', 2.2, 'a'), 0, .5), (choir('E4', 2.2, 'a'), .1, .5), (choir('C5', 2.0, 'a'), .2, .35), (tune(pluck, ['A4', 'E5', 'A5'], .12, .4, d=1.4, soft=.7, r=r), .3, 1)), 1.0, .35)
+def ui_relic(r): return room(mix((choir('A3', 2.2, 'a'), 0, .5), (choir('E4', 2.2, 'a'), .1, .5), (choir('C5', 2.0, 'a'), .2, .35), (tune(pluck, ['A3', 'E4', 'A4'], .14, .4, d=1.5, soft=.6, r=r), .3, 1)), 1.2, .38)
 def alarm_de(r): return room(mix((horn('E3', .32, 1.15, .035, .08), 0, 1), (horn('A3', .62, 1.2, .035, .2), .32, 1.1), (horn('E3', .3, 1.15, .035, .08), 1.05, 1), (horn('A3', .85, 1.2, .035, .3), 1.36, 1.1), (horn('A2', .85, 1, .05, .3), 1.36, .6), (drum(r, 80), .32, .7), (drum(r, 80), 1.36, .8)), .9, .3)
 def alarm_gr(r): return room(mix(*[(horn(n, d, 1.5, .018, .06, 5.5), t, 1) for n, t, d in (('A3', 0, .13), ('A3', .15, .13), ('E4', .3, .42), ('A3', .85, .13), ('A3', 1.0, .13), ('E4', 1.15, .7))], (drum(r, 100), 0, .5), (drum(r, 100), .3, .7), (drum(r, 100), .85, .5), (drum(r, 100), 1.15, .8)), .8, .28)
 def fire_de(r): return room(mix(*[(bell('A4', 1.5), i * .2 + r.uniform(0, .024), .75 if i % 2 else 1) for i in range(9)], (bell('A3', 2.6, .6), 0, .35)), .9, .26)
 def fire_gr(r): return room(mix(*[(metal(r, 760, .9, .5, 1, 1.6), i * .19 + r.uniform(0, .028), .7 if i % 2 else 1) for i in range(9)], *[(drum(r, 104, .3), i * .38, .6) for i in range(5)]), .8, .24)
 def age_de(r):
-    p = [(horn(n, d, 1.05), t, g) for n, t, d, g in (('A3', 0, .3, .8), ('E4', .28, .3, .8), ('A4', .56, .62, .9), ('G4', 1.16, .3, .8), ('A4', 1.44, 1.7, .95), ('C4', .56, .62, .5), ('E4', 1.44, 1.7, .6), ('A3', 1.44, 1.7, .6), ('A2', 1.44, 1.7, .7), ('C5', 1.9, 1.24, .5))]
-    return room(mix(*p, *[(drum(r, 74), t, .9) for t in (0, .28, .56, 1.16, 1.44)], *[(bell('A3', 3.0), 1.44 + i * .62, .3) for i in range(3)], (bell('E4', 2.4), 1.75, .18)), 1.4, .32)
+    p = [(horn(n, d, .92), t, g) for n, t, d, g in (('A2', 0, .4, .8), ('A3', 0, .4, .6), ('E3', .38, .4, .8), ('E4', .38, .4, .5), ('A3', .76, .8, .95), ('C4', .76, .8, .5), ('G3', 1.54, .4, .85), ('B3', 1.54, .4, .45), ('A3', 1.92, 1.9, .95), ('E4', 1.92, 1.9, .55), ('E3', 1.92, 1.9, .6), ('A2', 1.92, 1.9, .8))]
+    return room(mix(*p, *[(drum(r, 62, .6), t, 1) for t in (0, .38, .76, 1.54, 1.92, 2.7)], *[(bell('A2', 3.4, .7), 1.92 + i * .8, .34) for i in range(2)], (choir('A2', 2.0, 'o', .3), 1.92, .4)), 1.7, .36)
 def age_gr(r):
-    p = [(reed(n, d), t, g) for n, t, d, g in (('A4', 0, .26, .55), ('B4', .24, .2, .5), ('C5', .42, .26, .55), ('E5', .66, .5, .6), ('D5', 1.12, .22, .5), ('E5', 1.32, 1.5, .6), ('A4', 1.32, 1.5, .4))]
-    return room(mix(*p, *[(drum(r, 104, .35), t, .8) for t in (0, .22, .33, .66, .88, .99, 1.32)], *[(tune(pluck, ['A3', 'E4', 'A4', 'C5', 'E5', 'A5'], .06, .5, d=1.7, soft=.6, r=r), t, g) for t, g in ((.0, .7), (1.32, 1))], (choir('A3', 1.9, 'a'), 1.32, .35), (choir('E4', 1.9, 'a'), 1.32, .3)), 1.2, .3)
+    p = [(reed(n, d), t, g) for n, t, d, g in (('A3', 0, .3, .55), ('A#3', .28, .24, .5), ('C4', .5, .3, .55), ('E4', .78, .56, .6), ('D4', 1.3, .26, .5), ('E4', 1.54, 1.6, .6), ('A3', 1.54, 1.6, .5))]
+    return room(mix(*p, *[(drum(r, 82, .45), t, .9) for t in (0, .26, .39, .78, 1.04, 1.17, 1.54)], *[(tune(pluck, ['A2', 'E3', 'A3', 'C4', 'E4'], .08, .5, d=1.8, soft=.5, r=r), t, g) for t, g in ((.0, .7), (1.54, 1))], (choir('A2', 2.1, 'o'), 1.54, .4), (choir('E3', 2.1, 'o'), 1.54, .35)), 1.4, .34)
 def victory(r):
-    c = [(('F3', 'A3', 'C4', 'F4'), 0, .75), (('G3', 'B3', 'D4', 'G4'), .75, .75), (('A3', 'C4', 'E4', 'A4'), 1.5, .9), (('F3', 'A3', 'C4', 'F4'), 2.4, .5), (('G3', 'B3', 'D4', 'G4'), 2.9, .5), (('A3', 'C#4', 'E4', 'A4'), 3.4, 2.4)]
-    return room(mix(*[(horn(n, d * 1.05, 1.05), t, .5) for ns, t, d in c for n in ns], *[(drum(r, 74), t, 1) for t in (0, .37, .75, 1.12, 1.5, 1.87, 2.4, 2.65, 2.9, 3.15, 3.4)], *[(bell(n, 3.2), 3.4 + i * .3, .22) for i, n in enumerate(('A4', 'E4', 'A3', 'C#5', 'A4', 'E4'))], (choir('A3', 2.4), 3.4, .5), (choir('E4', 2.4), 3.4, .4)), 1.6, .32)
+    c = [(('F2', 'C3', 'F3', 'A3'), 0, .85), (('G2', 'D3', 'G3', 'B3'), .85, .85), (('A2', 'E3', 'A3', 'C4'), 1.7, 1.0), (('F2', 'C3', 'F3', 'A3'), 2.7, .6), (('G2', 'D3', 'G3', 'B3'), 3.3, .6), (('A2', 'E3', 'A3', 'E4'), 3.9, 2.6)]
+    return room(mix(*[(horn(n, d * 1.05, 1.05), t, .5) for ns, t, d in c for n in ns], *[(drum(r, 62, .6), t, 1) for t in (0, .42, .85, 1.27, 1.7, 2.2, 2.7, 3.0, 3.3, 3.6, 3.9)], *[(bell(n, 3.6, .7), 3.9 + i * .6, .3) for i, n in enumerate(('A2', 'E3', 'A2', 'E3'))], (choir('A2', 2.7, 'o'), 3.9, .5), (choir('E3', 2.7, 'a'), 3.9, .45)), 1.9, .36)
 def defeat(r): return room(mix(*[(horn(n, d, .75, .12, .3), t, .8) for n, t, d in (('A3', 0, .9), ('G3', .85, .9), ('F3', 1.7, .9), ('E3', 2.55, 2.2), ('E2', 2.55, 2.2), ('C4', 0, .9), ('B3', .85, .9), ('A3', 1.7, .9), ('G#3', 2.55, 2.2))], *[(drum(r, 60, .7), t, 1) for t in (0, .85, 1.7, 2.55, 3.3)], (choir('E3', 2.4, 'o'), 2.55, .4), (bell('A2', 3.5, .3), 2.55, .3)), 1.8, .38)
 
 # ---------- blessings ----------
-def harvest(r): return room(mix((tune(pluck, ['A3', 'C4', 'E4', 'G4', 'A4', 'C5', 'E5', 'G5', 'A5'], .075, .6, d=1.6, soft=.65, r=r), 0, 1), (rustle(r, 1.4, 170), .1, .35), (choir('A3', 2.0), .2, .4)), .9, .3)
-def healing(r): return room(mix((choir('A3', 2.3), 0, .5), (choir('C4', 2.3), .08, .4), (choir('E4', 2.3), .16, .45), (bell('A5', 2.2, .3), .3, .14), (bell('E5', 2.2, .3), .55, .12), (tune(pluck, ['E5', 'A5', 'C6'], .16, .25, d=1.2, soft=.8, r=r), .3, 1)), 1.2, .4)
+def harvest(r): return room(mix((tune(pluck, ['A2', 'C3', 'E3', 'G3', 'A3', 'C4', 'E4'], .1, .6, d=1.6, soft=.55, r=r), 0, 1), (rustle(r, 1.4, 170), .1, .35), (choir('A3', 2.0), .2, .4)), .9, .3)
+def healing(r): return room(mix((choir('A3', 2.3), 0, .5), (choir('C4', 2.3), .08, .4), (choir('E4', 2.3), .16, .45), (bell('A4', 2.4, .3), .3, .14), (bell('E4', 2.4, .3), .6, .12), (tune(pluck, ['E4', 'A4', 'C5'], .18, .25, d=1.3, soft=.7, r=r), .3, 1)), 1.4, .42)
 def wrath(r): return room(mix(*[(drum(r, 62, .6), t, 1.2) for t in (0, .3, .6)], (choir('A2', 2.0, 'o', .1), .55, .8), (choir('E3', 2.0, 'o', .1), .55, .6), (horn('A2', 1.6, 1.3, .05), .6, .8), (flame(r, 1.7, .6), .6, .7), (bell('A2', 2.4), .6, .3)), 1.1, .32)
-def gift(r): return room(mix((ui_trade(r), .1, .7), (tune(pluck, ['A4', 'C5', 'E5', 'A5', 'E5', 'A5'], .08, .55, d=1.3, soft=.7, r=r), 0, 1), (choir('A3', 1.8), .1, .35)), .8, .28)
+def gift(r): return room(mix((ui_trade(r), .1, .7), (tune(pluck, ['A3', 'C4', 'E4', 'A4'], .11, .55, d=1.4, soft=.6, r=r), 0, 1), (choir('A3', 1.8), .1, .35)), .9, .3)
 def storm(r): return mix((gust(r), 0, 1), (thunder(r), .7, .9), (shipsplash(r), .9, .5), (gust(r), 1.4, .8))
 def prayer(r): n = [('A3', 'E4'), ('G3', 'D4'), ('F3', 'C4')][r.integers(0, 3)]; return room(mix((choir(n[0], 1.9, 'o', .4, .8), 0, .7), (choir(n[1], 1.9, 'u', .4, .8), .05, .5)), 1.4, .5)
-def heal(r): return room(mix((bell('E5', 1.5, .3), 0, .4), (bell('A5', 1.4, .3), .1, .35), (choir('A4', 1.0, 'a', .15, .4), 0, .3)), .7, .3)
+def heal(r): return room(mix((bell('E4', 1.7, .3), 0, .4), (bell('A4', 1.6, .3), .12, .35), (choir('A4', 1.0, 'a', .15, .4), 0, .3)), .7, .3)
 def convert(r): return room(mix((choir('A2', 1.8, 'o', .1, .5), 0, .8), (choir('E3', 1.8, 'a', .3, .5), .25, .6), (choir('A3', 1.4, 'a', .3, .5), .55, .5), (bell('A4', 1.8, .4), .7, .2)), 1.2, .4)
 
 # ---------- one sound for every building ----------
@@ -149,7 +150,7 @@ def l_kontor(r): return mix((ui_trade(r), 0, .7), (ticks(r, 6, .08, 900), .34, .
 def l_armoury(r): return mix((anvil(r, 1210), 0, .7), (scrape(r), .35, .8), (sword(r), .62, .7), (sword(r), .84, .7), (march(r, 2), .3, .4))
 def l_cologne(r): return room(mix((bell('A2', 4.2), 0, .8), (bell('E3', 3.8), .5, .6), (bell('C4', 3.4), .85, .45), (bell('A2', 4.2), 1.3, .7), (bell('E3', 3.8), 1.75, .5)), 2.0, .32)
 def l_aachen(r): return room(mix(*[(organ(n, 2.3), t, g) for n, t, g in (('A2', 0, .6), ('E3', 0, .4), ('A3', 0, .4), ('C4', .35, .35), ('E4', .7, .35), ('A4', 1.05, .3))], (bell('A3', 2.6), 1.05, .2)), 2.0, .4)
-def l_swan(r): return room(mix((tune(pluck, ['A3', 'B3', 'C4', 'D4', 'E4', 'G4', 'A4', 'B4', 'C5', 'E5', 'A5'], .055, .6, d=1.9, soft=.65, r=r), 0, 1), (horn('A3', 1.2, .8, .2, .5), .5, .5), (horn('E4', 1.2, .8, .2, .5), .5, .4)), 1.4, .34)
+def l_swan(r): return room(mix((tune(pluck, ['A2', 'E3', 'A3', 'B3', 'C4', 'E4', 'A4'], .1, .6, d=2.0, soft=.55, r=r), 0, 1), (horn('A2', 1.4, .75, .2, .6), .5, .5), (horn('E3', 1.4, .75, .2, .6), .5, .4)), 1.6, .38)
 def l_agora(r): return mix((murmur(r, 1.7), 0, .7), (ui_trade(r), .35, .6), (tune(pluck, ['E4', 'A4', 'G4', 'A4'], .16, .4, d=1.0, r=r), .5, 1))
 def l_delphi(r): return room(mix((gust(r)[:int(2.2 * SR)] * env(2.2, .4, .9, .5), 0, .5), (choir('A2', 2.3, 'u', .5, .9), 0, .8), (choir('E3', 2.3, 'o', .7, .9), .2, .5), (bell('A2', 3.4, .3), .3, .4)), 1.8, .5)
 def l_liongate(r): return mix((lion(r), 0, 1), (b_wall(r), .9, .5))
@@ -158,7 +159,7 @@ def l_theatre(r): return room(mix((tune(reed, ['A4', 'B4', 'C5', 'A4', 'E5'], .1
 def l_parthenon(r): return room(mix((tune(pluck, ['A3', 'E4', 'A4', 'C5', 'E5', 'A5'], .11, .65, d=2.0, soft=.6, r=r), 0, 1), *[(choir(n, 2.4, 'a'), .3, .4) for n in ('A3', 'E4', 'A4')], (drum(r, 80), 0, .5)), 1.5, .4)
 def l_colossus(r): return room(mix((modes(3.4, [(82, 1, 3), (131, .8, 2.6), (207, .7, 2.2), (318, .6, 1.8), (466, .5, 1.3), (702, .35, .9), (1090, .25, .5), (1700, .15, .3)], r, .002), 0, .9), (thud(r, 52, .6), 0, 1), (thud(r, 52, .6), 1.0, .8), (metal(r, 420, .9, .5), 1.0, .3)), 1.3, .3)
 def l_zeus(r): return room(mix((thunder(r), 0, .9), (choir('A3', 2.4, 'a', .2), .3, .5), (choir('E4', 2.4, 'a', .2), .3, .4), (horn('A2', 1.8, 1.1), .3, .6)), 1.2, .28)
-LIFE = dict(whinny=(whinny, 3), snort=(snort, 2), grunt=(grunt, 3), growl=(growl, 2), howl=(howl, 2), bite=(bite, 2), bleat=(bleat, 2), hen=(cluck, 3), cow=(moo, 2), roar=(roar, 2), bellow=(bellow, 2), horsefall=(horsefall, 2), bird=(bird, 8), gull=(gull, 4), waves=(waves, 1), wind=(wind, 1), fire=(fire, 1), thunder=(thunder, 3), gust=(gust, 1),
+LIFE = dict(whinny=(whinny, 3), snort=(snort, 2), grunt=(grunt, 3), growl=(growl, 2), howl=(howl, 2), bite=(bite, 2), bleat=(bleat, 2), hen=(cluck, 3), cow=(moo, 2), roar=(roar, 2), bellow=(bellow, 2), horsefall=(horsefall, 2), bird=(bird, 8), gull=(gull, 4), crow=(crow, 4), waves=(waves, 1), wind=(wind, 1), fire=(fire, 1), thunder=(thunder, 3), gust=(gust, 1),
     click=(ui_click, 2), place=(ui_place, 2), no=(ui_no, 1), queue=(ui_queue, 1), ready=(ui_ready, 1), built=(ui_built, 1), better=(ui_better, 1), notice=(ui_notice, 1), trade=(ui_trade, 2), crate=(ui_crate, 1), hungry=(ui_hungry, 1), relic=(ui_relic, 1), alarmgermans=(alarm_de, 1), alarmgreeks=(alarm_gr, 1), firebellgermans=(fire_de, 1), firebellgreeks=(fire_gr, 1), agegermans=(age_de, 1), agegreeks=(age_gr, 1), victory=(victory, 1), defeat=(defeat, 1),
     harvest=(harvest, 1), healing=(healing, 1), wrath=(wrath, 1), gift=(gift, 1), storm=(storm, 1), prayer=(prayer, 3), heal=(heal, 1), convert=(convert, 1))
 BUILDINGS = dict(hearth=b_hearth, house=b_house, well=b_well, storehouse=b_store, fisherhut=b_fisher, foresterlodge=b_forester, hunterlodge=b_hunter, workshop=b_workshop, lookout=b_lookout, farm=b_farm, barracks=b_barracks, archeryrange=b_archery, dock=b_dock, smithy=b_smithy, stable=b_stable, templegermans=b_temple_de, templegreeks=b_temple_gr, siegeworkshop=b_siege, castle=b_castle,

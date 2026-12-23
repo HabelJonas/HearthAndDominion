@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    /// <summary>What sounds by itself: sea, wind and birds, marching feet, hooves and wheels, animals and priests, and the news of the own people. Both computers of a shared match find out by looking at the same world.</summary>
+    /// <summary>What sounds by itself: sea, wind, crows and a few birds, marching feet, hooves and wheels, animals and priests, and the news of the own people. Both computers of a shared match find out by looking at the same world.</summary>
     public sealed partial class Sounds
     {
         readonly Dictionary<string, float> next = new(), last = new();
@@ -17,12 +17,12 @@ namespace HearthAndDominion
         void Around(Game g)
         {
             float low = Mathf.InverseLerp(190, 40, view); if ((look -= .2f) <= 0) { look = 1; Explore(g); }
-            Keep("waves", 0, (shore * .24f + .02f) * Mathf.Lerp(.55f, 1, low), 0); Keep("wind", 0, .03f + .1f * (1 - low) + .08f * height, 0);
-            if (woods > .1f && low > .2f && Due("bird", 1.6f, 7.5f - woods * 3)) At("bird", ear + Scatter(view * .5f), woods * low); if (shore > .2f && Due("gull", 7, 22)) At("gull", ear + Scatter(view * .5f), shore); if (Due("gust", 9, 26)) At("gust", ear + Scatter(view * .3f), .5f + .5f * height);
+            Keep("waves", 0, (shore * .24f + .02f) * Mathf.Lerp(.55f, 1, low), 0); Keep("wind", 0, .055f + .11f * (1 - low) + .09f * height, 0);
+            if (woods > .1f && low > .2f && Due("bird", 6, 19 - woods * 6)) At("bird", ear + Scatter(view * .5f), woods * low * .7f); if (view < 170 && Due("crow", 4, 13) && g.Crows.Around(ear, view, out var crow) > 0) At("crow", crow, .9f); if (woods > .3f && Due("far howl", 70, 190)) At("howl", ear + Scatter(view), .3f); if (shore > .2f && Due("gull", 7, 22)) At("gull", ear + Scatter(view * .5f), shore); if (Due("gust", 9, 26)) At("gust", ear + Scatter(view * .3f), .5f + .5f * height);
             Moving(g); Living(g); Working(g, low);
         }
         /// <summary>Behind the menu there is only the sea.</summary>
-        void AtSea() { Keep("waves", 0, .14f, 0); Keep("wind", 0, .04f, 0); if (Due("gull", 9, 25)) Play("gull", Line.Screen, null, .6f, 0); }
+        void AtSea() { Keep("waves", 0, .14f, 0); Keep("wind", 0, .07f, 0); if (Due("gull", 9, 25)) Play("gull", Line.Screen, null, .6f, 0); }
         static Vector3 Scatter(float far) { var d = Random.insideUnitCircle * far; return new Vector3(d.x, 0, d.y); }
         /// <summary>How much water, wood and high ground there is around the place one looks at.</summary>
         void Explore(Game g)

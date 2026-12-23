@@ -108,10 +108,10 @@ def smoke(g, x, y, z, n=7, dx=-1.1, dz=1.5, s=.45, c='#f1ede6'):
         for i in range(n): g.ico(s*(1+i*.24)*g.r.uniform(.8, 1.15), c, (x+dx*i+g.r.uniform(-.5, .5)*s, y+g.r.uniform(-.6, .6)*s, z+dz*i+g.r.uniform(-.3, .3)*s), (1.1, 1, .85), .16, 1, '#b9b4b4')
 def fire(g, x, y, z, s=1.):
     with g.at(x, y, z, sc=s):
-        for r, h, c, e, a in ((.58, 1.0, '#ff8412', .75, 0), (.44, 1.35, '#ffa51e', .95, .5), (.27, 1.65, '#ffd84f', 1.2, 1.)):
+        for r, h, c, e, a in ((.58, 1.0, '#ff5a0c', .75, 0), (.44, 1.35, '#ff7f16', .95, .5), (.27, 1.65, '#ff9c2e', 1.2, 1.)):
             with g.mat(emit=e): g.lathe([(r*.7, 0), (r, .28*h), (r*.55, .62*h), (.02, h)], 6, c, rot=a)
         for i in range(5):
-            with g.mat(emit=12): g.ico(.06, '#ffa03a', (g.r.uniform(-.6, .4), g.r.uniform(-.4, .4), 1.2+i*.35), sub=0)
+            with g.mat(emit=12): g.ico(.06, '#ff7a22', (g.r.uniform(-.6, .4), g.r.uniform(-.4, .4), 1.2+i*.35), sub=0)
 
 def hearthbearer(seed=2):
     """Round-bellied settler carrack that carries the first hearth fire on its poop deck."""

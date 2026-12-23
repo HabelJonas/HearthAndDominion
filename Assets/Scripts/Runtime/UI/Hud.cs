@@ -64,7 +64,7 @@ namespace HearthAndDominion
             for (int i = 0; i < mapBase.Length; i++)
             {
                 var p = new Vector3((i % n + .5f) * FogOfWar.Cell - IslandMap.Half, 0, (i / n + .5f) * FogOfWar.Cell - IslandMap.Half); p.y = Game.Map.HeightAt(p); float s = Game.Map.SlopeAt(p.x, p.z);
-                mapBase[i] = p.y > 0 ? Game.World.MapColor(p, 1 / Mathf.Sqrt(1 + s * s)) : Color.Lerp(new Color(.36f, .78f, .76f), new Color(.08f, .4f, .58f), -p.y / 7);
+                mapBase[i] = p.y > 0 ? Game.World.MapColor(p, 1 / Mathf.Sqrt(1 + s * s)) : Color.Lerp(new Color(.29f, .40f, .40f), new Color(.11f, .20f, .245f), -p.y / 7);
             }
         }
 
@@ -154,10 +154,10 @@ namespace HearthAndDominion
             if (people > 0)
             {
                 bool food = me.MealsLeft(ResourceKind.Food) < 1, water = me.MealsLeft(ResourceKind.Water) < 1; mealTime.text = $"Next meal in {Mathf.CeilToInt(me.NextMeal)} s"; mealFill.style.width = Length.Percent(100 * (1 - me.NextMeal / Balance.MealSeconds));
-                mealText.text = food && water ? "Food and water are missing!" : food ? "Not enough food!" : water ? "Not enough water!" : $"uses {me.MealNeed(ResourceKind.Food):0} food, {me.MealNeed(ResourceKind.Water):0} L water"; mealText.EnableInClassList("low", food || water);
+                mealText.text = food && water ? "Food and water are missing" : food ? "Not enough food" : water ? "Not enough water" : $"uses {me.MealNeed(ResourceKind.Food):0} food, {me.MealNeed(ResourceKind.Water):0} L water"; mealText.EnableInClassList("low", food || water);
             }
             int resting = me.Villagers.Count(v => v.IsIdle && !v.IsHunter); population.text = $"{people}/{me.Housing}"; idle.text = resting > 0 ? $"{resting} idle" : "people"; idle.EnableInClassList("low", resting > 0); RefreshAge();
-            if (objectives.Update(Game) && objectives.Index > 0) Toast(objectives.Current == null ? $"Your realm stands in full bloom. Now bring down {Rival}." : "Well done!");
+            if (objectives.Update(Game) && objectives.Index > 0) Toast(objectives.Current == null ? $"Your realm stands. Now put out the fires of {Rival}." : "It is done.");
             if (objectives.Current is { } g) { goalTitle.text = g.Title; goalText.text = g.Text; goalCount.text = $"{objectives.Index} of {objectives.Count} done"; } else { goalTitle.text = "Dominion"; goalText.text = $"Destroy {Rival}'s Hearth and all landmarks to win."; goalCount.text = ""; }
             RefreshSelection();
         }
