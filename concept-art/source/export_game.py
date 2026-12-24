@@ -6,7 +6,7 @@ from hd_kit import *; import hd_ships, hd_world
 import hd_kit; real_person = hd_world.person; nothing = lambda *a, **k: None
 for m in (hd_ships, hd_world): m.smoke = nothing
 from hd_ships import *; from hd_world import *
-hd_world.person = hd_ships.person = nothing; import civ_buildings, civ_units, nature, remains, fortress, siege; from civ_units import *
+hd_world.person = hd_ships.person = nothing; import civ_buildings, civ_units, nature, remains, fortress, siege, troops; from civ_units import *
 ROOT = os.path.join(HERE, '..', '..', 'Assets'); mode = sys.argv[sys.argv.index('--')+1]; ONLY = os.environ.get('ONLY', '').split() # a few models or icons by name, all without it
 reset(); look(sun=(-.5, -.6, .7), sky_e=1., light_e=1., fog=1e-7); TEAM = '#c23b2c'
 
@@ -184,8 +184,12 @@ else:
                 with g.at(rx=PI/2): arrow(g)
     def plough(g): g.beam((-1.6, 0, 1.6), (.4, 0, .5), .13, '#8a6238', 6); g.beam((.4, 0, .5), (1.8, 0, 1.), .12, '#8a6238', 6); g.face([(.1, -.05, .75), (.9, -.1, -.3), (-.3, .3, .1)], STEEL); g.box(1.6, .5, .3, '#6b4426', (.2, 0, -.5)); wheel(g, 1.6, .1, .1, .45)
     def wheat(g): [(g.beam((0, 0, 0), (x*1.2, 0, 1.6), .05, '#d9b04a', 4), [g.ico(.2, '#f0c850', (x*1.2+x*.1*k+(.13 if k % 2 else -.13), 0, 1.6+.22*k), (.8, .8, 1.3), .05, 0) for k in range(5)]) for x in (-.6, 0, .6)]; g.lathe([(.2, .5), (.2, .75)], 7, '#b9382c')
+    def stout(f): # a thin shaft cannot be seen in a small picture
+        def h(g):
+            with g.at(sc=(1.9, 1.9, 1)): f(g)
+        return h
     def shield_i(g):
-        with g.at(sc=2.4): kite(g)
+        with g.at(sc=3.): troops.kite_(g)
     def fire_arrow(g):
         with g.at(ry=.5, sc=2.4):
             with g.at(rx=-PI/2): arrow(g)
@@ -221,7 +225,7 @@ else:
     def unload(g): g.beam((0, 0, .1), (0, 0, 2.3), .14, IRON, 6); g.lathe([(.36, 2.3), (.36, 2.5)], 8, STEEL); g.beam((-.7, 0, 1.9), (.7, 0, 1.9), .11, IRON, 6); [(g.beam((0, 0, .1), (s*.85, 0, .5), .15, IRON, 6), g.beam((s*.85, 0, .5), (s*1.1, 0, 1.1), .12, IRON, 5, .02)) for s in (-1, 1)]
     def market(g): cart(g)
     ic('wood', logs); ic('food', food); ic('water', drop); ic('stone', stone); ic('gold', coins); ic('faith', faith); ic('age', flame_i); ic('meal', meal); ic('boots', boots); ic('axes', tilt(tool('axe'), 2.4)); ic('picks', tilt(tool('pick'), 2.4)); ic('baskets', lambda g: load_food(g)); ic('watch', bell); ic('hearthfire', lambda g: fire(g, 0, 0, 0, 1.5)); ic('rooms', bed); ic('cellar', cellar); ic('shaft', shaft_i); ic('cistern', drop); ic('cart', cart); ic('nets', fish_i); ic('nursery', sapling); ic('huntingbow', tilt(bow, 1.6, .3)); ic('masonry', masonry); ic('steeltools', two(tool('hammer'), tool('pick'), 2.)); ic('spyglass', spy); ic('arrowslits', arrows_i)
-    ic('plough', plough); ic('rotation', wheat); ic('shieldwall', shield_i); ic('drill', two(spear, spear, 1.)); ic('fletching', tilt(lambda g: g.at(rx=PI/2).__enter__() and arrow(g), 2.4, .7)); ic('firearrows', fire_arrow); ic('breeding', horse_i); ic('stirrups', tilt(lance(), 1., .5)); ic('blades', tilt(sword, 2.4, .6, 0)); ic('armor', cuirass); ic('devotion', lambda g: cross(g, 0, 0, 0, 2.)); ic('sermons', book); ic('herbs', herbs); ic('hulls', hull_i); ic('sails', sail_i); ic('attack', two(sword, sword, 2.4)); ic('stop', stop); ic('hold', shield_i); ic('unload', unload); ic('harvest', wheat); ic('healing', heart); ic('wrath', wrath); ic('gift', food); ic('thunder', bolt); ic('storm', wave); ic('relic', relic); ic('german', banner_g); ic('greek', banner_h); ic('wolf', wolf)
+    ic('plough', plough); ic('rotation', wheat); ic('shieldwall', shield_i); ic('drill', two(stout(spear), stout(spear), 1.)); ic('fletching', tilt(lambda g: g.at(rx=PI/2).__enter__() and arrow(g), 2.4, .7)); ic('firearrows', fire_arrow); ic('breeding', horse_i); ic('stirrups', tilt(stout(lance), 1., .5)); ic('blades', tilt(sword, 2.4, .6, 0)); ic('armor', cuirass); ic('devotion', lambda g: cross(g, 0, 0, 0, 2.)); ic('sermons', book); ic('herbs', herbs); ic('hulls', hull_i); ic('sails', sail_i); ic('attack', two(sword, sword, 2.4)); ic('stop', stop); ic('hold', shield_i); ic('unload', unload); ic('harvest', wheat); ic('healing', heart); ic('wrath', wrath); ic('gift', food); ic('thunder', bolt); ic('storm', wave); ic('relic', relic); ic('german', banner_g); ic('greek', banner_h); ic('wolf', wolf)
     # the patrons: a sign for each of them, in the halo of a saint or in the laurel of the Greeks
     def halo(g, z=1.5, r=1.62, y=.5):
         with g.mat(emit=.12, metal=.3):
@@ -259,14 +263,18 @@ else:
         x, y, z = P[-1]; g.beam((x, y, z), (x-.32, -.4, z+.2), .16, '#7f9450', 6, .14); g.ico(.21, '#8ba25a', (x-.46, -.5, z+.24), (1.35, 1, .75), .03, 1); [g.ico(.045, '#17130f', (x-.52, -.5+k*.17-.02, z+.33), sub=0) for k in (-1, 1)]; g.beam((x-.7, -.55, z+.2), (x-.98, -.62, z+.16), .025, '#a8332c', 3)
     def ares(g): # the helmet of a hoplite
         laurel(g)
-        with g.at(.1, 0, 1.28, rz=-.75, sc=2.75): corinth(g, 0)
+        with g.at(.1, 0, 1.2, rz=-.75, sc=4.5):
+            B = troops.Body()
+            with g.at(z=-B.neck-.2): troops.corinthian(g, B); troops.horsehair(g, B)
     def back(g): # an arrow that turns around, with a tool in it
         with g.at(-.35, 0, .35, ry=.45, sc=2.25):
             with g.at(rz=PI/2): tool('pick')(g)
         n = 20; A = [2.35-i*4.6/n for i in range(n+1)]; R = 1.62; [g.beam((R*math.cos(a), .4, 1.5+R*math.sin(a)), (R*math.cos(b), .4, 1.5+R*math.sin(b)), .15, '#c39a45', 5) for a, b in zip(A, A[1:])]; a = A[-1]; x, z = R*math.cos(a), 1.5+R*math.sin(a); t = (math.sin(a), -math.cos(a)); m = (math.cos(a), math.sin(a)); g.face([(x+m[0]*.48, .3, z+m[1]*.48), (x-m[0]*.48, .3, z-m[1]*.48), (x+t[0]*.85, .3, z+t[1]*.85)][::-1], '#d8b45e'); g.face([(x+m[0]*.48, .3, z+m[1]*.48), (x-m[0]*.48, .3, z-m[1]*.48), (x+t[0]*.85, .3, z+t[1]*.85)], '#d8b45e')
     ic('saintjoseph', joseph); ic('saintelizabeth', elizabeth); ic('saintmichael', michael); ic('athena', athena); ic('asclepius', asclepius); ic('ares', ares); ic('backtowork', back)
     def person_i(k):
-        f = lambda g: portrait(g, k, WEAPONS)
+        def f(g):
+            portrait(g, k, WEAPONS, True)
+            if 'Seat' in g.bones: M = Matrix.Rotation(-.8, 3, 'Z'); g.v[:] = [(M @ Vector(v))[:] for v in g.v] # riders are seen from the side
         return f
     for k in U:
         if not k[-1].isdigit(): ic(k.lower(), person_i(k)) # of the villagers only the first one has a portrait
