@@ -13,8 +13,8 @@ namespace HearthAndDominion
         /// <summary>Digs a well when there is too little water, or when a part of the town lies too far from all the others.</summary>
         bool Dig()
         {
-            int wells = Count(BuildingKind.Well); bool thirsty = wells < 1 + Me.People / 45; if (!thirsty && (!Guards || wells >= 2 + (int)Me.Age)) return false; var info = Balance.Buildings[BuildingKind.Well]; if (thirsty ? !Me.Stock.Has(info.Cost) || Me.VillagerCount == 0 : !Affords(info.Cost)) return thirsty;
-            var bare = Guards ? Me.Buildings.Where(b => Worth(b) > 0 && !Game.HasWell(Me, b.transform.position) && game.SameLand(b.transform.position, Me.Home.Doorstep)).ToList() : new(); if (!thirsty && bare.Sum(Worth) < 3) return false;
+            int wells = Count(BuildingKind.Well); bool thirsty = wells < 1 + Me.People / (game.Setup.Winters ? 34 : 45); if (!thirsty && (!Guards || wells >= 2 + (int)Me.Age)) return false; var info = Balance.Buildings[BuildingKind.Well]; if (thirsty ? !Me.Stock.Has(info.Cost) || Me.VillagerCount == 0 : !Affords(info.Cost)) return thirsty;
+            var bare = Guards ? Me.Buildings.Where(b => Worth(b) > 0 && !Game.HasWell(Me, b.transform.position) && AtHome(b.transform.position)).ToList() : new(); if (!thirsty && bare.Sum(Worth) < 3) return false;
             float area = Game.WellArea(Me) - 4, bs = float.MinValue; Vector3 best = default; bool found = false; for (int i = 0; i < 60; i++)
             {
                 float a = Range(0, Mathf.PI * 2); var mid = bare.Count > 0 && i % 4 > 0 ? bare[random.Next(bare.Count)].transform.position : Me.Home.transform.position; var p = game.Map.OnGround(mid + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (mid == Me.Home.transform.position ? Range(19, 48) : Range(8, 34)));
@@ -30,8 +30,8 @@ namespace HearthAndDominion
         /// <summary>Sends someone to a well where nobody draws water.</summary>
         void Watch()
         {
-            if (!Watches) return; var well = Me.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.Well && b.Complete && !b.CutOff && !b.Source.Crew.Any() && game.SameLand(b.transform.position, Me.Home.Doorstep)); if (!well) return;
-            Me.Villagers.Where(v => v.Present && !v.IsHunter && v.Task is VillagerTask.Idle or VillagerTask.Gathering && v.Carrying < 3 && Spare(v) && game.SameLand(v.transform.position, well.transform.position)).OrderBy(v => Game.Flat(v.transform.position, well.transform.position) - (v.GatheringKind == ResourceKind.Water ? 40 : 0)).FirstOrDefault()?.Gather(well.Source);
+            if (!Watches) return; var well = Me.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.Well && b.Complete && !b.CutOff && !b.Source.Crew.Any() && AtHome(b.transform.position)); if (!well) return;
+            Me.Villagers.Where(v => v.Present && !v.IsHunter && v.Task is VillagerTask.Idle or VillagerTask.Gathering && v.Carrying < 3 && Spare(v) && game.SameShore(v.transform.position, well.transform.position)).OrderBy(v => Game.Flat(v.transform.position, well.transform.position) - (v.GatheringKind == ResourceKind.Water ? 40 : 0)).FirstOrDefault()?.Gather(well.Source);
         }
 
         /// <summary>Everyone close by runs for water, soldiers without work as well. While enemies stand around the fire, nobody is sent there.</summary>
@@ -40,7 +40,7 @@ namespace HearthAndDominion
             foreach (var b in Me.Buildings.Where(b => b.Burning && !b.CutOff).OrderByDescending(Worth).ToList())
             {
                 if (b.Besieged) { foreach (var u in b.Helpers.ToList()) if (u is Villager v && v.Summoned) v.Stop(); continue; } if (!Game.HasWater(Me)) return; int wanted = Mathf.RoundToInt(Mathf.Clamp(2 + b.Fire * .5f, 3, 8) * (level == Difficulty.Easy ? .6f : 1)) - b.Helpers.Count; if (wanted <= 0) continue;
-                foreach (var u in Me.Entities.OfType<Unit>().Where(u => u.CanDouse && u.Rested && u.Present && !u.Dousing && !u.Bound && !u.IsBoarding && (u is Villager v ? v.Task is VillagerTask.Idle or VillagerTask.Gathering or VillagerTask.Building : u is Soldier { IsIdle: true } s && !force.Contains(s)) && game.SameLand(u.transform.position, b.transform.position)).OrderBy(u => Game.Flat(u.transform.position, b.transform.position)).Take(wanted).ToList()) if (Game.Flat(u.transform.position, b.transform.position) < 130) u.Douse(b, true);
+                foreach (var u in Me.Entities.OfType<Unit>().Where(u => u.CanDouse && u.Rested && u.Present && !u.Dousing && !u.Bound && !u.IsBoarding && (u is Villager v ? v.Task is VillagerTask.Idle or VillagerTask.Gathering or VillagerTask.Building : u is Soldier { IsIdle: true } s && !force.Contains(s)) && game.SameShore(u.transform.position, b.transform.position)).OrderBy(u => Game.Flat(u.transform.position, b.transform.position)).Take(wanted).ToList()) if (Game.Flat(u.transform.position, b.transform.position) < 130) u.Douse(b, true);
             }
         }
     }

@@ -11,7 +11,7 @@ namespace HearthAndDominion
 
         public static Rigging Make(Ship ship, Transform visual, float scale, float beam, float bow)
         {
-            var game = Game.Current; var f = Figure.Make(game.Assets, ship.Info.Model, visual, ship.Owner); var r = f.gameObject.AddComponent<Rigging>(); r.figure = f; r.ship = ship; r.beam = beam; r.own = Noise.Hash(ship.Id, 5, 2); r.clock = r.own * 20; r.hull = f.Find("Hull"); r.enabled = false;
+            var game = Game.Current; var f = Figure.Make(game.Assets, ship.Info.Model, visual, ship.Owner); f.CarriesSnow(); var r = f.gameObject.AddComponent<Rigging>(); r.figure = f; r.ship = ship; r.beam = beam; r.own = Noise.Hash(ship.Id, 5, 2); r.clock = r.own * 20; r.hull = f.Find("Hull"); r.enabled = false;
             for (int i = 0; f.Find("Sail" + i) is >= 0 and var s; i++) r.sails.Add(s); for (int i = 0; f.Find("Flag" + i + "a") is >= 0 and var a; i++) r.flags.Add(new[] { a, f.Find("Flag" + i + "b"), f.Find("Flag" + i + "c") });
             for (int i = 0; i < 20; i++) foreach (string s in new[] { "L", "R" }) if (f.Find("Oar" + i + s) is >= 0 and var o) r.oars.Add(new Oar { Bone = o, Side = s == "R" ? 1 : -1, Late = i * .035f }); r.foam = Foam.Make(game, beam, bow); return r;
         }

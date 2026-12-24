@@ -19,6 +19,10 @@ namespace HearthAndDominion
         }
         void OnDestroy() { if (paint) Destroy(paint); }
 
+        /// <summary>In winter the field is mown and lies under the snow. In spring it is sown again.</summary>
+        public bool Rests { get; private set; }
+        public void Rest(bool on) { if (Rests == on) return; Rests = on; for (int i = 0; i < plants.Length; i++) { ref var p = ref plants[i]; p.Cut = on; p.Sheaf = on && p.Dice > .86f; p.Grown = on ? 0 : .04f + p.Dice * .1f; } farmers.Clear(); redraw = 0; }
+
         public void Grow(float dt) { for (int i = 0; i < plants.Length; i++) if (!plants[i].Cut && plants[i].Grown < 1) plants[i].Grown = Mathf.Min(1, plants[i].Grown + dt / GrowSeconds * (.8f + plants[i].Dice * .4f)); }
 
         Farmer Of(Villager v, int slot) { if (!farmers.TryGetValue(v, out var f)) farmers[v] = f = new Farmer { Place = -1 }; if (f.Place < 0) { float near = 1e9f; for (int i = first[slot * 2]; i < first[slot * 2 + 2]; i++) { float d = Game.Flat(farm.transform.TransformPoint(plants[i].At), v.transform.position); if (d < near) { near = d; f.Place = i; } } } return f; }

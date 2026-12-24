@@ -14,6 +14,8 @@ namespace HearthAndDominion.Tests
     public abstract class MatchBase
     {
         protected Game game; protected Player Me => game.Human; protected Player Foe => game.Players[1];
+        /// <summary>Set this before the match is loaded, for tests that need winters.</summary>
+        protected bool winters;
         protected static readonly CivKind[] Civs = { CivKind.Germans, CivKind.Greeks };
 
         [SetUp] public void HoldStart() => SceneManager.sceneLoaded += Hold;
@@ -24,7 +26,7 @@ namespace HearthAndDominion.Tests
         protected IEnumerator Load(int seed, bool computers = false, CivKind me = CivKind.Germans, CivKind foe = CivKind.Greeks, Difficulty level = Difficulty.Normal)
         {
             yield return SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); game.AutoStart = false; Assert.IsFalse(game.Running, "the game waits for the menu");
-            game.Begin(new MatchSetup { Seed = seed, Human = me, Rival = foe, Difficulty = level, ComputerControlsHuman = computers }); game.enabled = false; if (!computers) game.Computers.Clear(); yield return null;
+            game.Begin(new MatchSetup { Seed = seed, Human = me, Rival = foe, Difficulty = level, ComputerControlsHuman = computers, Winters = winters }); game.enabled = false; if (!computers) game.Computers.Clear(); yield return null;
         }
 
         protected bool Run(float seconds, System.Func<bool> until = null) { for (float t = 0; t < seconds; t += .1f) { game.Tick(.1f); if (until != null && until()) return true; } return until == null; }
@@ -53,7 +55,7 @@ namespace HearthAndDominion.Tests
             }
             Assert.Fail($"no place for {kind}: {string.Join(", ", reasons.Select(r => r.Key + " x" + r.Value))}"); return null;
         }
-        protected T Make<T>(Player p, UnitKind kind, Vector3 at) where T : Unit { game.Map.Nav.NearestOn(at, p.Home ? p.Home.Doorstep : at, 60, out var q); return (T)game.SpawnUnit(p, kind, game.Map.OnGround(typeof(T) == typeof(Ship) ? at : q)); }
+        protected T Make<T>(Player p, UnitKind kind, Vector3 at) where T : Unit { game.Map.Nav.NearestOn(at, p.Home ? p.Home.Doorstep : at, 60, out var q); return (T)game.SpawnUnit(p, kind, typeof(T) == typeof(Ship) ? game.Map.OnGround(at) : game.OnFloor(q)); }
         /// <summary>Open, flat ground on the island of this player.</summary>
         protected Vector3 Field(Player p, float room = 14, float near = 45)
         {

@@ -119,16 +119,16 @@ namespace HearthAndDominion
             var stuck = Me.Buildings.FirstOrDefault(b => b.Info.Part == WallPart.Piece && !b.Complete && b.CutOff); if (stuck) { Leave(stuck); return; } // where no villager gets to, no enemy does either
             var home = Me.Home.Doorstep; Vector3 lost; System.Func<Vector3, bool> meets; int turn = check++ / 2; if (check % 2 == 0)
             {
-                var all = Me.Buildings.Where(b => b.Complete && !b.IsWall && b != Me.Home && game.SameLand(b.transform.position, home)).ToList(); if (all.Count == 0) return; var house = all[turn % all.Count]; if (Open(home, house)) return; lost = house.transform.position; meets = p => Open(p, house);
+                var all = Me.Buildings.Where(b => b.Complete && !b.IsWall && b != Me.Home && game.SameShore(b.transform.position, home)).ToList(); if (all.Count == 0) return; var house = all[turn % all.Count]; if (Open(home, house)) return; lost = house.transform.position; meets = p => Open(p, house);
             }
-            else { var all = Me.Entities.OfType<Unit>().Where(u => u.Present && u is not Ship && !u.OnTop && !u.Climbs && game.SameLand(u.transform.position, home)).ToList(); if (all.Count == 0) return; lost = all[turn % all.Count].transform.position; if (Way(lost, home)) return; meets = p => Way(lost, p); }
+            else { var all = Me.Entities.OfType<Unit>().Where(u => u.Present && u is not Ship && !u.OnTop && !u.Climbs && game.SameShore(u.transform.position, home)).ToList(); if (all.Count == 0) return; lost = all[turn % all.Count].transform.position; if (Way(lost, home)) return; meets = p => Way(lost, p); }
             foreach (var w in Me.Buildings.Where(b => b.Info.Part == WallPart.Piece).OrderBy(b => b.Foot.Distance(lost)).Take(14).ToList())
             {
                 Vector3 p = w.Foot.Center + w.Foot.Forward * 5, q = w.Foot.Center - w.Foot.Forward * 5; if (!Free(p) || !Free(q)) continue; bool inside = Way(p, home); if (inside == Way(q, home) || !meets(inside ? q : p)) continue;
                 var gate = Affords(InfoOf(BuildingKind.Gate).Cost) ? game.PlaceGate(Me, BuildingKind.Gate, w.transform.position, Outward(w.transform.position)) : null; if (gate) Send(gate, 3); else Leave(w); return;
             }
         }
-        void Send(Building site, int count) { foreach (var v in Me.Villagers.Where(v => v.Present && !v.IsHunter && v.Task is VillagerTask.Idle or VillagerTask.Gathering && game.SameLand(v.transform.position, site.transform.position)).OrderBy(v => Game.Flat(v.transform.position, site.transform.position) + v.Carrying * 2).Take(count).ToList()) v.Build(site); }
+        void Send(Building site, int count) { foreach (var v in Me.Villagers.Where(v => v.Present && !v.IsHunter && v.Task is VillagerTask.Idle or VillagerTask.Gathering && game.SameShore(v.transform.position, site.transform.position)).OrderBy(v => Game.Flat(v.transform.position, site.transform.position) + v.Carrying * 2).Take(count).ToList()) v.Build(site); }
 
         /// <summary>Towers stand where two stretches of the wall meet, or around the home as long as there is none.</summary>
         bool Towers()
@@ -146,7 +146,7 @@ namespace HearthAndDominion
         /// <summary>Some archers always keep watch over the gates. In danger more of them go up where the enemy is. Whoever finds no way up is not asked again for a while.</summary>
         void Garrison()
         {
-            if (Me.Age < Age.Stronghold) return; int want = (level == Difficulty.Easy ? 2 : (int)Me.Age * 2) * (alarmed ? 2 : 1); if (Me.Soldiers.Count(s => s.Bound) >= want) return; var archer = Me.Soldiers.FirstOrDefault(s => s.CanMan && s.Present && !s.Bound && (s.IsIdle || alarmed && !s.IsAttacking) && !force.Contains(s) && grounded.GetValueOrDefault(s.Id) <= game.Clock && game.SameLand(s.transform.position, Me.Home.Doorstep)); if (!archer) return;
+            if (Me.Age < Age.Stronghold) return; int want = (level == Difficulty.Easy ? 2 : (int)Me.Age * 2) * (alarmed ? 2 : 1); if (Me.Soldiers.Count(s => s.Bound) >= want) return; var archer = Me.Soldiers.FirstOrDefault(s => s.CanMan && s.Present && !s.Bound && (s.IsIdle || alarmed && !s.IsAttacking) && !force.Contains(s) && grounded.GetValueOrDefault(s.Id) <= game.Clock && AtHome(s.transform.position)); if (!archer) return;
             Building best = null; float bd = float.MaxValue; foreach (var b in Me.Buildings) { if (!b.Complete || b.Info.Walk <= 0 || b.Guards.Count >= b.Posts) continue; float d = b.Guards.Count * 9 + (alarmed ? Game.Flat(b.transform.position, alarmAt) : (b.Kind == BuildingKind.Gate ? 0 : 30) + Game.Flat(b.transform.position, archer.transform.position) * .2f); if (d < bd) { bd = d; best = b; } } if (best && (!alarmed || bd < 90) && !(Way(archer.transform.position, Me.Home.Doorstep) && archer.Man(best))) grounded[archer.Id] = game.Clock + 30;
         }
 

@@ -22,6 +22,10 @@ namespace HearthAndDominion
         public ResourceKind? GatheringKind => Task == VillagerTask.Gathering || Task == VillagerTask.Dousing && node ? kind : Task == VillagerTask.Hunting ? ResourceKind.Food : null;
         public Building Site => Task == VillagerTask.Building ? site : null;
         public Vector3 WorkPoint { get; private set; }
+        /// <summary>The field this villager belongs to. In winter they may work elsewhere, and in spring they return.</summary>
+        public Building Plot { get; private set; }
+        /// <summary>What a farmer does while the field rests: the same as last winter, and the first time they go for firewood.</summary>
+        ResourceNode chore; ResourceKind chores; Vector3? choreAt;
         Step step; ResourceNode node, resume; Building site, store; ResourceKind kind; ResourceKind? resumeKind; Vector3 lastSpot; int retries, slot, vain; float lean, seek; int rounds; bool homeward; Building unfinished; bool swinging, guards, mows; Animal prey; Entity foe;
 
         protected override void Prepare() { lean = Noise.Hash(Id, 4, 2); lastSpot = transform.position; }
@@ -38,9 +42,24 @@ namespace HearthAndDominion
         public bool Gather(ResourceNode target)
         {
             if (target && IsHunter && !target.IsCarcass) return false; Drop(); resume = null; guards = homeward = false; rounds = 0; if (!target) { Task = VillagerTask.Idle; return false; }
+            if (target.Rests) { Plot = target.Owner; lastSpot = target.transform.position; Task = VillagerTask.Idle; return WinterWork(); }
             if (!target.Join(this)) { target = Game.FindNode(Owner, target.Kind, target.transform.position, 60, target, IsHunter); if (!target || !target.Join(this)) { Task = VillagerTask.Idle; return false; } }
-            Task = VillagerTask.Gathering; node = target; kind = target.Kind; lastSpot = target.transform.position;
+            if (!Game.Year.IsWinter) Plot = null; Task = VillagerTask.Gathering; Take(target); kind = target.Kind;
             if (Carrying > 0 && (CarryKind != kind || Carrying >= Capacity(kind))) Deliver(); else WalkToNode(); return true;
+        }
+
+        void Take(ResourceNode n) { node = n; lastSpot = n.transform.position; if (n.Owner && n.Owner.Field) Plot = n.Owner; }
+        /// <summary>The field can be worked again: back to it, as soon as everything else is done.</summary>
+        internal void Return()
+        {
+            if (!Present || IsBoarding || !Plot.Here() || !Game.SameShore(transform.position, Plot.transform.position)) { Plot = null; return; } if (Task == VillagerTask.Gathering && node && !(node.Owner && node.Owner.Field)) { chore = node; chores = kind; choreAt = lastSpot; }
+            if (Errands.Count > 0) Give(new Errand { Deed = Deed.Gather, Node = Plot.Source, Kind = ResourceKind.Food, At = Plot.transform.position, Text = "back to the field" }, true); else if (Task is VillagerTask.Idle or VillagerTask.Gathering) Gather(Plot.Source); else if (Task != VillagerTask.Moving) { resume = Plot.Source; resumeKind = ResourceKind.Food; }
+        }
+        /// <summary>The field rests from now on. Whoever was sent elsewhere before does not belong to it any more.</summary>
+        internal void Leaves() { if (node != Plot.Source && resume != Plot.Source) Plot = null; }
+        bool WinterWork()
+        {
+            var next = chore && chore.HasRoom && Game.SameShore(chore.transform.position, transform.position) ? chore : choreAt is { } at ? Game.FindNode(Owner, chores, at, 75) : null; if (!next && Plot) next = Game.FindNode(Owner, ResourceKind.Wood, Plot.transform.position, 130); return next && Gather(next);
         }
 
         public void Hunt(Animal target)
@@ -64,7 +83,7 @@ namespace HearthAndDominion
         {
             if (IsHunter || !b.Here()) return false; if (b.Burning) return Douse(b, true); if (!b.Complete || b.Life < .995f) { Build(b); return Task == VillagerTask.Building; }
             Building next = null; float bd = 60; foreach (var o in Owner.Buildings) { float d = o.Foot.Distance(b.transform.position); if (!o.Complete && !o.CutOff && o.Kind != BuildingKind.Hearth && d < bd) { bd = d; next = o; } } if (next) { Build(next); return Task == VillagerTask.Building; }
-            return b.Source && b.Source.HasRoom ? Gather(b.Source) : b.OpensForPrayer && Pray(b);
+            return b.Source && (b.Source.HasRoom || b.Source.Rests) ? Gather(b.Source) : b.OpensForPrayer && Pray(b);
         }
         /// <summary>Remembers the work at hand to return to it later.</summary>
         void Keep() { var before = Task == VillagerTask.Gathering || Task == VillagerTask.Dousing && node ? node : resume; var k = GatheringKind ?? resumeKind; Drop(); resume = before; resumeKind = k; }
@@ -141,10 +160,10 @@ namespace HearthAndDominion
 
         void NextNode()
         {
-            var old = node; if (node) node.Leave(this); node = null; swinging = false; if (IsHunter) { if (Carrying > 2) Deliver(); else NextPrey(); return; }
+            if (node && node.Rests && Errands.Count == 0 && WinterWork()) return; var old = node; if (node) node.Leave(this); node = null; swinging = false; if (IsHunter) { if (Carrying > 2) Deliver(); else NextPrey(); return; }
             if (Errands.Count > 0) { if (Carrying > .5f) Deliver(); else { Drop(); Halt(); Task = VillagerTask.Idle; } return; } // the queue goes on elsewhere
             var found = Game.FindNode(Owner, kind, lastSpot, 75, old);
-            if (found && found.Join(this)) { node = found; lastSpot = found.transform.position; if (Carrying >= Capacity(kind)) Deliver(); else WalkToNode(); }
+            if (found && found.Join(this)) { Take(found); if (Carrying >= Capacity(kind)) Deliver(); else WalkToNode(); }
             else if (Carrying > 0) Deliver(); else { Task = VillagerTask.Idle; Halt(); }
         }
 
@@ -189,7 +208,7 @@ namespace HearthAndDominion
             var done = site; bool repaired = done && done.Complete && done.BuiltAt < Game.Clock - 1; if (site) site.LeaveSite(this); site = null; swinging = false; if (Errands.Count > 0) { Halt(); Task = VillagerTask.Idle; return; } Building next = null; float bd = 60;
             foreach (var b in Owner.Buildings) { float d = b.Foot.Distance(transform.position); if (!b.Complete && !b.CutOff && b.Kind != BuildingKind.Hearth && d < bd) { bd = d; next = b; } }
             if (next) { Task = VillagerTask.Idle; Build(next); return; }
-            if (!repaired && done && done.Source && done.Source.HasRoom) Gather(done.Source); else if (resume || resumeKind != null) Resume(); else { Drop(); Halt(); Task = VillagerTask.Idle; }
+            if (!repaired && done && done.Source && (done.Source.HasRoom || done.Source.Rests)) Gather(done.Source); else if (resume || resumeKind != null) Resume(); else { Drop(); Halt(); Task = VillagerTask.Idle; }
         }
 
         /// <summary>Walks along the rows and works on one plant after the other.</summary>
@@ -206,9 +225,9 @@ namespace HearthAndDominion
                 if (store.Foot.Distance(transform.position) > 1.3f) { if (!Advance(dt)) return; if (store.Foot.Distance(transform.position) > 4) { if (++retries > 3) { Drop(); Task = VillagerTask.Idle; } else Deliver(); return; } }
                 retries = 0; Halt(); Owner.Stock.Add(CarryKind, Carrying); Game.Popup(Owner, transform.position + Vector3.up * 4.5f, $"+{Mathf.RoundToInt(Carrying)}{Balance.Unit(CarryKind)}", CarryKind, true); Carrying = 0; rounds++;
                 if (Errands.Count > 0 && Finished) { var before = node; var sort = kind; Drop(); resume = before; resumeKind = sort; Task = VillagerTask.Idle; return; } // the load is home: on to the next order
-                if (Task == VillagerTask.Gathering && prey) { Hunt(prey); return; } if (node && node.Amount > 0) WalkToNode(); else NextNode(); return;
+                if (Task == VillagerTask.Gathering && prey) { Hunt(prey); return; } if (node && node.Amount > 0 && !node.Rests) WalkToNode(); else NextNode(); return;
             }
-            if (!node || node.Amount <= 0) { NextNode(); return; }
+            if (!node || node.Amount <= 0 || node.Rests) { NextNode(); return; }
             if (step == Step.ToNode)
             {
                 if (!Advance(dt)) return;

@@ -49,11 +49,11 @@ namespace HearthAndDominion
     /// <summary>Smoke from a chimney, or from a ship's stove while she lies still. Visual only.</summary>
     public sealed class Puffs : MonoBehaviour
     {
-        float size, wait; Vector3 last;
-        public static void Smoke(Transform parent, Vector3 at, float size) { var p = new GameObject("Smoke").AddComponent<Puffs>(); p.transform.SetParent(parent, false); p.transform.localPosition = at; p.size = size; }
+        float size, wait, rest = 1; Vector3 last;
+        public static Puffs Smoke(Transform parent, Vector3 at, float size, float rest = 1) { var p = new GameObject("Smoke").AddComponent<Puffs>(); p.transform.SetParent(parent, false); p.transform.localPosition = at; p.size = size; p.rest = rest; p.wait = Random.Range(0, rest); return p; }
         void Update()
         {
-            var here = transform.position; float moved = Vector3.Distance(here, last); if ((wait -= Time.deltaTime) > 0 || !Game.Current || !Game.Current.Effects) return; bool sails = moved > size * .8f; last = here; wait = Random.Range(.24f, .4f); if (sails) return; float grey = Random.Range(.86f, .97f); Game.Current.Effects.Clouds.Add(transform.position + Random.insideUnitSphere * .2f, new Vector3(-.7f, 2.1f, .3f) + Random.insideUnitSphere * .3f, size * 1.1f, size * 5, Random.Range(4f, 5.6f), new Color(grey, grey * .985f, grey * .96f), .55f, .16f);
+            var here = transform.position; float moved = Vector3.Distance(here, last); if ((wait -= Time.deltaTime) > 0 || !Game.Current || !Game.Current.Effects) return; bool sails = moved > size * .8f; last = here; wait = Random.Range(.24f, .4f) * rest; if (sails) return; float grey = Random.Range(.86f, .97f); Game.Current.Effects.Clouds.Add(transform.position + Random.insideUnitSphere * .2f, new Vector3(-.7f, 2.1f, .3f) + Random.insideUnitSphere * .3f, size * 1.1f, size * 5, Random.Range(4f, 5.6f), new Color(grey, grey * .985f, grey * .96f), .55f, .16f);
         }
     }
 }

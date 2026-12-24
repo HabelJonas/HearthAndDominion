@@ -12,6 +12,9 @@ namespace HearthAndDominion
         protected override float Speed => Info.Speed * (Pace is { } p ? Mathf.Min(1, p / Info.Speed) : 1) * Owner.Of(Stat.ShipSpeed);
         protected override float TurnRate => Kind == UnitKind.Hearthbearer ? 55 : 75;
         protected override Bounds Body => Kind == UnitKind.Hearthbearer ? new(new Vector3(0, 6.5f, 0), new Vector3(9, 15, 27)) : new(new Vector3(0, 5.5f, 0), new Vector3(7, 13, 19));
+        /// <summary>The ice holds this ship. It cannot sail, but it can fight, and people can climb down onto the ice.</summary>
+        public bool Stuck => Game.Map.Nav.Holds(transform.position); protected override bool Rooted => Stuck;
+        internal override void GroundChanged() { if (!Stuck) { base.GroundChanged(); return; } if (IsMoving || order != Order.None || drifting) { DropOrders(); Halt(); } knots = helm = 0; drifting = false; post = transform.position; }
         HearthSite? pending; Vector3? landing; Vector3 shore; float unload; Transform deck; public Transform Deck => deck;
         public bool IsFounding => pending.HasValue;
         public bool IsLanding => landing.HasValue;
@@ -33,9 +36,10 @@ namespace HearthAndDominion
         /// <summary>Brings everyone on board to a place on land. They wade the last metres and march on.</summary>
         public bool Land(Vector3 goal)
         {
-            if (Passengers.Count == 0 || !FindLanding(goal, out var water, out var beach)) return false; MoveTo(water); landing = goal; shore = beach; return true;
+            if (Passengers.Count == 0) return false; if (Stuck) { if (!CanLand(goal)) return false; DropOrders(); Halt(); landing = goal; shore = transform.position + transform.right * (Vector3.Dot(goal - transform.position, transform.right) < 0 ? -7 : 7); return true; } if (!FindLanding(goal, out var water, out var beach)) return false; MoveTo(water); landing = goal; shore = beach; return true;
         }
-        public bool FindLanding(Vector3 goal, out Vector3 water, out Vector3 beach)
+        public bool CanLand(Vector3 goal) => Stuck ? Game.SameLand(transform.position, goal) : FindLanding(goal, out _, out _);
+        bool FindLanding(Vector3 goal, out Vector3 water, out Vector3 beach)
         {
             water = beach = goal; if (!Game.Map.Nav.Nearest(goal, false, 40, out goal)) return false; float best = float.MaxValue; bool found = false; // the shore of that island closest to the goal, with open water in front
             for (int ring = 0; ring < 30 && !(found && ring * 8 > best + 24); ring++) for (int i = 0; i < 24; i++)
@@ -89,6 +93,6 @@ namespace HearthAndDominion
         protected override void Update() { base.Update(); if (!Shown && rigging) rigging.Step(Time.deltaTime, 0, 0, 0, false); }
         protected override void Animate(float dt, float moved) { PoseHull(dt); rigging.Step(dt, knots, Way, helm, true); }
 
-        public string Status => IsFounding ? "Sailing to found the Hearth" : IsLanding ? IsMoving ? "Sailing to land the troops" : "Landing the troops" : IsUnloading ? $"Unloading at the {harbour.Title}" : IsBringing ? "Bringing goods home" : IsAttacking ? "In battle" : IsMoving ? "Sailing" : "At anchor";
+        public string Status => IsFounding ? "Sailing to found the Hearth" : IsLanding ? IsMoving ? "Sailing to land the troops" : "Landing the troops" : IsUnloading ? $"Unloading at the {harbour.Title}" : IsBringing ? "Bringing goods home" : IsAttacking ? "In battle" : IsMoving ? "Sailing" : Stuck ? "Stuck in the ice" : "At anchor";
     }
 }

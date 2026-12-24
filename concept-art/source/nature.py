@@ -4,36 +4,51 @@ def V3(*a): return Vector(a)
 
 def blob(g, r, at, sc, hi, lo, z0, z1, sub=1, jit=.16):
     """A piece of a crown. The colour follows the height within the whole tree."""
-    tmp = Geo(g.r.randrange(9999), .0); tmp.ico(r, '#ffffff', at, sc, jit, sub); c0 = Vector(at)
+    first = len(g.f); tmp = Geo(g.r.randrange(9999), .0); tmp.ico(r, '#ffffff', at, sc, jit, sub); c0 = Vector(at)
     for f in tmp.f:
         q = [Vector(tmp.v[i]) for i in f]; m = sum(q, Vector())/3; n = (q[1]-q[0]).cross(q[2]-q[0]); n = n.normalized() if n.length > 1e-9 else Vector((0, 0, 1)); n = -n if n.dot(m-c0) < 0 else n
         t = clamp((m.z-z0)/(z1-z0)); k = clamp(t*.72+.28*n.z+.12); g.face(q, cmix(lo, hi, k), .07)
+    g.leaves = getattr(g, 'leaves', set()) | set(range(first, len(g.f)))
+def shed(g):
+    """The same tree in winter: all leaves are gone, and not a splinter of the wood has moved."""
+    old = g.v; gone = getattr(g, 'leaves', set()); keep = [i for i in range(len(g.f)) if i not in gone]; g.v, f = [], g.f; g.f = []; g.leaves = set()
+    for i in keep: n = len(g.v); g.v += [old[k] for k in f[i]]; g.f.append(tuple(range(n, n+len(f[i]))))
+    for k in ('c', 'a', 'b', 'p'): x = getattr(g, k); setattr(g, k, [x[i] for i in keep])
 def branch(g, a, b, r0, r1, c, bend=(0, 0, .4), n=5):
     a, b = Vector(a), Vector(b); m = (a+b)/2+Vector(bend); g.beam(a, m, r0, c, n, (r0+r1)/2); g.beam(m, b, (r0+r1)/2, c, n, r1)
 def roots(g, r, c, n=5, L=.8):
     for i in range(n): a = 2*PI*i/n+g.r.random(); g.beam((r*.3*math.cos(a), r*.3*math.sin(a), r*1.3), (r*(1+L)*math.cos(a), r*(1+L)*math.sin(a), -.15), r*.5, c, 4, r*.18)
 
-def oak(seed, hi='#6d7647', lo='#232d23', bark='#4e4037', h=1., wide=1.):
+def oak(seed, hi='#6d7647', lo='#232d23', bark='#4e4037', h=1., wide=1., winter=False):
     g = Geo(seed, .06); r = g.r; roots(g, .5, bark); g.cyl(.52, .36, 2.5*h, 7, bark, (0, 0, -.1)); tips = []
     for i in range(5):
         a = i*2*PI/5+r.uniform(-.3, .3); d = r.uniform(1.5, 2.1)*wide; p = (d*math.cos(a), d*math.sin(a), h*r.uniform(3.7, 4.7)); branch(g, (0, 0, 2.1*h), p, .24, .1, bark, (.1*math.cos(a), .1*math.sin(a), -.25)); tips.append(p)
     z0, z1 = 3.*h, 8.2*h
     blob(g, 2.15*wide, (0, 0, 6.1*h), (1, 1, .82), hi, lo, z0, z1)
     for p in tips: blob(g, r.uniform(1.35, 1.75)*wide, (p[0]*1.12, p[1]*1.12, p[2]+.55), (1.08, 1.08, .8), hi, lo, z0, z1)
-    a = r.random()*6; blob(g, 1.25*wide, (.9*math.cos(a), .9*math.sin(a), 7.3*h), (1, 1, .8), hi, lo, z0, z1); return g.obj('Oak', False)
-def birch(seed, hi='#87874a', lo='#3d4a30', leaves=1.):
+    a = r.random()*6; blob(g, 1.25*wide, (.9*math.cos(a), .9*math.sin(a), 7.3*h), (1, 1, .8), hi, lo, z0, z1)
+    if winter:
+        shed(g)
+        for i, p in enumerate(tips): twigs(g, V3(*p)*.94, V3(p[0]*.42, p[1]*.42, 1.15), 1.75*h, .115, 2 if i % 2 else 1, bark, [], .82); twigs(g, V3(p[0]*.55, p[1]*.55, lerp(2.1*h, p[2], .55)), V3(p[0]*.2+p[1]*.3, p[1]*.2-p[0]*.3, 1.4), 1.35*h, .07, 1, bark, [])
+        twigs(g, V3(0, 0, 2.2*h), V3(r.uniform(-.15, .15), r.uniform(-.15, .15), 1), 2.75*h, .25, 2, bark, [])
+    return g.obj('Oak', False)
+def birch(seed, hi='#87874a', lo='#3d4a30', leaves=1., winter=False):
     """leaves: how many of the leaves are still there."""
     g = Geo(seed, .06); r = g.r; x = r.uniform(-.25, .25)
-    P = [(0, 0, -.1), (x*.4, 0, 1.6), (x, .1, 3.3), (x*1.2, .15, 5.2), (x*1.1, .1, 7.2)]
+    ends = []; P = [(0, 0, -.1), (x*.4, 0, 1.6), (x, .1, 3.3), (x*1.2, .15, 5.2), (x*1.1, .1, 7.2)]
     for i in range(4):
         a, b = Vector(P[i]), Vector(P[i+1]); g.beam(a, b, .27-.05*i, '#c9c6bd', 6, .22-.05*i)
         for k in range(2): m = a.lerp(b, .3+.4*k); an = r.random()*6; g.box(.2, .06, .09, '#35312c', (m.x+(.24-.05*i)*math.cos(an), m.y+(.24-.05*i)*math.sin(an), m.z), rz=an+PI/2)
     for i in range(6):
-        a = i*2.4+r.random(); z = 3.6+i*.72; d = (1.05-.11*i); branch(g, (x*z/5, .05, z-.7), (x+d*math.cos(a), d*math.sin(a), z), .08, .04, '#a5a198', (0, 0, .1), 4)
+        a = i*2.4+r.random(); z = 3.6+i*.72; d = (1.05-.11*i); ends.append((a, d, z)); branch(g, (x*z/5, .05, z-.7), (x+d*math.cos(a), d*math.sin(a), z), .08, .04, '#a5a198', (0, 0, .1), 4)
         if leaves == 1: blob(g, r.uniform(.95, 1.2)*(1.08-.07*i), (x+d*math.cos(a), d*math.sin(a), z+.25), (1, 1, 1.05), hi, lo, 2.8, 8.6); continue
         tips = []; e = V3(x+d*math.cos(a), d*math.sin(a), z); [twigs(g, e, V3(math.cos(a+s), math.sin(a+s), 1.3), .8, .04, 1, '#8d877d', tips) for s in (-.6, .5)]
         for q in tips: blob(g, r.uniform(.2, .36), q, (1, 1, .8), hi, lo, 2.8, 8.6, 0) if r.random() < leaves else None
     if leaves == 1: blob(g, .95, (x*1.1, .1, 8), (.85, .85, 1.25), hi, lo, 2.8, 8.6)
+    if winter: shed(g)
+    if winter and leaves == 1:
+        for a, d, z in ends: [twigs(g, V3(x+d*math.cos(a), d*math.sin(a), z), V3(math.cos(a+s), math.sin(a+s), 1.25), .85, .04, 1, '#8d877d', []) for s in (-.6, .5)]
+    if winter or leaves == 1: twigs(g, V3(*P[4]), V3(0, 0, 1), 1.15, .055, 2, '#a5a198', []) if winter else None
     else: twigs(g, V3(*P[4]), V3(0, 0, 1), 1.1, .05, 2, '#a5a198', [])
     return g.obj('Birch', False)
 def twigs(g, p, d, L, r, deep, c, tips, wide=.7):
@@ -43,13 +58,14 @@ def twigs(g, p, d, L, r, deep, c, tips, wide=.7):
     if deep == 0: tips.append(e); return
     a0 = R.random()*6; m = 3 if deep > 1 else 2
     for i in range(m): a = a0+i*2*PI/m; twigs(g, e if i < 2 else q, d*.8+(u*math.cos(a)+w*math.sin(a))*wide+V3(0, 0, .22), L*R.uniform(.6, .78), r*.5, deep-1, c, tips, wide)
-def bare(seed, bark='#564a41', hi='#7d6243', lo='#41311f', leaves=.0, h=1., deep=2, limbs=5):
+def bare(seed, bark='#564a41', hi='#7d6243', lo='#41311f', leaves=.0, h=1., deep=2, limbs=5, winter=False):
     """An old tree in winter. leaves: how many of its twigs still hold some withered ones."""
     g = Geo(seed, .06); r = g.r; roots(g, .5, bark); g.cyl(.52, .34, 2.3*h, 7, bark, (0, 0, -.1)); tips = []
     for i in range(limbs): a = i*2*PI/limbs+r.uniform(-.3, .3); twigs(g, V3(.12*math.cos(a), .12*math.sin(a), r.uniform(1.7, 2.1)*h), V3(math.cos(a), math.sin(a), r.uniform(.8, 1.3)), r.uniform(2.1, 2.6)*h, .22, deep, bark, tips)
     twigs(g, V3(0, 0, 2.*h), V3(r.uniform(-.2, .2), r.uniform(-.2, .2), 1), 2.7*h, .27, deep, bark, tips)
     for q in tips:
         if r.random() < leaves and q.z > 3.9*h: blob(g, r.uniform(.30, .54), q-V3(0, 0, .1), (1.5, 1.25, .62), hi, lo, 3*h, 8*h, 0, .34)
+    if winter: shed(g)
     return g.obj('Bare', False)
 def spruce(seed, hi='#55694f', lo='#1c2a29', h=1., layers=6, R=2.35, tip=0):
     """Skirts of drooping branches: every ring is a star."""
@@ -130,8 +146,11 @@ def gold_ore(g):
         for i in range(6): a = i*1.1; g.ico(.13, '#ecb93f', (2.3*math.cos(a), 2.2*math.sin(a), .06), sub=0)
 
 # ---------- undergrowth ----------
-def bush(seed, hi='#646f43', lo='#252f23', n=4, s=1.):
+def bush(seed, hi='#646f43', lo='#252f23', n=4, s=1., winter=False):
     g = Geo(seed, .07); r = g.r
+    if winter:
+        for i in range(6): a = i*2*PI/6+r.uniform(-.4, .4); d = .12+.2*(i % 2); twigs(g, V3(d*math.cos(a), d*math.sin(a), -.1), V3(.62*math.cos(a), .62*math.sin(a), 1.1), r.uniform(.62, .86)*s, .042, 1, '#5a4a3d' if i % 2 else '#4a3d33', [], .9)
+        return g.obj('Bush', False)
     for i in range(n): a = i*2.2+r.random(); d = 0 if i == 0 else r.uniform(.5, .8)*s; q = (.78 if i == 0 else r.uniform(.42, .6))*s; blob(g, q, (d*math.cos(a), d*math.sin(a), q*.62), (1.1, 1.1, .85), hi, lo, -.1, 1.35*s, 1, .2)
     return g.obj('Bush', False)
 def berries(g):
@@ -184,5 +203,6 @@ def nature():
     return dict(
         Oak=oak(9), Oak2=oak(23, '#7c7145', '#2f2c20', wide=1.08, h=.92), OakGold=bare(11, leaves=.74), OakGold2=bare(29, '#544b43', h=.94), Birch=birch(12), Birch2=birch(31, '#93834a', '#5a4d2e', .55),
         Pine=spruce(1), Pine2=spruce(8, '#657150', '#24322b', .92, 6, 2.55), PineTall=spruce(5, '#4f6756', '#192628', 1.12, 8, 2.3), PineTall2=spruce(17, '#53624f', '#1d2926', 1.05, 6, 2.05, tip=1.9), StonePine=stonepine(4), StonePine2=stonepine(19, '#6a6d46', '#282f22'), Cypress=cypress(6), Olive=olive(7), Olive2=olive(27, '#8c8f79', '#434b3d'), Jungle=jungle(3), Jungle2=jungle(13, '#6a713f', '#212c1f'), Palm=palm(2), Palm2=palm(14),
+        OakBare=oak(9, winter=True), Oak2Bare=oak(23, '#7c7145', '#2f2c20', wide=1.08, h=.92, winter=True), OakGoldBare=bare(11, leaves=.74, winter=True), OakGold2Bare=bare(29, '#544b43', h=.94, winter=True), BirchBare=birch(12, winter=True), Birch2Bare=birch(31, '#93834a', '#5a4d2e', .55, winter=True), BushBare=bush(2, winter=True), BushDryBare=bush(5, s=.85, winter=True), # what is left of them in winter
         BerryBush=_made(berries, 'a'), StoneDeposit=_made(stone, 'a'), GoldDeposit=_made(gold_ore, 'a'), RockSmall=rock(3), Rock=rock(5, 1), RockLarge=rock(9, 2),
         Bush=bush(2), BushDry=bush(5, '#7d704c', '#3b3626', 4, .85), Fern=fern(3), Reeds=reeds(4), Log=log(5), Stump=stump(6), Trunk=_made(trunk('#4e4037'), 'a'), TrunkBirch=_made(trunk('#bdb9af'), 'a'), Mushrooms=mushrooms(7), Driftwood=driftwood(8), Gull=_made(gull, 'a'), GullWing=_made(wing, 'a'), Crow=_made(crow, 'a'), CrowWing=_made(crow_wing, 'a'))

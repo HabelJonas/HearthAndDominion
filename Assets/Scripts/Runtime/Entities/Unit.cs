@@ -40,8 +40,9 @@ namespace HearthAndDominion
 
         // ---------- walking ----------
         protected readonly List<Vector3> path = new(); protected int next; float stuck, stride0, ghost, recheck; int detours, seen; bool planned; Vector3 heading; Footprint towards;
-        protected virtual bool Sails => false;
-        protected virtual float Speed => Info.Speed * (Pace is { } p ? Mathf.Min(1, p / Info.Speed) : 1) * (Class == UnitClass.Cavalry ? Owner.Of(Stat.RiderSpeed) : 1) * (Dousing ? Owner.Of(Stat.FireRuns) : 1);
+        protected virtual bool Sails => false; /// <summary>Cannot move from the spot, so only what comes into reach is a target.</summary>
+        protected virtual bool Rooted => false;
+        protected virtual float Speed => Info.Speed * (Pace is { } p ? Mathf.Min(1, p / Info.Speed) : 1) * (Class == UnitClass.Cavalry ? Owner.Of(Stat.RiderSpeed) : 1) * (Dousing ? Owner.Of(Stat.FireRuns) : 1) * (Game.Map.Nav.IsIce(transform.position) ? Balance.IceSpeed : 1);
         protected virtual float TurnRate => Info.Legs == 4 ? 330 : 620;
         /// <summary>A group walks together at the speed of its slowest member.</summary>
         public float? Pace;
@@ -61,6 +62,10 @@ namespace HearthAndDominion
         }
         /// <summary>Plans the same walk again, because something is in the way.</summary>
         protected virtual void Again() => FindWay();
+        /// <summary>The ice has come or gone: whoever is on the way looks for it again.</summary>
+        internal virtual void GroundChanged() { if (planned && next < path.Count && rung == Rung.Ground) Again(); }
+        /// <summary>A meal without firewood in the great winter. Nobody dies of it, but everyone gets weaker.</summary>
+        internal void Shiver() { if (Class is not (UnitClass.Ship or UnitClass.Siege or UnitClass.Myth) && Life > Balance.ChillLeaves) Life = Mathf.Max(Balance.ChillLeaves, Life - Balance.Chill); }
         protected void Follow(params Vector3[] points) { path.Clear(); path.AddRange(points); next = 0; stuck = 0; planned = false; }
         protected void Then(Vector3 p) => path.Add(p);
         protected void Halt() { path.Clear(); next = 0; bridge = rung == Rung.Over ? bridge : null; }
@@ -110,7 +115,6 @@ namespace HearthAndDominion
         public virtual float Reach => Info.Range + (Class == UnitClass.Ranged ? Owner.Of(Stat.ArcherRange) : 0) + HighGround;
         public virtual float Attack => (Info.Attack + (Class == UnitClass.Ranged ? Owner.Of(Stat.ArcherAttack) : 0)) * (IsSoldier || Class == UnitClass.Ship ? Owner.Of(Stat.Attack) : Class == UnitClass.Siege ? Owner.Of(Stat.SiegePower) : 1);
         public virtual float Power(Entity t) => Attack * (t.Class == Info.BonusAgainst ? Info.Bonus : 1) * (Class == UnitClass.Ranged && t.Class == UnitClass.Ship ? Owner.Of(Stat.ArcherSiege) : 1);
-        /// <summary>From the Stronghold Age on, archers shoot burning arrows at buildings.</summary>
         /// <summary>From the Stronghold Age on, archers shoot burning arrows at buildings.</summary>
         public bool LightsFires => Kind == UnitKind.Archer && Owner.Age >= Age.Stronghold;
         string MissileFor(Entity t) => t is Building && LightsFires ? "FireArrow" : Info.Missile;

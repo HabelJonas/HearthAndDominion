@@ -21,7 +21,7 @@ namespace HearthAndDominion
         public static Session Host(out string problem)
         {
             problem = null; NetPort port; var code = Invite.New(); try { port = NetPort.Host(code); } catch (SocketException e) { problem = "The network cannot be used: " + e.Message; return null; }
-            var s = Make(true); s.port = port; s.invite = code; s.Stage = Stage.Lobby; s.HostCiv = MatchSetup.Next.Human; s.FriendCiv = MatchSetup.Next.Rival; s.Difficulty = MatchSetup.Next.Difficulty; if (Online) { s.meeting = new Meeting(port, code); s.router = new RouterDoor(port); } s.PutUpSign(); return s;
+            var s = Make(true); s.port = port; s.invite = code; s.Stage = Stage.Lobby; s.HostCiv = MatchSetup.Next.Human; s.FriendCiv = MatchSetup.Next.Rival; s.Difficulty = MatchSetup.Next.Difficulty; s.Winters = MatchSetup.Next.Winters; if (Online) { s.meeting = new Meeting(port, code); s.router = new RouterDoor(port); } s.PutUpSign(); return s;
         }
         float opened = -1;
         /// <summary>What the host should know about their own network while they wait. Null when all is well.</summary>
@@ -36,14 +36,14 @@ namespace HearthAndDominion
         /// <summary>Tests stay inside of this computer.</summary>
         public static bool Online = true; internal static bool Near = true;
 
-        public void Choose(bool? versus = null, CivKind? mine = null, CivKind? theirs = null, Difficulty? level = null)
+        public void Choose(bool? versus = null, CivKind? mine = null, CivKind? theirs = null, Difficulty? level = null, bool? winters = null)
         {
             if (!IsHost) { if (mine is { } c) { FriendCiv = c; var w = Say('C'); w.Byte((int)c); Send(w); } return; }
-            Versus = versus ?? Versus; HostCiv = mine ?? HostCiv; FriendCiv = theirs ?? FriendCiv; Difficulty = level ?? Difficulty; TellLobby();
+            Versus = versus ?? Versus; HostCiv = mine ?? HostCiv; FriendCiv = theirs ?? FriendCiv; Difficulty = level ?? Difficulty; Winters = winters ?? Winters; TellLobby();
         }
         /// <summary>The setup of a new match, as agreed in the lobby.</summary>
-        public MatchSetup Setup() => new() { Seed = MatchSetup.Next.Seed, Human = HostCiv, Rival = FriendCiv, Difficulty = Difficulty, Versus = Versus };
-        void TellLobby() { if (!FriendHere) return; var w = Say('L'); w.Text(MyName); w.Bool(Versus); w.Byte((int)HostCiv); w.Byte((int)FriendCiv); w.Byte((int)Difficulty); w.Bool(Running); Send(w); }
+        public MatchSetup Setup() => new() { Seed = MatchSetup.Next.Seed, Human = HostCiv, Rival = FriendCiv, Difficulty = Difficulty, Versus = Versus, Winters = Winters };
+        void TellLobby() { if (!FriendHere) return; var w = Say('L'); w.Text(MyName); w.Bool(Versus); w.Byte((int)HostCiv); w.Byte((int)FriendCiv); w.Byte((int)Difficulty); w.Bool(Winters); w.Bool(Running); Send(w); }
         void PutUpSign() { string now = MyName + "|" + (FriendHere ? "full" : Running ? "a match is running" : "in the lobby"); if (now == sign || !Near) return; sign = now; port.Announce(MyName, now.Substring(now.IndexOf('|') + 1), Build); }
 
         void TickHost()
@@ -78,7 +78,7 @@ namespace HearthAndDominion
         void Match()
         {
             var now = Game.Current; bool runs = now && now.Running; if (now == game && runs == Running) return; bool other = now != game; game = now; if (other) { playing = false; paused = 0; missing = held = false; }
-            if (runs) { Running = true; Versus = game.Setup.Versus || Versus && game.Outlook != null; HostCiv = game.Setup.Human; FriendCiv = game.Setup.Rival; Difficulty = game.Setup.Difficulty; if (Versus && link == null) missing = true; Seat(); TellLobby(); if (link != null) Share(true, true); } else if (Running) { Running = false; packing = null; later.Clear(); Stage = link != null ? Stage.Lobby : Stage; Send(Say('X')); TellLobby(); }
+            if (runs) { Running = true; Versus = game.Setup.Versus || Versus && game.Outlook != null; HostCiv = game.Setup.Human; FriendCiv = game.Setup.Rival; Difficulty = game.Setup.Difficulty; Winters = game.Setup.Winters; if (Versus && link == null) missing = true; Seat(); TellLobby(); if (link != null) Share(true, true); } else if (Running) { Running = false; packing = null; later.Clear(); Stage = link != null ? Stage.Lobby : Stage; Send(Say('X')); TellLobby(); }
         }
         /// <summary>Puts the friend, or the computer, in the place of the second people.</summary>
         void Seat() { if (!missing) game.Occupy(1, Versus); Introduce(game); }

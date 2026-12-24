@@ -51,7 +51,7 @@ namespace HearthAndDominion
 
         static bool Likely(Unit u, Errand e) => e.Deed switch
         {
-            Deed.Land => u is Ship { Passengers: { Count: > 0 } } s && s.FindLanding(e.At, out _, out _), Deed.Unload => u is Ship c && c.CanUnload(e.Who as Building), Deed.Attack => u is not Monk || Monk.CanConvert(e.Who), Deed.Pray => e.Who is Building b && b.OpensForPrayer && (b.Praying < Balance.PrayerPlaces || b.Congregation.Contains(u) || u is Monk { Carrying: not null }), _ => true
+            Deed.Land => u is Ship { Passengers: { Count: > 0 } } s && s.CanLand(e.At), Deed.Unload => u is Ship c && c.CanUnload(e.Who as Building), Deed.Attack => u is not Monk || Monk.CanConvert(e.Who), Deed.Pray => e.Who is Building b && b.OpensForPrayer && (b.Praying < Balance.PrayerPlaces || b.Congregation.Contains(u) || u is Monk { Carrying: not null }), _ => true
         };
 
         // ---------- carrying it out ----------

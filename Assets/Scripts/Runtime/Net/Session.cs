@@ -39,7 +39,7 @@ namespace HearthAndDominion
         // ---------- what both have agreed on ----------
         /// <summary>Against each other, or together against the computer.</summary>
         public bool Versus { get; private set; }
-        public CivKind HostCiv { get; private set; } = CivKind.Germans; public CivKind FriendCiv { get; private set; } = CivKind.Greeks; public Difficulty Difficulty { get; private set; } = Difficulty.Normal;
+        public CivKind HostCiv { get; private set; } = CivKind.Germans; public CivKind FriendCiv { get; private set; } = CivKind.Greeks; public Difficulty Difficulty { get; private set; } = Difficulty.Normal; public bool Winters { get; private set; } = true;
         /// <summary>Is a match running at the host?</summary>
         public bool Running { get; private set; }
 

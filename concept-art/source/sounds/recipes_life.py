@@ -164,19 +164,21 @@ def l_zeus(r): return room(mix((thunder(r), 0, .9), (choir('A3', 2.4, 'a', .2), 
 LIFE = dict(whinny=(whinny, 3), snort=(snort, 2), grunt=(grunt, 3), growl=(growl, 2), howl=(howl, 2), bite=(bite, 2), bleat=(bleat, 2), hen=(cluck, 3), cow=(moo, 2), roar=(roar, 2), bellow=(bellow, 2), horsefall=(horsefall, 2), bird=(bird, 8), gull=(gull, 4), crow=(crow, 4), waves=(waves, 1), wind=(wind, 1), fire=(fire, 1), thunder=(thunder, 3), gust=(gust, 1),
     click=(ui_click, 2), place=(ui_place, 2), no=(ui_no, 1), queue=(ui_queue, 1), ready=(ui_ready, 1), built=(ui_built, 1), better=(ui_better, 1), notice=(ui_notice, 1), trade=(ui_trade, 2), crate=(ui_crate, 1), hungry=(ui_hungry, 1), relic=(ui_relic, 1), alarmgermans=(alarm_de, 1), alarmgreeks=(alarm_gr, 1), firebellgermans=(fire_de, 1), firebellgreeks=(fire_gr, 1), agegermans=(age_de, 1), agegreeks=(age_gr, 1), patrongermans=(patron_de, 1), patrongreeks=(patron_gr, 1), victory=(victory, 1), defeat=(defeat, 1),
     harvest=(harvest, 1), healing=(healing, 1), wrath=(wrath, 1), gift=(gift, 1), storm=(storm, 1), prayer=(prayer, 3), heal=(heal, 1), convert=(convert, 1))
+# names on the command line: only those sounds are made
 BUILDINGS = dict(hearth=b_hearth, house=b_house, well=b_well, storehouse=b_store, fisherhut=b_fisher, foresterlodge=b_forester, hunterlodge=b_hunter, workshop=b_workshop, lookout=b_lookout, farm=b_farm, barracks=b_barracks, archeryrange=b_archery, dock=b_dock, smithy=b_smithy, stable=b_stable, templegermans=b_temple_de, templegreeks=b_temple_gr, siegeworkshop=b_siege, castle=b_castle,
     palisade=b_palisade, palisadegate=b_palisadegate, wall=b_wall, gate=b_gate, arrowtower=b_arrowtower, ballistatower=b_ballistatower, catapulttower=b_catapulttower, firetower=b_firetower, palatinate=l_palatinate, corvey=l_corvey, marksburg=l_marksburg, kontor=l_kontor, armoury=l_armoury, colognecathedral=l_cologne, aachencathedral=l_aachen, swancastle=l_swan, agora=l_agora, delphi=l_delphi, liongate=l_liongate, pharos=l_pharos, theatre=l_theatre, parthenon=l_parthenon, colossus=l_colossus, zeusolympia=l_zeus)
-LOOPS = {'waves', 'wind', 'fire'}
+LOOPS = {'waves', 'wind', 'fire', 'blizzard'}
 def seed(name, i): return sum(ord(c) * (k + 3) for k, c in enumerate(name)) * 31 + i
 def make(job):
     group, name, i = job; r = rng(seed(name, i))
     if group == 'action': x = room(ACTION[name][0](r), .18, .1); f = f'{name}-{i + 1}'
     elif group == 'life': x = LIFE[name][0](r); f = f'{name}-{i + 1}'
+    elif group == 'winter': from recipes_winter import WINTER; x = WINTER[name][0](r); f = f'{name}-{i + 1}'
     else: x = room(BUILDINGS[name](r), .22, .08); f = f'at-{name}'
     if name in LOOPS: x = norm(x, .8); p = save(f, x); import wave as w; o = w.open(p, 'wb'); o.setnchannels(1); o.setsampwidth(2); o.setframerate(SR); o.writeframes((x * 32767).astype('<i2').tobytes()); o.close()
     else: save(f, x)
     return f
 if __name__ == '__main__':
-    import time, multiprocessing as mp; t0 = time.time(); jobs = [('action', n, i) for n, (_, c) in ACTION.items() for i in range(c)] + [('life', n, i) for n, (_, c) in LIFE.items() for i in range(c)] + [('building', n, 0) for n in BUILDINGS]
+    import sys, time, multiprocessing as mp; from recipes_winter import WINTER; t0 = time.time(); jobs = [('action', n, i) for n, (_, c) in ACTION.items() for i in range(c)] + [('life', n, i) for n, (_, c) in LIFE.items() for i in range(c)] + [('winter', n, i) for n, (_, c) in WINTER.items() for i in range(c)] + [('building', n, 0) for n in BUILDINGS]; jobs = [j for j in jobs if not sys.argv[1:] or j[1] in sys.argv[1:]]
     with mp.Pool(6) as pool: done = pool.map(make, jobs, chunksize=2)
     print(len(done), 'sounds in', round(time.time() - t0, 1), 's')

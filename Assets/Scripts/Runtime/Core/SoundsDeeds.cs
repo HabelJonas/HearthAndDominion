@@ -37,7 +37,7 @@ namespace HearthAndDominion
         public static void Fallen(Entity e)
         {
             if (!current || !e.Shown) return; var at = e.transform.position; if (e is Building b) { At(b.OfStone ? "fallstone" : "fallwood", at, Mathf.Clamp(b.Info.Radius / 8, .55f, 1.1f)); if (b.Owner == Game.Current.Human && b.IsWall) Cry(b.Info.Part switch { WallPart.Gate => "gate", WallPart.Tower => "tower", _ => "wall" }, .7f, 25); return; }
-            if (e is Ship) { At("sink", at); return; } if (e is Animal a) { At(CallOf(a), at); return; } var u = (Unit)e; if (u.Class == UnitClass.Myth) { At(RoarOf(u), at, .8f); return; } if (u.Class == UnitClass.Siege) At("shatter", at); else if (u.Class == UnitClass.Cavalry) At("horsefall", at); Say(u, 0, "die");
+            if (e is Ship) { At("sink", at); return; } if (Game.Current.Swims(at)) { At("drown", at); return; } if (e is Animal a) { At(CallOf(a), at); return; } var u = (Unit)e; if (u.Class == UnitClass.Myth) { At(RoarOf(u), at, .8f); return; } if (u.Class == UnitClass.Siege) At("shatter", at); else if (u.Class == UnitClass.Cavalry) At("horsefall", at); Say(u, 0, "die");
         }
 
         public static void Bless(Player by, Blessing kind, Vector3 at)

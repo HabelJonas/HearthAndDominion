@@ -35,7 +35,7 @@ namespace HearthAndDominion
         public void Setup(BuildingKind kind, float length = 0)
         {
             Kind = kind; Info = Balance.Buildings[kind]; Length = !Info.Closes ? 0 : length > 0 ? length : Info.Foot.x * 2; Foot = new Footprint(transform.position, transform.rotation, Info, kind != BuildingKind.Farm, Length) { Side = Info.Closes ? Owner.Index : -1 }; Divide(); random = new Dice(unchecked((int)((uint)((int)(transform.position.x * 31 + transform.position.z)) * 2654435761u >> 1))); if (kind != BuildingKind.Hearth) Life = .1f; if (kind == BuildingKind.Well) Yield = Game.Map.WellAt(transform.position); ShowAge();
-            scaffold = Game.Assets.Spawn("ConstructionSite", Visual, Owner).transform; scaffold.localScale = new Vector3(Foot.X / 3.9f, Mathf.Clamp(height / 8, .6f, 2.2f), Info.Foot.y / 3.9f); scaffold.localPosition = Vector3.back * Info.FootBack; ShowProgress();
+            scaffold = Game.Assets.Spawn("ConstructionSite", Visual, Owner).transform; Game.World.Forest.Paint(scaffold.gameObject, "ConstructionSite"); scaffold.localScale = new Vector3(Foot.X / 3.9f, Mathf.Clamp(height / 8, .6f, 2.2f), Info.Foot.y / 3.9f); scaffold.localPosition = Vector3.back * Info.FootBack; ShowProgress();
         }
 
         // ---------- shape ----------
@@ -53,6 +53,8 @@ namespace HearthAndDominion
         }
         /// <summary>Builders found no way to this place a moment ago.</summary>
         [NonSerialized] public float CutOffUntil; public bool CutOff => Game.Clock < CutOffUntil;
+        /// <summary>The name of the model that stands here.</summary>
+        public string Shape => shape;
         public Transform Model => model; static MaterialPropertyBlock block; static readonly List<Renderer> parts = new(); static readonly int BuiltId = Shader.PropertyToID("_Built"), BegunId = Shader.PropertyToID("_Begun"); [Unsaved] float dusty; [Unsaved] Vector4 begun = Vector4.one * 1e-4f; // a quarter, half, three quarters of and a whole fall ago
         /// <summary>How much of the building has been started. A little of it is there from the beginning.</summary>
         float Begun => Mathf.Lerp(.03f, 1, Progress);
@@ -97,10 +99,14 @@ namespace HearthAndDominion
             float before = Progress; Progress = Mathf.Min(1, Progress + seconds / Info.Seconds); Life = Mathf.Min(1, Life + (Progress - before) * .9f); ShowProgress(); if (Progress >= 1) Finish();
         }
 
+        /// <summary>The fire of a people burns here. It goes out in the great winter when there is no firewood, and until there is some again nobody can do anything about it.</summary>
+        public bool Sacred => Kind == BuildingKind.Hearth || Info.Landmark;
+        public bool Fades => Sacred && Owner.Cold && Game.Year.Great;
+        internal void Fade() { if (!Complete || !Alive || !Sacred) return; Life -= Balance.FireFades; if (Life < .0001f) { Life = 0; Game.Died(this, null); } }
         /// <summary>Repairs cost a little wood. Returns false when there is none. Nothing can be repaired while it burns.</summary>
         public bool Repair(float dt)
         {
-            if (Burning) return true;
+            if (Burning) return true; if (Fades) return false;
             float part = Mathf.Min(1 - Life, dt / Balance.RepairSeconds * (600 / Mathf.Max(600, MaxHealth)) * 4); repairs += part * (Info.Cost.Wood + Info.Cost.Stone) * .3f; if (repairs > 1) { if (Owner.Stock[ResourceKind.Wood] < repairs) return false; Owner.Stock.Consume(ResourceKind.Wood, repairs); repairs = 0; } Life = Mathf.Min(1, Life + part); return true;
         }
 
@@ -136,7 +142,7 @@ namespace HearthAndDominion
         /// <summary>Null when it can be made now, otherwise the reason why not.</summary>
         public string WhyNot(Upgrade u)
         {
-            var i = Balance.Upgrades[u]; if (!Complete || i.At != Kind) return "Not here"; if (Owner.Upgrades.Contains(u)) return "Already known"; if (i.Age > Owner.Age) return $"Needs the {Balance.AgeName(i.Age)}"; if (i.After is { } b && !Owner.Upgrades.Contains(b)) return $"Needs {Balance.Upgrades[b].Name} first";
+            var i = Balance.Upgrades[u]; if (!Complete || i.At != Kind) return "Not here"; if (!Game.Offers(u)) return "There are no winters in this match"; if (Owner.Upgrades.Contains(u)) return "Already known"; if (i.Age > Owner.Age) return $"Needs the {Balance.AgeName(i.Age)}"; if (i.After is { } b && !Owner.Upgrades.Contains(b)) return $"Needs {Balance.Upgrades[b].Name} first";
             if (Making != null) return "Another improvement is being made here"; foreach (var o in Owner.Buildings) if (o.Making == u) return "Is being made already"; return null;
         }
         public bool CanMake(Upgrade u) => WhyNot(u) == null;
@@ -150,7 +156,7 @@ namespace HearthAndDominion
         public bool HousingFull => Queue.Count > 0 && Owner.Info(Queue[0]) is { People: > 0 } i && Owner.People + i.People > Owner.Housing;
         public string WhyNot(UnitKind k)
         {
-            var i = Owner.Info(k); if (!Complete || !Trains.Contains(k)) return "Not here"; if (i.Age > Owner.Age && !(k == UnitKind.Monk && Info.Landmark)) return $"Needs the {Balance.AgeName(i.Age)}"; if (Queue.Count >= Balance.MaxQueue) return "The queue is full"; if (i.Limit > 0 && Owner.CountOf(k) >= i.Limit) return $"Not more than {i.Limit} at once"; if (i.Class == UnitClass.Ship && Owner.Ships.Count() + Owner.Buildings.Sum(b => b.Queue.Count(q => Owner.Info(q).Class == UnitClass.Ship)) >= Balance.MaxShips) return "Your fleet is full"; return null;
+            var i = Owner.Info(k); if (!Complete || !Trains.Contains(k)) return "Not here"; if (i.Age > Owner.Age && !(k == UnitKind.Monk && Info.Landmark)) return $"Needs the {Balance.AgeName(i.Age)}"; if (Queue.Count >= Balance.MaxQueue) return "The queue is full"; if (i.Limit > 0 && Owner.CountOf(k) >= i.Limit) return $"Not more than {i.Limit} at once"; if (i.Class == UnitClass.Ship && Game.IcedIn(this)) return "The harbour is frozen"; if (i.Class == UnitClass.Ship && Owner.Ships.Count() + Owner.Buildings.Sum(b => b.Queue.Count(q => Owner.Info(q).Class == UnitClass.Ship)) >= Balance.MaxShips) return "Your fleet is full"; return null;
         }
         public bool Train(UnitKind k) { if (WhyNot(k) != null || !Owner.Stock.Pay(Owner.CostOf(k))) return false; Queue.Add(k); return true; }
         public bool TrainVillager() => Train(UnitKind.Villager);
@@ -168,7 +174,7 @@ namespace HearthAndDominion
         static readonly List<Vector3> trial = new();
         void TickTraining(float dt)
         {
-            if (Queue.Count == 0 || HousingFull || (TrainProgress += dt / TrainSeconds(Queue[0])) < 1) return;
+            if (Queue.Count == 0 || HousingFull || Game.Map.Nav.Frozen && Owner.Info(Queue[0]).Class == UnitClass.Ship && Game.IcedIn(this) || (TrainProgress += dt / TrainSeconds(Queue[0])) < 1) return;
             var kind = Queue[0]; Queue.RemoveAt(0); TrainProgress = 0; var info = Owner.Info(kind); Vector3 spot;
             if (info.Class == UnitClass.Ship) { if (!Game.Map.Nav.Nearest(transform.position + transform.forward * 30, true, 60, out spot)) return; var ship = (Ship)Game.SpawnUnit(Owner, kind, spot); ship.transform.rotation = transform.rotation; if (RallyPoint is { } sea && Game.Map.Nav.IsSailable(sea)) ship.MoveTo(sea); Game.Trained(this, ship); return; }
             spot = Exit(Flag ?? Doorstep); var unit = Game.SpawnUnit(Owner, kind, Game.Map.OnGround(spot)); SendOff(unit);
@@ -227,10 +233,16 @@ namespace HearthAndDominion
             }
         }
 
+        /// <summary>Fields rest in winter, and when they can be worked again, their farmers come back by themselves.</summary>
+        internal void TickField(float dt)
+        {
+            float flow = Game.Flow(this); bool rests = flow <= 0; if (rests != Field.Rests) { Field.Rest(rests); if (!Game.IsReplica) foreach (var v in Owner.Villagers) if (v.Plot == this) if (rests) v.Leaves(); else v.Return(); } Field.Grow(dt * flow);
+        }
+
         public override void Tick(float dt)
         {
             if (!Complete) { if (Kind == BuildingKind.Hearth) Work(dt); return; } // the ship's crew builds the Hearth
-            if (Kind == BuildingKind.ForesterLodge) TickForester(dt); if (Field) Field.Grow(dt); if (Kind == BuildingKind.Well) Watch(dt); Burn(dt); if (!Alive) return; TickTraining(dt); Defend(dt);
+            if (Kind == BuildingKind.ForesterLodge) TickForester(dt); if (Field) TickField(dt); if (Kind == BuildingKind.Well) Watch(dt); Burn(dt); if (!Alive) return; TickTraining(dt); Defend(dt);
             if (Making is { } u && (MakeProgress += dt / Balance.Upgrades[u].Seconds) >= 1) { Making = null; Owner.Learn(u); Game.Notify(Owner, $"{Balance.Upgrades[u].Name}: {Balance.Upgrades[u].Description}"); }
             if (Info.Prayers || Info.FaithPerSecond > 0) Owner.Stock.Add(ResourceKind.Faith, FaithRate * dt); if (Info.GoldPerSecond > 0) Owner.Stock.Add(ResourceKind.Gold, Info.GoldPerSecond * dt);
             if (Relics.Count > 0) Owner.Stock.Add(ResourceKind.Gold, Relics.Count * Balance.RelicGold * dt);

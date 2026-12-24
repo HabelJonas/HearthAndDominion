@@ -70,7 +70,7 @@ namespace HearthAndDominion
                     case 'W': hint = $"Waiting until {FriendName} lets you in..."; break;
                     case 'N': Fail(Shared.Plain(r.Text(200), 200)); return;
                     case 'Y': token = r.Raw(16); r.Text(60); Stage = Stage.Lobby; hint = null; break;
-                    case 'L': FriendName = Clean(r.Text(60), "Host"); Versus = r.Bool(); HostCiv = r.Pick<CivKind>(); FriendCiv = r.Pick<CivKind>(); Difficulty = r.Pick<Difficulty>(); Running = r.Bool(); break;
+                    case 'L': FriendName = Clean(r.Text(60), "Host"); Versus = r.Bool(); HostCiv = r.Pick<CivKind>(); FriendCiv = r.Pick<CivKind>(); Difficulty = r.Pick<Difficulty>(); Winters = r.Bool(); Running = r.Bool(); break;
                     case 'M': { match = r.Int(); seat = r.Byte() & 1; Versus = seat == 1; FriendName = Clean(r.Text(60), "Host"); int size = r.Int(); paused = r.Byte(); fresh = r.Bool(); int at = r.At; loading = true; Stage = Stage.Loading; replica = new MatchReplica(Send, match); unpacking = Task.Run(() => Unpack(m, at, size)); break; }
                     case 'F': replica?.Receive(r); break;
                     case 'Z': paused = r.Byte(); held = r.Bool(); break;

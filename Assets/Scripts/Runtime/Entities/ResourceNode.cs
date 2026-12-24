@@ -10,8 +10,10 @@ namespace HearthAndDominion
         /// <summary>The same number on every computer that shares this match. Workplaces have none; there the building counts.</summary>
         public int Id { get; private set; }
         [field: Unsaved] public float Radius { get; private set; }
-        [Unsaved] float rate; /// <summary>How much one worker gets in a second. Some wells give more than others.</summary>
-        public float Rate => rate * (Owner ? Owner.Yield : 1);
+        [Unsaved] float rate; /// <summary>How much one worker gets in a second. Some wells give more than others, and the season matters as well.</summary>
+        public float Rate => rate * (Owner ? Owner.Yield * game.Flow(Owner) : 1);
+        /// <summary>A field in winter: nobody works there.</summary>
+        public bool Rests => Owner && Owner.Field && game.Flow(Owner) <= 0;
         public Building Owner { get; private set; }
         [field: Unsaved] public string Title { get; private set; }
         [field: Unsaved] public string Verb { get; private set; }
@@ -23,7 +25,7 @@ namespace HearthAndDominion
         public int Workers { get { int n = 0; foreach (var w in workers) if (w) n++; return n; } }
         /// <summary>Everyone who has a place here, also while they carry a load home.</summary>
         public System.Collections.Generic.IEnumerable<Villager> Crew { get { foreach (var w in workers) if (w) yield return w; } }
-        public bool HasRoom => Amount > 0 && Growth >= 1 && Workers < Slots;
+        public bool HasRoom => Amount > 0 && Growth >= 1 && !Rests && Workers < Slots;
         Villager[] workers; float[] angles; [Unsaved] Vector3[] spots; Game game; Transform model; Renderer body; [Unsaved] float full, size = 1, shake, turn, high = 3, fall = -1; [Unsaved] Stat? bonus; [Unsaved] int trunk = -1, planted = -1; [Unsaved] bool rock, shown = true; bool felled; [Unsaved] string look; Vector3 fallAxis; Transform stem;
         [field: Unsaved] public Vector3 Position { get; private set; }
         /// <summary>How this source was made, for saved games. Size is zero unless it is a dead animal.</summary>
@@ -52,9 +54,8 @@ namespace HearthAndDominion
         void Plant() { if (model) Destroy(model.gameObject); model = null; body = null; planted = game.World.Forest.Add(look, transform.position, size, turn); }
         void Wake()
         {
-            if (planted >= 0) { game.World.Forest.Remove(planted); planted = -1; } if (model) return; model = game.Assets.Spawn(look, transform).transform; body = model.GetComponentInChildren<Renderer>(); if (IsTree || look == "BerryBush") Leafy(model); if (body) body.enabled = shown; Resize();
+            if (planted >= 0) { game.World.Forest.Remove(planted); planted = -1; } if (model) return; model = game.Assets.Spawn(look, transform).transform; body = model.GetComponentInChildren<Renderer>(); if (!IsCarcass) game.World.Forest.Paint(model.gameObject, look); if (IsTree && game.Setup.Winters && game.Assets.Has(Forest.Bare(look))) game.World.Forest.Paint(game.Assets.Spawn(Forest.Bare(look), model), look, true); if (!shown) SetShown(false, true); Resize();
         }
-        void Leafy(Transform t) { foreach (var r in t.GetComponentsInChildren<Renderer>()) { var m = r.sharedMaterials; for (int i = 0; i < m.Length; i++) m[i] = game.Assets.Foliage; r.sharedMaterials = m; } }
 
         /// <summary>After the first loads the tree falls. Its trunk lies there and gets shorter until all of the wood is gone.</summary>
         void Topple(Vector3 from) { Sounds.At("treefall", transform.position); felled = true; Wake(); var d = transform.position - from; d.y = 0; if (d.sqrMagnitude < .01f) d = Vector3.forward; fallAxis = Vector3.Cross(Vector3.up, d.normalized); fall = 0; enabled = true; }

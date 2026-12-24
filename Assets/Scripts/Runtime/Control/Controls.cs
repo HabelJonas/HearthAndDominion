@@ -226,11 +226,12 @@ namespace HearthAndDominion
             }
             if (ships.Count > 0 && land.Count == 0 && Ship.IsHarbour(building) && building.Owner == me && !ships.Exists(s => s.Passengers.Count > 0) && ships.Exists(s => s.Loaded > 0)) // goods go ashore at the Hearth or a Dock
             {
-                bool any = false; foreach (var s in ships) if (s.Loaded > 0) any |= Game.Orders.Give(s, new Errand { Deed = Deed.Unload, Who = building, At = building.transform.position, Text = $"unload at the {building.Title}" }, queue); if (any) ShowMarker(building.transform.position); else Hud.Refuse("No ship can reach that harbour."); return;
+                bool any = false; foreach (var s in ships) if (s.Loaded > 0) any |= Game.Orders.Give(s, new Errand { Deed = Deed.Unload, Who = building, At = building.transform.position, Text = $"unload at the {building.Title}" }, queue); if (any) ShowMarker(building.transform.position); else Hud.Refuse(Game.Map.Nav.Frozen ? "The harbour is frozen." : "No ship can reach that harbour."); return;
             }
             if (ships.Count > 0 && ground is { } g)
             {
-                if (ships.Exists(s => s.Passengers.Count > 0) && Game.Map.HeightAt(g) > .4f) { LandTroops(ships, g, queue); if (land.Count == 0) return; }
+                if (ships.Exists(s => s.Passengers.Count > 0) && (Game.Map.HeightAt(g) > .4f || Game.Map.Nav.IsIce(g))) { LandTroops(ships, g, queue); if (land.Count == 0) return; }
+                else if (ships.TrueForAll(s => s.Stuck)) { Hud.Refuse(Game.Year.Great ? "The ice holds the ship, and it will not melt any more." : "The ice holds the ship until spring."); if (land.Count == 0) return; }
                 else { March(ships.Cast<Unit>().ToList(), g, fight, queue); ShowMarker(queue ? g : ships[0].Destination); if (land.Count == 0) return; }
             }
             if (building && building.Owner == me && building.Burning && land.Exists(u => u.CanDouse))
@@ -255,12 +256,13 @@ namespace HearthAndDominion
             }
             if (building && building.Owner == me && building.Complete && building.Info.Walk > 0) { foreach (var u in land) if (u.CanMan) { Send(u, building); rest.Remove(u); workers.Remove(u as Villager); } if (rest.Count == 0) { ShowMarker(building.transform.position); return; } void Send(Unit u, Building wall) => Game.Orders.Give(u, new Errand { Deed = Deed.Man, Who = wall, At = wall.transform.position, Text = "climb the wall" }, queue); }
             if (workers.Count > 0 && node) {
+                if (node.Rests) Hud.Toast(Game.Year.Great ? "This field will not wake up any more." : "The field rests under the snow. They will work here in spring.");
                 var spot = node.transform.position; var sort = node.Kind; foreach (var v in workers) { rest.Remove(v); if (v.IsHunter && !node.IsCarcass) Hud.Refuse("Hunters only hunt."); else Game.Orders.Give(v, new Errand { Deed = Deed.Gather, Node = node, Kind = sort, At = spot, Text = Verb(node) }, queue); } ShowMarker(spot);
             }
             else if (workers.Count > 0 && building && building.Owner == me && (building.Complete ? building.Life < 1 : building.Kind != BuildingKind.Hearth)) { foreach (var v in workers) if (!v.IsHunter) { Game.Orders.Give(v, new Errand { Deed = Deed.Work, Who = building, At = building.transform.position, Text = building.Complete ? $"repair {building.Title}" : $"build {building.Title}" }, queue); rest.Remove(v); } ShowMarker(building.transform.position); }
             else if (workers.Count > 0 && building && workers.Exists(v => v.Carrying > 0 && building.Accepts(v.CarryKind))) foreach (var v in workers) if (v.Carrying > 0) { Game.Orders.Give(v, new Errand { Deed = Deed.Return, At = building.transform.position, Text = "bring the load home" }, queue); rest.Remove(v); }
             if (rest.Count == 0 || ground is not { } p) return;
-            if (Game.Map.HeightAt(p) > .5f && !Game.SameLand(p, queue ? rest[0].PlanEnd : rest[0].transform.position) && Game.Map.Nav.IsWalkable(p)) { Hud.Refuse("Another island. Take a ship: right click it to go on board."); return; } March(rest, p, fight, queue); ShowMarker(p);
+            if ((Game.Map.HeightAt(p) > .5f || Game.Map.Nav.IsIce(p)) && !Game.SameLand(p, queue ? rest[0].PlanEnd : rest[0].transform.position) && Game.Map.Nav.IsWalkable(p)) { Hud.Refuse("Another island. Take a ship: right click it to go on board."); return; } March(rest, p, fight, queue); ShowMarker(p);
         }
 
         /// <summary>Everyone who is selected runs to the fire that needs help most.</summary>
@@ -268,7 +270,7 @@ namespace HearthAndDominion
         {
             var coming = new Dictionary<Building, int>(); bool any = false; foreach (var u in Own<Unit>().Where(u => u.CanDouse).ToList())
             {
-                Building best = null; float bd = float.MaxValue; foreach (var b in Game.Human.Buildings) { if (!b.Burning || !Game.SameLand(b.transform.position, u.transform.position)) continue; float d = Game.Flat(b.transform.position, u.transform.position) + 14 * (b.Helpers.Count + coming.GetValueOrDefault(b)); if (d < bd) { bd = d; best = b; } } if (!best) continue;
+                Building best = null; float bd = float.MaxValue; foreach (var b in Game.Human.Buildings) { if (!b.Burning || !Game.SameShore(b.transform.position, u.transform.position)) continue; float d = Game.Flat(b.transform.position, u.transform.position) + 14 * (b.Helpers.Count + coming.GetValueOrDefault(b)); if (d < bd) { bd = d; best = b; } } if (!best) continue;
                 coming[best] = coming.GetValueOrDefault(best) + 1; any |= Game.Orders.Give(u, new Errand { Deed = Deed.Douse, Who = best, At = best.transform.position, Text = "put out the fire" }, false);
             }
             if (!any) Hud.Refuse("They cannot get to the fire.");
@@ -278,27 +280,27 @@ namespace HearthAndDominion
         {
             var me = Game.Human; var who = me.Civ.Patrons[patron - 1]; int missing = Balance.PrayersFor(patron, me.People) - me.Prayers(true), room = Balance.PrayerPlaces - temple.Praying; if (missing <= 0) { Hud.Toast(me.Patrons >= patron ? $"{who.Name} helps you already." : $"Enough people pray. {who.Name} will hear them soon."); return; }
             if (room <= 0) { Hud.Refuse($"No more than {Balance.PrayerPlaces} can pray here at once. Train monks, whose prayers count three times, or build another {me.Civ.NameOf(BuildingKind.Temple)}."); return; }
-            var men = me.Villagers.Where(v => v.Present && !v.IsHunter && !v.IsBoarding && v.Errands.Count == 0 && v.Task is VillagerTask.Idle or VillagerTask.Gathering && Game.SameLand(v.transform.position, temple.transform.position)).OrderBy(v => Game.Flat(v.transform.position, temple.transform.position) + v.Carrying - (v.IsIdle ? 200 : 0)).Take(Mathf.Min(missing, room)).ToList(); int n = 0;
+            var men = me.Villagers.Where(v => v.Present && !v.IsHunter && !v.IsBoarding && v.Errands.Count == 0 && v.Task is VillagerTask.Idle or VillagerTask.Gathering && Game.SameShore(v.transform.position, temple.transform.position)).OrderBy(v => Game.Flat(v.transform.position, temple.transform.position) + v.Carrying - (v.IsIdle ? 200 : 0)).Take(Mathf.Min(missing, room)).ToList(); int n = 0;
             foreach (var v in men) if (Game.Orders.Give(v, new Errand { Deed = Deed.Pray, Who = temple, At = temple.transform.position, Text = "pray" }, false)) n++; if (n == 0) Hud.Refuse("Nobody is free to pray."); else Hud.Toast($"{(n == 1 ? "One villager comes" : n + " villagers come")} to pray for the help of {who.Name}.");
         }
         /// <summary>All villagers who pray here take up their work again. Monks stay.</summary>
         public void EndPrayer(Building temple) { foreach (var v in temple.Congregation.OfType<Villager>().ToList()) Game.Orders.Give(v, new Errand { Deed = Deed.Resume, At = temple.transform.position, Text = "back to work" }, false); }
 
-        /// <summary>All selected archers climb the closest walls.
+        /// <summary>All selected archers climb the closest walls.</summary>
         public void ManWalls()
         {
-            int sent = 0; var walls = Game.Human.Buildings.Where(b => b.Complete && b.Info.Walk > 0).ToList(); if (walls.Count == 0) { Hud.Refuse("You have no wall of stone to stand on."); return; } foreach (var u in Own<Unit>().Where(u => u.CanMan && !u.Bound).ToList()) { Building best = null; float bd = 220; foreach (var w in walls) { float d = Game.Flat(w.transform.position, u.transform.position); if (d < bd && Game.SameLand(w.transform.position, u.transform.position)) { bd = d; best = w; } } if (best) { sent++; Game.Orders.Give(u, new Errand { Deed = Deed.Man, Who = best, At = best.transform.position, Text = "climb the wall" }, false); } } if (sent > 0) Hud.Toast("They climb the walls."); else Hud.Refuse("There is no wall close by.");
+            int sent = 0; var walls = Game.Human.Buildings.Where(b => b.Complete && b.Info.Walk > 0).ToList(); if (walls.Count == 0) { Hud.Refuse("You have no wall of stone to stand on."); return; } foreach (var u in Own<Unit>().Where(u => u.CanMan && !u.Bound).ToList()) { Building best = null; float bd = 220; foreach (var w in walls) { float d = Game.Flat(w.transform.position, u.transform.position); if (d < bd && Game.SameShore(w.transform.position, u.transform.position)) { bd = d; best = w; } } if (best) { sent++; Game.Orders.Give(u, new Errand { Deed = Deed.Man, Who = best, At = best.transform.position, Text = "climb the wall" }, false); } } if (sent > 0) Hud.Toast("They climb the walls."); else Hud.Refuse("There is no wall close by.");
         }
         float razeAt = -9; int razing;
         /// <summary>Asks once, and tears down on the second time.</summary>
         public void RazeSelected() { var mine = Own<Building>().Where(b => b.Kind != BuildingKind.Hearth).ToList(); if (mine.Count == 0) return; if (Time.unscaledTime - razeAt > 3.5f || razing != mine[0].Id) { razeAt = Time.unscaledTime; razing = mine[0].Id; Sounds.Here("notice"); Hud.Toast($"Press again to tear down {(mine.Count > 1 ? mine.Count + " buildings" : "the " + mine[0].Title)}."); return; } razeAt = -9; foreach (var b in mine) Game.Orders.Raze(b); }
 
         /// <summary>Every selected ship brings its goods to the closest harbour.</summary>
-        public void UnloadSelected() { bool any = false, goods = false; foreach (var s in Own<Ship>()) { if (s.Loaded <= 0) continue; goods = true; any |= Game.Orders.Unload(s); } if (any) { Hud.Toast("The goods go ashore at the closest harbour."); Sounds.Told(Own<Ship>().Where(s => s.Loaded > 0), "move"); } else Hud.Refuse(goods ? "There is no harbour to unload at." : "The hold is empty."); }
+        public void UnloadSelected() { bool any = false, goods = false; foreach (var s in Own<Ship>()) { if (s.Loaded <= 0) continue; goods = true; any |= Game.Orders.Unload(s); } if (any) { Hud.Toast("The goods go ashore at the closest harbour."); Sounds.Told(Own<Ship>().Where(s => s.Loaded > 0), "move"); } else Hud.Refuse(goods ? Game.Map.Nav.Frozen ? "The harbours are frozen." : "There is no harbour to unload at." : "The hold is empty."); }
 
         void LandTroops(IEnumerable<Ship> ships, Vector3 p, bool queue = false)
         {
-            bool any = false, full = false; foreach (var s in ships.ToList()) if (s.Passengers.Count > 0) { full = true; any |= Game.Orders.Give(s, new Errand { Deed = Deed.Land, At = p, Text = "land the troops" }, queue); } if (any) { ShowMarker(p); Hud.Toast("The ship sails to the closest shore and lands everyone."); } else Hud.Refuse(full ? "No ship can land there." : "Nobody is on board.");
+            bool any = false, full = false; foreach (var s in ships.ToList()) if (s.Passengers.Count > 0) { full = true; any |= Game.Orders.Give(s, new Errand { Deed = Deed.Land, At = p, Text = "land the troops" }, queue); } if (any) { ShowMarker(p); Hud.Toast(ships.All(s => s.Stuck) ? "They climb down onto the ice." : "The ship sails to the closest shore and lands everyone."); } else Hud.Refuse(full ? "No ship can land there." : "Nobody is on board.");
         }
 
         void SetRally(Entity entity, ResourceNode node, Vector3? ground)
@@ -369,7 +371,7 @@ namespace HearthAndDominion
         {
             Pick(mouse, out var e, out var n); Notice(e);
             if (n) return n.Endless ? $"{n.Title}, {n.Workers}/{n.Slots} working" : $"{n.Title}, {(n.Growth < 1 ? "still growing" : Mathf.CeilToInt(n.Amount) + " " + Balance.NameOf(n.Kind))}";
-            if (!e && GroundPoint(mouse, out var g)) foreach (var f in Game.Flotsam) if (f.Shown && Game.Flat(f.transform.position, g) < 6) return $"{f.Amount} {Balance.NameOf(f.Kind)} adrift. Sail there to take it on board";
+            if (!e && GroundPoint(mouse, out var g)) foreach (var f in Game.Flotsam) if (f.Shown && Game.Flat(f.transform.position, g) < 6) return $"{f.Amount} {Balance.NameOf(f.Kind)} {(Game.Map.Nav.IsIce(f.transform.position) ? "in the ice. Whoever gets there first can take it home" : "adrift. Sail there to take it on board")}";
             if (!e && GroundPoint(mouse, out var h)) foreach (var r in Game.Relics) if (!r.Carrier && !r.Home && Game.Fog.IsExplored(r.transform.position) && Game.Flat(r.transform.position, h) < 5) return "A relic of old times. A monk can carry it to a temple";
             return e ? e.Owner.IsWild ? $"{e.Title}{(e is Animal { Animal_: AnimalKind.Wolf } ? ", dangerous" : "")}" : e.Owner == Game.Human ? e.Title : $"{e.Owner.Name}: {e.Title}" : null;
         }

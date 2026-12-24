@@ -47,6 +47,7 @@ Sounds/at-wall 1 0.82
 Sounds/at-well 1 0.73
 Sounds/at-workshop 1 1.42
 Sounds/at-zeusolympia 1 0.60
+Sounds/autumn 1 0.62
 Sounds/ballista 3 0.99
 Sounds/bellow 2 0.60
 Sounds/berries 3 0.93
@@ -54,6 +55,7 @@ Sounds/better 1 0.58
 Sounds/bird 8 0.39
 Sounds/bite 2 1.23
 Sounds/bleat 2 0.60
+Sounds/blizzard 1 0.69
 Sounds/boulder 4 0.84
 Sounds/bow 5 0.72
 Sounds/breath 2 0.86
@@ -75,6 +77,8 @@ Sounds/cut 3 1.54
 Sounds/defeat 1 0.51
 Sounds/dip 3 0.86
 Sounds/douse 4 0.52
+Sounds/drown 2 0.81
+Sounds/fadingfire 1 0.60
 Sounds/fallstone 3 0.78
 Sounds/fallwood 3 0.86
 Sounds/fire 1 1.39
@@ -87,6 +91,7 @@ Sounds/gateclose 2 1.28
 Sounds/gateopen 2 1.25
 Sounds/gift 1 0.59
 Sounds/gold 4 1.16
+Sounds/greatwinter 1 0.66
 Sounds/growl 2 0.86
 Sounds/grunt 3 0.85
 Sounds/gull 4 0.45
@@ -101,13 +106,18 @@ Sounds/hoe 4 0.93
 Sounds/horsefall 2 0.78
 Sounds/howl 2 0.45
 Sounds/hungry 1 0.55
+Sounds/icebreak 1 0.70
+Sounds/icecrack 4 0.99
+Sounds/icesong 5 0.53
 Sounds/ignite 3 0.75
 Sounds/lance 3 1.51
 Sounds/march 2 1.30
+Sounds/martinssummer 1 0.52
 Sounds/no 1 0.87
 Sounds/notice 1 0.48
 Sounds/patrongermans 1 0.55
 Sounds/patrongreeks 1 0.64
+Sounds/persephone 1 0.61
 Sounds/pick 5 1.33
 Sounds/place 2 1.19
 Sounds/prayer 3 0.46
@@ -123,7 +133,9 @@ Sounds/shatter 3 1.04
 Sounds/shield 4 1.60
 Sounds/sink 2 0.79
 Sounds/snort 2 0.90
+Sounds/snowmarch 2 1.10
 Sounds/splash 3 0.83
+Sounds/spring 1 0.65
 Sounds/storefood 3 0.86
 Sounds/storegold 3 0.71
 Sounds/storestone 3 1.08
@@ -139,6 +151,7 @@ Sounds/waves 1 0.66
 Sounds/wheels 3 0.89
 Sounds/whinny 3 0.36
 Sounds/wind 1 0.75
+Sounds/winter 1 0.51
 Sounds/wrath 1 0.75
 Voices/de-archer1-born 1 0.99
 Voices/de-archer1-die 1 1.06

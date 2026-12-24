@@ -10,7 +10,7 @@ namespace HearthAndDominion
         const int ChunkCells = 40; const float Cell = IslandMap.Step;
         static readonly int HeightTex = Shader.PropertyToID("_HDHeightTex"), HeightParams = Shader.PropertyToID("_HDHeightParams"), CoverTex = Shader.PropertyToID("_HDCoverTex"), TintTex = Shader.PropertyToID("_HDTintTex");
         readonly Dictionary<Vector2Int, Mesh> chunks = new(); IslandMap map; Material ground; Texture2D heights, cover, tint;
-        public Paths Paths { get; private set; } public Meadow Meadow { get; private set; } public Forest Forest { get; private set; }
+        public Paths Paths { get; private set; } public Meadow Meadow { get; private set; } public Forest Forest { get; private set; } public SeasonView Seasons { get; private set; }
 
         public void Build(IslandMap islandMap, GameAssets assets)
         {
@@ -19,7 +19,7 @@ namespace HearthAndDominion
             cover = new Texture2D(size, size, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Cover" }; cover.SetPixels32(map.Cover); cover.Apply(false); Shader.SetGlobalTexture(CoverTex, cover);
             tint = new Texture2D(size, size, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Tint" }; tint.SetPixels32(Tints()); tint.Apply(false); Shader.SetGlobalTexture(TintTex, tint);
             int count = Mathf.RoundToInt(IslandMap.Size / (ChunkCells * Cell)); for (int z = 0; z < count; z++) for (int x = 0; x < count; x++) BuildChunk(new Vector2Int(x, z)); BuildSea(assets.Sea);
-            Meadow = gameObject.AddComponent<Meadow>(); Meadow.Setup(map, assets.Grass); Forest = gameObject.AddComponent<Forest>(); Forest.Setup(assets);
+            Meadow = gameObject.AddComponent<Meadow>(); Meadow.Setup(map, assets.Grass); Forest = gameObject.AddComponent<Forest>(); Forest.Setup(assets); Seasons = gameObject.AddComponent<SeasonView>(); Seasons.Setup(map, assets);
         }
 
         /// <summary>The colour of the grass, and in alpha how densely it grows.</summary>

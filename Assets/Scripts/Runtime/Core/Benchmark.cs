@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    /// <summary>Started with "-benchmark": two computers play up to a big town, then the frame rate is measured at several places, and the game closes. Silent, and the settings of the player stay as they are. With "-match file" the town is kept in that file and used again by later runs, so that two versions of the game can be compared with the very same town. "-battle" measures only the battle in it.</summary>
+    /// <summary>Started with "-benchmark": two computers play up to a big town, then the frame rate is measured at several places, and the game closes. Silent, and the settings of the player stay as they are. With "-match file" the town is kept in that file and used again by later runs, so that two versions of the game can be compared with the very same town. "-battle" measures only the battle in it, and "-winter 3" puts that town into the third winter.</summary>
     public sealed class Benchmark : MonoBehaviour
     {
         public static bool On { get; private set; }
@@ -21,11 +21,11 @@ namespace HearthAndDominion
         IEnumerator Start()
         {
             yield return null; yield return null; QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; var game = Game.Current; var rig = FindAnyObjectByType<RtsCamera>(); rig.enabled = false; // the pointer must not move the camera
-            var words = System.Environment.GetCommandLineArgs().ToList(); int at = words.IndexOf("-match"); string kept = at >= 0 && at + 1 < words.Count ? words[at + 1] : null; bool same = kept != null && System.IO.File.Exists(kept);
+            var words = System.Environment.GetCommandLineArgs().ToList(); int at = words.IndexOf("-match"); string kept = at >= 0 && at + 1 < words.Count ? words[at + 1] : null; bool same = kept != null && System.IO.File.Exists(kept); at = words.IndexOf("-winter"); int winter = at >= 0 && at + 1 < words.Count && int.TryParse(words[at + 1], out int number) ? Mathf.Clamp(number, 0, Balance.Winters) : 0;
             if (same)
             {
                 Game.Pending = System.IO.File.ReadAllBytes(kept); UnityEngine.SceneManagement.SceneManager.LoadScene("Game"); yield return null; yield return null; game = Game.Current; if (!game || !game.Running) { Debug.LogError($"BENCHMARK loading failed: {Game.LoadProblem}"); Application.Quit(); yield break; }
-                rig = FindAnyObjectByType<RtsCamera>(); rig.enabled = false; game.Fog.Revealed = true; yield return words.Contains("-battle") ? Battle(game, rig) : Town(game, rig); Debug.Log("BENCHMARK done"); Application.Quit(); yield break;
+                rig = FindAnyObjectByType<RtsCamera>(); rig.enabled = false; game.Fog.Revealed = true; if (winter > 0) { game.Setup.Winters = true; game.TurnTo(Year.Begins(winter) + 90); foreach (var p in game.Players) p.Stock.Add(ResourceKind.Wood, 1e5f); } yield return words.Contains("-battle") ? Battle(game, rig) : Town(game, rig); Debug.Log("BENCHMARK done"); Application.Quit(); yield break;
             }
             yield return Measure("menu", 3); game.Begin(new MatchSetup { Seed = 5, Human = CivKind.Greeks, Rival = CivKind.Germans, ComputerControlsHuman = true }); yield return null; yield return Measure("start at sea", 4);
             game.enabled = false; yield return Skip(game, 8); game.enabled = true; rig.Focus(game.Human.Home.transform.position, true); yield return Measure("small town, 8 min", 4);

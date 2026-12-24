@@ -31,12 +31,12 @@ namespace HearthAndDominion
         {
             void Troops(UnitKind k, Age? need) { var u = me.Info(k); Action(u.Name, u.Description + (u.People > 1 ? $" Takes the place of {u.People} people." : ""), IconOf(k, me), me.CostOf(k), () => b.WhyNot(k), () => Game.Orders.Train(b, k), "", need); }
             void Better(Upgrade u, Age? need, bool done = false) { var i = Balance.Upgrades[u]; Action(i.Name, i.Description, i.Icon, me.CostOf(u), () => b.WhyNot(u), () => Game.Orders.Make(b, u), "better", need, () => me.Buildings.Any(o => o.Making == u) ? "In work" : i.After is { } a && !me.Upgrades.Contains(a) ? "Later" : null, done); }
-            bool Early(UnitKind k) => me.Info(k).Age > me.Age && !(k == UnitKind.Monk && b.Info.Landmark); var better = Balance.UpgradesAt(b.Kind).ToList(); var known = better.Where(me.Upgrades.Contains).ToList();
+            bool Early(UnitKind k) => me.Info(k).Age > me.Age && !(k == UnitKind.Monk && b.Info.Landmark); var better = Balance.UpgradesAt(b.Kind).Where(Game.Offers).ToList(); var known = better.Where(me.Upgrades.Contains).ToList();
             if (b.Info.Prayers)
             {
                 Group("Prayer"); for (int i = 1; i <= Balance.Patrons; i++) { int n = i; var p = me.Civ.Patrons[i - 1]; Action(p.Name, p.Text, p.Icon, default, () => null, () => c.CallToPrayer(b, n), "patron", null, () => PatronNote(n), live: () => PatronText(n)).Lit = () => me.Patrons >= n; }
                 Action("Back to work", "All villagers who pray here go back to what they did before. Monks stay.", "icon-backtowork", default, () => b.Congregation.Any(u => u is Villager) ? null : "No villager prays here", () => c.EndPrayer(b));
-                Group("Blessings"); foreach (var x in me.Civ.Blessings) { var i = Balance.Blessings[x]; Action(i.Name, i.Description, i.Icon, new Cost(faith: i.Faith), () => Game.WhyNot(me, x), () => { if (i.Aimed) c.StartAiming(Aim.Blessing, x); else Game.Orders.Cast(x); }, "blessing"); }
+                Group("Blessings"); foreach (var x in Game.BlessingsOf(me)) { var i = Balance.Blessings[x]; Action(i.Name, i.Description, i.Icon, new Cost(faith: Game.FaithFor(me, x)), () => Game.WhyNot(me, x), () => { if (i.Aimed) c.StartAiming(Aim.Blessing, x); else Game.Orders.Cast(x); }, "blessing"); }
             }
             Group("Train"); foreach (var k in b.Trains) if (!Early(k)) Troops(k, null); if (b.Queued > 0) Action("Cancel", "Takes the last one out of the queue. You get everything back.", "icon-stop", default, () => null, () => Game.Orders.Cancel(b));
             Group("Improvements"); foreach (var u in better.Except(known).Where(u => Balance.Upgrades[u].Age <= me.Age)) Better(u, null);

@@ -20,19 +20,19 @@ namespace HearthAndDominion
     {
         Boots, TownWatch, GreatFire, FamilyRooms, Cellars, DeepShaft, Cisterns, Baskets, Handcarts, Nets, Nursery, HuntingBows, GameKeeping, Axes, Picks, Masonry, SteelTools, Spyglass, ArrowSlits, Plough, CropRotation,
         ShieldWall, Drill, Fletching, FireArrows, Breeding, Stirrups, Blades1, Blades2, Blades3, Armor1, Armor2, Armor3, Devotion, Herbs, Sermons, StrongHulls, BigSails,
-        ThickWalls, Battlements, SiegeCraft, Winches, FireBrigade
+        ThickWalls, Battlements, SiegeCraft, Winches, FireBrigade, TiledStoves
     }
-    public enum Blessing { Harvest, Healing, Wrath, Gift, Thunder, Storm }
+    public enum Blessing { Harvest, Healing, Wrath, Gift, Thunder, Storm, MartinsSummer, Persephone }
 
-    /// <summary>What improvements, landmarks and civilizations change. Most of them multiply, those from InfantryArmor to WallRange add up, and so does Mending, the health that everyone regains in a second.</summary>
+    /// <summary>What improvements, landmarks and civilizations change. Most of them multiply, those from InfantryArmor to WallRange add up, and so do Mending, the health that everyone regains in a second, and Mild, which keeps the winter away.</summary>
     public enum Stat
     {
         Work, Wood, Stone, Food, Water, Farm, Fish, Hunt, Carry, Walk, Build, Training, Recruiting, SoldierCost, ResearchCost, ShipSpeed, ShipCost, ShipHealth, InfantryHealth, RiderHealth, RiderSpeed, SoldierHealth, Attack, BuildingHealth, LookoutSight, MealFood, MealWater, Faith, Healing, Converting, Planting, Breeding, ArcherSiege,
         InfantryArmor, Armor, ArcherRange, ArcherAttack, HuntRange, HouseRoom, HearthArrows, LookoutArrows, WellArea, WallRange,
         WallHealth, SiegePower, TowerSpeed, Kindling, FireRuns,
-        Mending
+        Mending, MealWood, Mild
     }
-    public readonly struct Perk { public readonly Stat Stat; public readonly float Value; public Perk(Stat stat, float value) { Stat = stat; Value = value; } public static bool Adds(Stat s) => s is >= Stat.InfantryArmor and <= Stat.WallRange or Stat.Mending; }
+    public readonly struct Perk { public readonly Stat Stat; public readonly float Value; public Perk(Stat stat, float value) { Stat = stat; Value = value; } public static bool Adds(Stat s) => s is >= Stat.InfantryArmor and <= Stat.WallRange or Stat.Mending or Stat.Mild; }
 
     public readonly struct Cost
     {
@@ -71,7 +71,8 @@ namespace HearthAndDominion
     public sealed class UpgradeInfo { public string Name, Description, Icon; public Cost Cost; public float Seconds = 25; public Age Age; public BuildingKind At; public Upgrade? After; public Perk[] Perks; }
     /// <summary>What merchants buy (for gold) and sell.</summary>
     public sealed class TradeInfo { public string Name; public ResourceKind Kind; public float Amount, Gold; public bool Sell; }
-    public sealed class BlessingInfo { public string Name, Description, Icon; public float Faith, Radius, Seconds; public bool Aimed; public Perk[] Perks = System.Array.Empty<Perk>(); }
+    public sealed class BlessingInfo { public string Name, Description, Icon; public float Faith, Radius, Seconds; /// <summary>Winter: keeps the winter away for a while, so it can only be asked for in winter.</summary>
+        public bool Aimed, Winter; public Perk[] Perks = System.Array.Empty<Perk>(); }
 
     /// <summary>Somebody in heaven who helps a people for as long as enough of them pray.</summary>
     public sealed class PatronInfo { public string Name, Text, Icon; public Perk[] Perks; }
@@ -115,6 +116,21 @@ namespace HearthAndDominion
         public const float WetGround = 1.3f, DryGround = .6f, NearLake = 25; public const int DryFrom = 200; // how yellow a meadow must be, 0 to 255
         // walls: pieces are about 6 m long, and those who stand on top see and shoot further and are hard to hit
         public const float WallPiece = 6, GateLength = 12, WallReach = 6, WallCover = 5, ClimbSeconds = 1.7f, TumbleDamage = 30; public const int MostPieces = 60;
+
+        // the year: nine minutes without snow, then three minutes of winter. The third winter stays until the end of the match
+        public const float YearSeconds = 720, WinterSeconds = 180, AutumnSeconds = 120, SpringSeconds = 180; public const int Winters = 3;
+        // seconds until the land is white and until it is green again, until the ice has grown, how long it cracks before it breaks, and until the last floes are gone
+        public const float SnowSeconds = 30, MeltSeconds = 40, IceSeconds = 45, GreatIceSeconds = 75, ThinSeconds = 45, DriftSeconds = 25;
+        // how far the ice of each winter reaches from the shores in metres, how high it lies above the water, and how fast people walk on it
+        public const float RimIce = 8, NarrowIce = 80, WideIce = 700, IceTop = .1f, IceSpeed = .9f;
+        /// <summary>The great winter gets colder and colder: after so many seconds people need twice as much firewood. A peaceful match only knows the first step of it.</summary>
+        public const float ColdDoubles = 120, MostPeaceful = 2;
+        /// <summary>What the Hearth and the landmarks lose at every meal of the great winter without firewood, as a part of their full health. In the end the fire goes out, and with the last fire the match is over.</summary>
+        public const float FireFades = .1f;
+        /// <summary>The wood one person burns at a meal.</summary>
+        public static float Firewood(in Year y) => !y.IsWinter ? 0 : y.Winter == 1 ? .5f : y.Winter == 2 ? .75f : Mathf.Pow(2, y.Passed / ColdDoubles);
+        /// <summary>What fields give in autumn, wells and fishers in hard winters, and how much longer a bucket takes there. Chill: the health people lose at every meal of the great winter without firewood, and what is always left. Stove: seconds between two houses that a stove sets on fire.</summary>
+        public const float HarvestTime = 1.5f, FrozenWell = .35f, FrozenNets = .5f, FrozenBucket = 2, Chill = .06f, ChillLeaves = .4f, StoveSeconds = 150;
 
         public static string Unit(ResourceKind k) => k == ResourceKind.Water ? " L" : "";
         public static string NameOf(ResourceKind k) => k == ResourceKind.Water ? "litres of water" : k.ToString().ToLowerInvariant();
@@ -196,6 +212,7 @@ namespace HearthAndDominion
             [Upgrade.GreatFire] = Better(BuildingKind.Hearth, Age.Stronghold, "Great Fire", "Villagers are created 40% faster.", "hearthfire", new(200, 150), new Perk(Stat.Training, 1.4f)),
             [Upgrade.FamilyRooms] = Better(BuildingKind.House, Age.Settlement, "Family Rooms", "Every house has room for 3 more people.", "rooms", new(120, 40), new Perk(Stat.HouseRoom, 3)),
             [Upgrade.Cellars] = Better(BuildingKind.House, Age.Stronghold, "Cool Cellars", "Food keeps longer: meals need 25% less of it.", "cellar", new(100, stone: 120), new Perk(Stat.MealFood, .75f)),
+            [Upgrade.TiledStoves] = Better(BuildingKind.House, Age.Stronghold, "Tiled Stoves", "Winter meals need 30% less firewood, and no stove sets a house on fire any more.", "stove", new(60, stone: 110, gold: 40), new Perk(Stat.MealWood, .7f)),
             [Upgrade.DeepShaft] = Better(BuildingKind.Well, Age.Landfall, "Deep Shaft", "Water is drawn 40% faster.", "shaft", new(40, stone: 40), new Perk(Stat.Water, 1.4f)),
             [Upgrade.Cisterns] = Better(BuildingKind.Well, Age.Stronghold, "Cisterns", "No drop is lost: meals need 25% less water.", "cistern", new(80, stone: 140), new Perk(Stat.MealWater, .75f)),
             [Upgrade.FireBrigade] = Better(BuildingKind.Well, Age.Stronghold, "Fire Brigade", "Everyone who fights a fire is 30% faster, and wells protect 15 m more around them.", "brigade", new(120, stone: 60, gold: 40), new Perk(Stat.FireRuns, 1.3f), new Perk(Stat.WellArea, 15)),
@@ -250,6 +267,8 @@ namespace HearthAndDominion
             [Blessing.Gift] = new() { Name = "Demeter's Gift", Description = "Demeter fills your stores: 250 food and 250 litres of water.", Icon = "icon-gift", Faith = 60 },
             [Blessing.Thunder] = new() { Name = "Thunder of Zeus", Description = "Choose a place. Lightning strikes every enemy there.", Icon = "icon-thunder", Faith = 100, Aimed = true, Radius = 11 },
             [Blessing.Storm] = new() { Name = "Poseidon's Storm", Description = "Choose a place at sea. The waves crush all enemy ships there.", Icon = "icon-storm", Faith = 90, Aimed = true, Radius = 32 },
+            [Blessing.MartinsSummer] = new() { Name = "Saint Martin's Summer", Description = "For 90 seconds it is mild in your land: fields and wells can be worked as in summer, and nobody needs firewood. Every time you ask, it costs twice as much faith.", Icon = "icon-mild", Faith = 200, Seconds = 90, Winter = true, Perks = new[] { new Perk(Stat.Mild, 1) } },
+            [Blessing.Persephone] = new() { Name = "Return of Persephone", Description = "Demeter has her daughter back. For 90 seconds fields and wells can be worked as in summer, and nobody needs firewood. Every time you ask, it costs twice as much faith.", Icon = "icon-mild", Faith = 200, Seconds = 90, Winter = true, Perks = new[] { new Perk(Stat.Mild, 1) } },
         };
         public const float ThunderDamage = 170, StormDamage = 320;
     }

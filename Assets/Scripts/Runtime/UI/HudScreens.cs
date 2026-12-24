@@ -9,7 +9,7 @@ namespace HearthAndDominion
     /// <summary>The start menu, the pause menu and the end of a match.</summary>
     public sealed partial class Hud
     {
-        VisualElement start, pauseMenu, end, civs, rivals, levels; Label levelText, endTitle, endText, pauseTitle;
+        VisualElement start, pauseMenu, end, civs, rivals, levels, snows; Label levelText, endTitle, endText, pauseTitle;
         static bool Visible(VisualElement e) => e != null && e.style.display == DisplayStyle.Flex;
         /// <summary>A screen lies over the game: no orders and no camera.</summary>
         public bool Blocking => Visible(start) || Visible(pauseMenu) || Visible(end) || Visible(settings) || Visible(saves) || Visible(friends);
@@ -24,8 +24,9 @@ namespace HearthAndDominion
                 var row = Box(card, "card-row"); foreach (var k in new[] { UnitKind.Spearman, UnitKind.Archer, UnitKind.Rider, UnitKind.Champion, UnitKind.Beast, UnitKind.Warship }) Picture(row, $"icon-{civ.Prefix}{k}".ToLowerInvariant());
             }
             var line = Box(sheet, "choices"); var left = Box(line, "choice"); Text(left, "heading", "The rival"); rivals = Box(left, "options"); foreach (var civ in Civilization.All) Press(rivals, "option", civ.Name, () => { MatchSetup.Next.Rival = civ.Kind; ShowChoices(); });
-            var right = Box(line, "choice"); Text(right, "heading", "Difficulty"); levels = Box(right, "options"); foreach (Difficulty d in Enum.GetValues(typeof(Difficulty))) Press(levels, "option", d.ToString(), () => { MatchSetup.Next.Difficulty = d; ShowChoices(); }); levelText = Text(sheet, "status");
-            var buttons = Box(sheet, "buttons"); Press(buttons, "big", "Set sail", () => { var n = MatchSetup.Next; Game.Begin(new MatchSetup { Seed = n.Seed, Human = n.Human, Rival = n.Rival, Difficulty = n.Difficulty }); }); resume = Press(buttons, "big quiet", "Continue", Continue); Press(buttons, "big quiet", "Load game", () => ShowSaves(true)); Press(buttons, "big quiet", "Multiplayer", () => ShowFriends(true)); Press(buttons, "big quiet", "Settings", () => ShowSettings(true)); if (!Application.isEditor) Press(buttons, "big quiet", "Quit", Application.Quit);
+            var right = Box(line, "choice"); Text(right, "heading", "Difficulty"); levels = Box(right, "options"); foreach (Difficulty d in Enum.GetValues(typeof(Difficulty))) Press(levels, "option", d.ToString(), () => { MatchSetup.Next.Difficulty = d; ShowChoices(); });
+            var third = Box(line, "choice"); Text(third, "heading", "Winters"); snows = Box(third, "options"); foreach (bool on in new[] { true, false }) Press(snows, "option", MatchSetup.Snows(on), () => { MatchSetup.Next.Winters = on; ShowChoices(); }); levelText = Text(sheet, "status");
+            var buttons = Box(sheet, "buttons"); Press(buttons, "big", "Set sail", () => { var n = MatchSetup.Next; Game.Begin(new MatchSetup { Seed = n.Seed, Human = n.Human, Rival = n.Rival, Difficulty = n.Difficulty, Winters = n.Winters }); }); resume = Press(buttons, "big quiet", "Continue", Continue); Press(buttons, "big quiet", "Load game", () => ShowSaves(true)); Press(buttons, "big quiet", "Multiplayer", () => ShowFriends(true)); Press(buttons, "big quiet", "Settings", () => ShowSettings(true)); if (!Application.isEditor) Press(buttons, "big quiet", "Quit", Application.Quit);
 
             pauseMenu = Box(root, "screen veil", true); var p = Box(pauseMenu, "panel sheet narrow"); pauseTitle = Text(p, "name", "Pause");
             Text(p, "keys", "Move the camera: WASD, arrows or the screen edge\nTurn: Q and E    Zoom: wheel    Drag: middle button\nSelect: left click or a box    Order: right click\nDouble click: all of the same kind on screen\nCtrl+1 to 9: save a group    Alt+1 to 9: select it\nF: attack on the way    G: hold    X: stop    T: all troops\nV: show the range of every building\n1 to 0: the buttons of the panel    Tab: next page of buildings\nR: turn a building\nShift + right click: do this after the work at hand\nShift + left click while building: add it to the queue\nF5: quick save    F9: load the quick save\nF3: technical figures at the top left");
@@ -37,7 +38,7 @@ namespace HearthAndDominion
 
         void ShowChoices()
         {
-            var n = MatchSetup.Next; for (int i = 0; i < civs.childCount; i++) civs[i].EnableInClassList("chosen", i == (int)n.Human); for (int i = 0; i < rivals.childCount; i++) rivals[i].EnableInClassList("chosen", i == (int)n.Rival); for (int i = 0; i < levels.childCount; i++) levels[i].EnableInClassList("chosen", i == (int)n.Difficulty); levelText.text = MatchSetup.About(n.Difficulty);
+            var n = MatchSetup.Next; for (int i = 0; i < civs.childCount; i++) civs[i].EnableInClassList("chosen", i == (int)n.Human); for (int i = 0; i < rivals.childCount; i++) rivals[i].EnableInClassList("chosen", i == (int)n.Rival); for (int i = 0; i < levels.childCount; i++) levels[i].EnableInClassList("chosen", i == (int)n.Difficulty); for (int i = 0; i < snows.childCount; i++) snows[i].EnableInClassList("chosen", i == (n.Winters ? 0 : 1)); levelText.text = $"{MatchSetup.About(n.Difficulty)} {MatchSetup.About(n.Winters)}";
         }
         /// <summary>The other side, in the middle of a sentence.</summary>
         string Rival => Game.Players[1 - Game.Seat].Person ?? "the rival";
