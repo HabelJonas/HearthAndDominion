@@ -29,7 +29,7 @@ Shader "HearthAndDominion/Ground"
             Name "ForwardLit"
             Tags { "LightMode" = "UniversalForward" }
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
@@ -77,8 +77,9 @@ Shader "HearthAndDominion/Ground"
                 // the wet edge, and the sea bed below it
                 half under = smoothstep(.15, -.5, p.y); c *= lerp(half3(.60, .60, .62), 1, smoothstep(.02, .8, p.y + (fine - .5) * .35)); c = lerp(c, c * half3(.95, 1.02, 1) + .02, under);
 
+                // the relief: with _fine, or Vulkan takes one slope for every four pixels and the ground turns coarse
                 float3 cx = cross(dy, n), cy = cross(n, dx); float det = dot(dx, cx); half near = saturate(1.6 - length(_WorldSpaceCameraPos - p) / 190);
-                float3 grad = sign(det) * (ddx(h) * cx + ddy(h) * cy) * _Relief * near * (1 - rockAmount); half3 bumped = normalize(max(abs(det), 1e-5) * n - clamp(grad, -abs(det) * .8, abs(det) * .8)); bumped = normalize(lerp(bumped, cliff, rockAmount));
+                float3 grad = sign(det) * (ddx_fine(h) * cx + ddy_fine(h) * cy) * _Relief * near * (1 - rockAmount); half3 bumped = normalize(max(abs(det), 1e-5) * n - clamp(grad, -abs(det) * .8, abs(det) * .8)); bumped = normalize(lerp(bumped, cliff, rockAmount));
 
                 HDSurface s = (HDSurface)0; s.albedo = c; s.normal = bumped; s.occlusion = lerp(1, .74 + .26 * saturate(h * 1.6), .7) * lerp(1, .8, forest * .7); s.wrap = .08; s.smoothness = max(wet * .55, (1 - smoothstep(0, .7, p.y)) * .5) * (1 - under); s.rim = .25;
                 half3 lit = HDShade(s, p, i.positionCS); lit += c * _MainLightColor.rgb * Caustics(q * .55) * smoothstep(-.15, -.9, p.y) * smoothstep(-9, -2, p.y) * .16; return half4(HDApplyFog(lit, p), 1);
