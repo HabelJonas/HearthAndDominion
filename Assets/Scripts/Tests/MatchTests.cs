@@ -57,11 +57,11 @@ namespace HearthAndDominion.Tests
             yield return Settled(6, civ, civ); Calm(); Me.Reach(Age.Dominion); foreach (var k in Balance.BuildMenu) { var b = Put(Me, k, 26); b.Work(500); Assert.IsTrue(b.Complete); Assert.IsNotNull(b.Visual.GetComponentInChildren<MeshRenderer>(), "looks like something: " + k); }
             for (int i = 0; i < 8; i++) Put(Me, BuildingKind.House, 30, true); foreach (var kind in Balance.BuildMenu) Assert.IsTrue(Balance.UpgradesAt(kind).Any(), "every building has improvements: " + kind); Assert.IsTrue(Balance.UpgradesAt(BuildingKind.Hearth).Any());
             float Sum() => System.Enum.GetValues(typeof(Stat)).Cast<Stat>().Sum(s => Me.Of(s));
-            foreach (var u in Balance.Upgrades.Keys.OrderBy(u => Balance.Upgrades[u].Age).ThenBy(u => u).ToList())
+            foreach (var u in Balance.Upgrades.Keys.Where(game.Offers).OrderBy(u => Balance.Upgrades[u].Age).ThenBy(u => u).ToList())
             {
                 var at = Me.Buildings.First(b => b.Kind == Balance.Upgrades[u].At); float before = Sum(); Assert.IsTrue(at.Make(u), $"{u}: {at.WhyNot(u)}"); Assert.IsTrue(Run(90, () => Me.Upgrades.Contains(u)), u + " finishes"); Assert.AreNotEqual(before, Sum(), u + " changes something"); Assert.IsFalse(at.CanMake(u), "only once");
             }
-            Assert.AreEqual(Balance.Upgrades.Count, Me.Upgrades.Count); foreach (UnitKind kind in System.Enum.GetValues(typeof(UnitKind)))
+            Assert.AreEqual(Balance.Upgrades.Keys.Count(game.Offers), Me.Upgrades.Count); foreach (UnitKind kind in System.Enum.GetValues(typeof(UnitKind)))
             {
                 if (kind == UnitKind.Hearthbearer) continue; var at = Me.Buildings.FirstOrDefault(b => b.Trains.Contains(kind)); Assert.IsNotNull(at, kind + " can be trained somewhere"); int had = Have(Me, kind); Assert.IsTrue(at.Train(kind), $"{kind}: {at.WhyNot(kind)}"); Assert.IsTrue(Run(120, () => Have(Me, kind) > had), $"{kind} arrives, {Me.People}/{Me.Housing} people"); var made = Me.Entities.OfType<Unit>().Last(u => u.Kind == kind);
                 var body = made.Visual.GetComponentInChildren<Figure>(); Assert.IsNotNull(body, kind + " has a body"); Assert.Greater(body.GetComponent<MeshFilter>().sharedMesh.vertexCount, 100, kind + " can be seen"); Assert.Greater(body.Bones.Length, 1, kind + " can move"); if (made is not Ship) Assert.IsTrue(game.Map.Nav.IsWalkable(made.transform.position), kind + " stands on free ground");

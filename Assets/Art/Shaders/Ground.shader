@@ -50,7 +50,7 @@ Shader "HearthAndDominion/Ground"
                 float broad = HDNoise(q * .045), fine = HDNoise(q * .23), tiny = HDNoise(q * 1.1); float2 uv = HDMapUV(q);
                 half4 cover = SAMPLE_TEXTURE2D(_HDCoverTex, sampler_HDCoverTex, uv + (float2(fine, tiny) - .5) * .0016); half3 tint = SRGBToLinear(SAMPLE_TEXTURE2D(_HDTintTex, sampler_HDCoverTex, uv).rgb);
                 half4 g1 = Tex(_Grass, q / 9.5), g2 = Tex(_Grass, r / 23); half4 g = lerp(g1, g2, .38); half detail = lerp(1, dot(LinearToSRGB(g.rgb) * 2, .333), .75);
-                half3 grass = tint * detail * lerp(half3(.80, .88, .90), half3(1.12, 1.04, .90), broad);
+                half3 grass = tint * detail * lerp(half3(.80, .88, .90), half3(1.12, 1.04, .90), broad); if (_HDDry > 0) grass = lerp(grass, dot(grass, half3(.3, .55, .15)) * half3(1.42, 1.02, .58), _HDDry * (.34 + .3 * fine));
                 half4 sand = Tex(_Sand, r / 11), dirt = Tex(_Dirt, q / 6), d2 = Tex(_Dirt, r / 13);
 
                 half slope = 1 - n.y, wear = HDWear(q);
@@ -61,7 +61,7 @@ Shader "HearthAndDominion/Ground"
 
                 half3 c = grass; half h = g.a * .8;
                 c = lerp(c, c * half3(1.22, 1.02, .78) + half3(.010, .006, .001), dry * .6); // straw and heath
-                half3 litter = lerp(half3(.080, .064, .043), half3(.150, .108, .066), d2.a) * lerp(.85, 1.2, tiny); litter = lerp(litter, half3(.050, .075, .032), smoothstep(.45, .75, HDNoise(q * .37 + 5)) * .7); c = lerp(c, litter, forest * .86); h = lerp(h, d2.a * .7, forest);
+                half3 litter = lerp(half3(.080, .064, .043), half3(.150, .108, .066), d2.a) * lerp(.85, 1.2, tiny); litter = lerp(litter, half3(.050, .075, .032), smoothstep(.45, .75, HDNoise(q * .37 + 5)) * .7); if (_HDDry > 0) litter = lerp(litter, lerp(half3(.155, .062, .020), half3(.235, .140, .040), HDNoise(q * 2.3 + 40)) * lerp(.6, 1.15, d2.a), _HDDry * smoothstep(.36, .62, HDNoise(q * .83 + 9) * .6 + tiny * .4) * .8); c = lerp(c, litter, forest * .86); h = lerp(h, d2.a * .7, forest);
                 c = lerp(c, half3(.046, .056, .034) * lerp(.8, 1.3, g.a), wet * .8);
                 c = lerp(c, lerp(half3(.19, .184, .172), half3(.32, .310, .290), dirt.a) * lerp(.85, 1.15, tiny), gravel * .7); h = lerp(h, dirt.a, gravel * .7);
                 half3 beach = lerp(dot(sand.rgb, half3(.3, .59, .11)).xxx, sand.rgb, .40) * half3(.76, .75, .73) * lerp(.92, 1.08, HDNoise(float2(q.x * .35 + q.y * .1, q.y * .9))); c = lerp(c, beach, sandAmount); h = lerp(h, sand.a * .35, sandAmount);
@@ -77,11 +77,21 @@ Shader "HearthAndDominion/Ground"
                 // the wet edge, and the sea bed below it
                 half under = smoothstep(.15, -.5, p.y); c *= lerp(half3(.60, .60, .62), 1, smoothstep(.02, .8, p.y + (fine - .5) * .35)); c = lerp(c, c * half3(.95, 1.02, 1) + .02, under);
 
+                // winter: snow that the wind has combed. It leaves cliffs bare up to their ledges, lies thin under trees, and turns to slush where people walk
+                half white = HDSnow(q, 0), clean = 0;
+                if (white > 0)
+                {
+                    float comb = HDSwell(float2(q.x * .33 + q.y * .165, q.y * .92 - q.x * .46)) * .66 + HDSwell(float2(q.x * .82 + q.y * .45, q.y * 2.2 - q.x * 1.08) + 7) * .34; half trod = smoothstep(.20, .56, wear + (fine - .5) * .26 + (tiny - .5) * .16);
+                    half lies = white * max(smoothstep(.37, .23, slope + (tiny - .5) * .09), rockAmount * smoothstep(.68, .84, facet.y + (tiny - .5) * .24) * .92); lies *= smoothstep(.06, .5, p.y + (fine - .5) * .45) * (1 - forest * smoothstep(.45, .72, HDNoise(q * .57 + 23) * .7 + tiny * .3) * .62);
+                    half3 pure = HDWhite * lerp(.90, 1.06, comb) * lerp(half3(.97, .985, 1), half3(1.02, 1, .98), broad), slush = lerp(path * .62, half3(.33, .345, .36), smoothstep(.2, .85, tiny * .5 + fine * .5)); clean = lies * (1 - trod);
+                    c = lerp(c, lerp(pure, slush, trod), lies * lerp(1, .78, trod)); h = lerp(h, .56 + comb * .30, clean);
+                }
+
                 // the relief: with _fine, or Vulkan takes one slope for every four pixels and the ground turns coarse
                 float3 cx = cross(dy, n), cy = cross(n, dx); float det = dot(dx, cx); half near = saturate(1.6 - length(_WorldSpaceCameraPos - p) / 190);
                 float3 grad = sign(det) * (ddx_fine(h) * cx + ddy_fine(h) * cy) * _Relief * near * (1 - rockAmount); half3 bumped = normalize(max(abs(det), 1e-5) * n - clamp(grad, -abs(det) * .8, abs(det) * .8)); bumped = normalize(lerp(bumped, cliff, rockAmount));
 
-                HDSurface s = (HDSurface)0; s.albedo = c; s.normal = bumped; s.occlusion = lerp(1, .74 + .26 * saturate(h * 1.6), .7) * lerp(1, .8, forest * .7); s.wrap = .08; s.smoothness = max(wet * .55, (1 - smoothstep(0, .7, p.y)) * .5) * (1 - under); s.rim = .25;
+                HDSurface s = (HDSurface)0; s.albedo = c; s.normal = bumped; s.occlusion = lerp(1, .74 + .26 * saturate(h * 1.6), .7) * lerp(1, .8, forest * .7); s.wrap = .08; s.smoothness = max(max(wet * .55, (1 - smoothstep(0, .7, p.y)) * .5) * (1 - clean), clean * .16) * (1 - under); s.rim = .25;
                 half3 lit = HDShade(s, p, i.positionCS); lit += c * _MainLightColor.rgb * Caustics(q * .55) * smoothstep(-.15, -.9, p.y) * smoothstep(-9, -2, p.y) * .16; return half4(HDApplyFog(lit, p), 1);
             }
             ENDHLSL

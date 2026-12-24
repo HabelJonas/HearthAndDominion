@@ -12,7 +12,7 @@ namespace HearthAndDominion
         // ---------- targets ----------
         public bool CanFight(Unit me, Entity t)
         {
-            if (!t.Here() || t.Owner == me.Owner || me.Info.Breaks && t is not Building || me.Reach <= 6 && t is Unit { OutOfHand: true }) return false; if (me.Info.Near > 0 && t.Distance(me.transform.position) < me.Info.Near) return false; if (t.Distance(me.transform.position) <= me.Reach) return true; if (me is Ship) return t is Ship || me.Reach > 20; if (t is Ship) return me.Reach > 6 && Map.Nav.Nearest(t.transform.position, false, me.Reach, out var beach) && SameLand(beach, me.transform.position);
+            if (!t.Here() || t.Owner == me.Owner || me.Info.Breaks && t is not Building || me.Reach <= 6 && t is Unit { OutOfHand: true }) return false; if (me.Info.Near > 0 && t.Distance(me.transform.position) < me.Info.Near) return false; if (t.Distance(me.transform.position) <= me.Reach) return true; if (me is Ship) return t is Ship || me.Reach > 20; if (t is Ship { Stuck: false }) return me.Reach > 6 && Map.Nav.Nearest(t.transform.position, false, me.Reach, out var beach) && SameLand(beach, me.transform.position);
             return SameLand(t.transform.position, me.transform.position);
         }
 
@@ -111,8 +111,8 @@ namespace HearthAndDominion
         /// <summary>Somebody has died or something has been destroyed: it falls down where everybody can see it.</summary>
         void Lay(Entity e)
         {
-            Sounds.Fallen(e); e.Owner.Entities.Remove(e); everyone.Remove(e.Id); e.Fall(); Echo?.Dead(e); if (e is Building b) { var rubble = b.Shown ? Assets.Spawn("Rubble", transform) : null; if (rubble) { rubble.transform.SetPositionAndRotation(b.transform.position, b.transform.rotation); rubble.transform.localScale = new Vector3(b.Foot.X / 3.8f, Mathf.Clamp(b.Foot.X / 5, .8f, 2), b.Foot.Z / 3.4f); Effects.Collapse(b.Visual, b.Model, rubble, b.Foot.X); } }
-            else if (e is Ship && e.Shown) Effects.Sink(e.Visual); else if (e is Unit dead and not Animal && e.Shown) { Effects.Fell(dead); Crows.Died(dead.transform.position); }
+            Sounds.Fallen(e); e.Owner.Entities.Remove(e); everyone.Remove(e.Id); e.Fall(); Echo?.Dead(e); if (e is Building b) { var rubble = b.Shown ? Assets.Spawn("Rubble", transform) : null; if (rubble) { World.Forest.Paint(rubble, "Rubble"); rubble.transform.SetPositionAndRotation(b.transform.position, b.transform.rotation); rubble.transform.localScale = new Vector3(b.Foot.X / 3.8f, Mathf.Clamp(b.Foot.X / 5, .8f, 2), b.Foot.Z / 3.4f); Effects.Collapse(b.Visual, b.Model, rubble, b.Foot.X); } }
+            else if (e is Ship && e.Shown) Effects.Sink(e.Visual); else if (e is Unit && e.Shown && Swims(e.transform.position)) Effects.Drown(e.Visual); else if (e is Unit dead and not Animal && e.Shown) { Effects.Fell(dead); Crows.Died(dead.transform.position); }
             Destroy(e.gameObject);
         }
         void Vanish(Unit u) { if (!u) return; u.Owner.Entities.Remove(u); everyone.Remove(u.Id); u.Owner.Losses++; u.Fall(); Echo?.Gone(u); Destroy(u.gameObject); }
@@ -156,10 +156,10 @@ namespace HearthAndDominion
         static Vector3 Away(Vector3 a, Vector3 b, float want, int seed) { var d = a - b; d.y = 0; float l = d.magnitude; if (l >= want) return default; if (l < .02f) { float w = seed * 2.4f; return new Vector3(Mathf.Cos(w), 0, Mathf.Sin(w)) * want * .5f; } return d / l * ((want - l) * .5f); }
 
         // ---------- blessings ----------
-        public string WhyNot(Player p, Blessing b) { if (Array.IndexOf(p.Civ.Blessings, b) < 0) return "Belongs to other gods"; bool temple = false; foreach (var x in p.Buildings) temple |= x.Complete && x.Info.Prayers; return !temple ? "Needs a temple" : p.Stock[ResourceKind.Faith] < Balance.Blessings[b].Faith ? $"Needs {Balance.Blessings[b].Faith:0} faith" : null; }
+        public string WhyNot(Player p, Blessing b) { if (Array.IndexOf(p.Civ.Blessings, b) < 0) return "Belongs to other gods"; if (Balance.Blessings[b].Winter) if (!Year.IsWinter) return Setup.Winters ? "Only in winter" : "There are no winters in this match"; else if (!WinterFor(p)) return "Your land is mild already"; bool temple = false; foreach (var x in p.Buildings) temple |= x.Complete && x.Info.Prayers; return !temple ? "Needs a temple" : p.Stock[ResourceKind.Faith] < FaithFor(p, b) ? $"Needs {FaithFor(p, b):0} faith" : null; }
         public bool Cast(Player p, Blessing kind, Vector3? at = null)
         {
-            var b = Balance.Blessings[kind]; if (WhyNot(p, kind) != null || (b.Aimed && at == null)) return false; if (at is { } a && kind == Blessing.Storm && Map.HeightAt(a) > 0) { Notify(p, "Choose a place at sea."); return false; } p.Stock.Consume(ResourceKind.Faith, b.Faith); p.Blessings++; if (b.Perks.Length > 0) p.Bless(b.Perks, b.Seconds); Echo?.Blessing(p, kind, at ?? default); ShowBlessing(p, kind, at ?? default);
+            var b = Balance.Blessings[kind]; if (WhyNot(p, kind) != null || (b.Aimed && at == null)) return false; if (at is { } a && kind == Blessing.Storm && Map.HeightAt(a) > 0) { Notify(p, "Choose a place at sea."); return false; } p.Stock.Consume(ResourceKind.Faith, FaithFor(p, kind)); p.Blessings++; if (b.Winter) p.Pleas++; if (b.Perks.Length > 0) p.Bless(b.Perks, b.Seconds); Echo?.Blessing(p, kind, at ?? default); ShowBlessing(p, kind, at ?? default);
             switch (kind)
             {
                 case Blessing.Healing: foreach (var e in p.Entities) if (e is Unit) { e.Heal(e.MaxHealth * .6f); } break;

@@ -49,6 +49,15 @@ namespace HearthAndDominion.Tests
             Same(host, Picture(), 0); Assert.AreEqual(decor, game.World.Forest.Count, 3, "plants and stumps"); yield return null; yield return null;
         }
     
+        /// <summary>A whole hard winter with two computers: snow, ice, people on it, and the day when it breaks. Both sides walk over the same ice.</summary>
+        [UnityTest]
+        public IEnumerator AFriendSeesTheWinter()
+        {
+            winters = true; yield return Load(5, true, CivKind.Greeks, CivKind.Germans, Difficulty.Hard); game.Occupy(1, true); game.Players[1].KnowsMap = true; game.Computers.Add(new ComputerPlayer(game, game.Players[1], Difficulty.Hard)); while (game.Clock < 60 * 8) { for (int i = 0; i < 300; i++) game.Tick(.1f); yield return null; }
+            game.TurnTo(Year.Begins(2) - 8); var match = game.Save(); Tell(1); var her = game.Players[1]; void Go(float seconds) { for (float t = 0; t < seconds; t += .1f) { game.Tick(.1f); game.Echo.Step(.1f, false); } } Go(60); yield return null; Assert.IsTrue(game.Map.Nav.Frozen); var out1 = Make<Soldier>(her, UnitKind.Spearman, her.Home.transform.position + her.Home.transform.forward * 60); game.Echo.Born(out1); Assert.Greater(out1.transform.position.y, 0); Go(74); yield return null; string Ice() => $"{game.Year.Season} {game.Year.Winter} {game.Map.Nav.Frozen} {game.Map.Nav.Reach}"; for (int i = 0; i < 4; i++) game.Echo.Flush(); var middle = Picture(); string ice = Ice(); int until = frames.Count; Go(80); for (int i = 0; i < 4; i++) game.Echo.Flush(); var host = Picture(); string after = Ice(); int fields = game.Players[1].Buildings.Count(b => b.Field && b.Field.Rests);
+            yield return Follow(match); foreach (var f in frames.Take(until)) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); Assert.IsNull(game.Replica.Trouble); Assert.AreEqual(ice, Ice()); Same(middle, Picture(), 0); foreach (var f in frames.Skip(until)) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); Assert.IsNull(game.Replica.Trouble); Assert.AreEqual(after, Ice()); Same(host, Picture(), 0); Assert.AreEqual(fields, game.Players[1].Buildings.Count(b => b.Field && b.Field.Rests)); yield return null;
+        }
+
         /// <summary>The friend sees who kneels, how much faith comes in and when a patron begins to help, and hears it.</summary>
         [UnityTest]
         public IEnumerator AFriendSeesThePrayers()

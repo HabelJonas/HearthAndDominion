@@ -36,9 +36,9 @@ namespace HearthAndDominion
 
         void BuildLayout()
         {
-            var top = Box(game, "panel top", true);
+            var line = Box(game, "top-line"); Box(line, "top-left"); var top = Box(line, "panel top", true); Box(line, "top-right");
             foreach (var k in Balance.Resources) { var r = Box(top, "resource", k == ResourceKind.Faith); Picture(r, "icon-" + k.ToString().ToLowerInvariant()); var c = Box(r, ""); resources[k] = (Text(c, "amount"), Text(c, "workers")); if (k == ResourceKind.Faith) BuildFaith(r, c); }
-            var pop = Box(top, "resource people", true); popIcon = Picture(pop, "icon-germanvillager"); var pc = Box(pop, ""); population = Text(pc, "amount"); idle = Text(pc, "workers"); pop.RegisterCallback<PointerDownEvent>(_ => Controls.SelectIdleVillager()); meal = Box(top, "meal"); Picture(meal, "icon-meal"); var mc = Box(meal, "meal-info"); mealTime = Text(mc, "meal-time"); mealText = Text(mc, "workers"); mealFill = Box(Box(mc, "bar"), "fill"); BuildAge(top);
+            var pop = Box(top, "resource people", true); popIcon = Picture(pop, "icon-germanvillager"); var pc = Box(pop, ""); population = Text(pc, "amount"); idle = Text(pc, "workers"); pop.RegisterCallback<PointerDownEvent>(_ => Controls.SelectIdleVillager()); meal = Box(top, "meal"); Picture(meal, "icon-meal"); var mc = Box(meal, "meal-info"); mealTime = Text(mc, "meal-time"); mealText = Text(mc, "workers"); mealFill = Box(Box(mc, "bar"), "fill"); BuildYear(top); BuildAge(top);
             var left = Box(game, "left"); BuildDebug(left); var goals = Box(left, "panel goals", true); Text(goals, "heading", "Next step"); goalTitle = Text(goals, "goal"); goalText = Text(goals, "goal-text"); goalCount = Text(goals, "goal-count");
             selection = Box(game, "panel selection", true); portrait = Box(selection, "portrait"); var info = Box(selection, "info"); title = Text(info, "title"); status = Text(info, "status"); stats = Text(info, "stats"); mix = Box(info, "mix", true); cargo = Box(info, "cargo"); bar = Box(info, "bar"); fill = Box(bar, "fill"); var right = Box(selection, ""); tabs = Box(right, "tabs"); actionRow = Box(right, "actions", true);
             tooltip = Box(game, "panel tooltip"); tipTitle = Text(tooltip, "title"); tipText = Text(tooltip, "status"); tipCosts = Box(tooltip, "costs"); tipWhy = Text(tooltip, "why"); Show(tooltip, false);
@@ -46,14 +46,14 @@ namespace HearthAndDominion
             mapImage.RegisterCallback<PointerDownEvent>(e => MapClick(e.localPosition, e.button)); mapImage.RegisterCallback<PointerMoveEvent>(e => { if ((e.pressedButtons & 1) != 0) MapClick(e.localPosition, 0); });
             Text(game, "panel hint", "Shift + right click: do this next  |  H: Hearth\nFull stop: idle villager  |  T: all troops  |  X: stop\nF: attack on the way  |  G: hold  |  V: all ranges  |  Z: last alarm\nM: music  |  F5: save  |  F9: load  |  Esc: menu");
             floats = Box(game, "root"); floats.SendToBack(); toasts = Box(game, "toasts"); box = Box(game, "box"); Show(box, false); hover = Text(game, "panel hover"); Show(hover, false); paused = Text(game, "panel paused", "Paused"); Show(paused, false);
-            var menu = Box(game, "menu"); Add(menu, "small", new Button(TogglePause) { text = "Pause", focusable = false }); Add(menu, "small", new Button(ToggleMenu) { text = "Menu", focusable = false }); top.BringToFront(); Show(game, false);
+            var menu = Box(game, "menu"); Add(menu, "small", new Button(TogglePause) { text = "Pause", focusable = false }); Add(menu, "small", new Button(ToggleMenu) { text = "Menu", focusable = false }); line.BringToFront(); Show(game, false);
         }
         VisualElement popIcon; Label ageText, tipWhy;
 
         void Begin()
         {
             CloseScreens(); Show(game, true); objectives.Reset(Game.Outlook?.Goal ?? 0); shownAge = announced = null; popIcon.style.backgroundImage = Icon(IconOf(UnitKind.Villager, Game.Human)); shown = null;
-            int n = FogOfWar.N; if (map) Destroy(map); map = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp }; mapPixels = new Color32[n * n]; PaintMapBase(); mapImage.style.backgroundImage = map; Refresh(); DrawMap(); Toast(Game.IsReplica && !Game.Setup.Versus ? $"You lead this people together with {Session.Current?.FriendName ?? "your friend"}." : Game.Outlook != null || Game.IsReplica && Game.Human.Founded ? "Welcome back. Your people carry on where you left them." : "The sea is wide. Find an island to call home.");
+            int n = FogOfWar.N; if (map) Destroy(map); map = new Texture2D(n, n, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp }; mapPixels = new Color32[n * n]; mapShore = null; PaintMapBase(); mapImage.style.backgroundImage = map; Refresh(); DrawMap(); Toast(Game.IsReplica && !Game.Setup.Versus ? $"You lead this people together with {Session.Current?.FriendName ?? "your friend"}." : Game.Outlook != null || Game.IsReplica && Game.Human.Founded ? "Welcome back. Your people carry on where you left them." : "The sea is wide. Find an island to call home.");
         }
         static string IconOf(UnitKind k, Player p) => k == UnitKind.Hearthbearer ? "icon-hearthbearer" : $"icon-{p.Civ.Prefix}{k}".ToLowerInvariant();
         static string IconOf(BuildingKind k, Player p) => "icon-" + Building.ModelOf(k, p.Civ, p.Age).ToLowerInvariant();
@@ -70,7 +70,8 @@ namespace HearthAndDominion
 
         // ---------- public helpers ----------
         public bool IsPointerOver(Vector2 screen) { var panel = root?.panel; return panel != null && panel.Pick(RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screen.x, Screen.height - screen.y))) != null; }
-        public void Toast(string text) => Toast(text, 4500);
+        /// <summary>Long news stay longer, so that everybody can read them to the end.</summary>
+        public void Toast(string text) => Toast(text, (long)Mathf.Clamp(text.Length * 70, 4500, 10000));
         /// <summary>Up to three messages at a time. The same one never stands there twice, and a fire is not pushed out by other news.</summary>
         Label Toast(string text, long stays)
         {
@@ -148,15 +149,15 @@ namespace HearthAndDominion
             var me = Game.Human; bool lit = me.Home && me.Home.Complete;
             foreach (var k in Balance.Resources)
             {
-                var (amount, workers) = resources[k]; amount.text = Mathf.FloorToInt(me.Stock[k]) + Balance.Unit(k); int n = me.Gatherers(k), meals = Player.Eaten(k) && me.People > 0 ? me.MealsLeft(k) : 99; workers.text = !me.Founded && !me.Hearth ? "in the hold" : k == ResourceKind.Faith ? n == 0 ? "nobody prays" : $"{n} praying" : meals < 99 ? $"{n} at work, {meals} meal{(meals == 1 ? "" : "s")}" : $"{n} at work"; amount.EnableInClassList("low", lit && meals < 3);
+                var (amount, workers) = resources[k]; amount.text = Mathf.FloorToInt(me.Stock[k]) + Balance.Unit(k); int n = me.Gatherers(k), meals = me.Uses(k) && me.People > 0 ? me.MealsLeft(k) : 99; workers.text = !me.Founded && !me.Hearth ? "in the hold" : k == ResourceKind.Faith ? n == 0 ? "nobody prays" : $"{n} praying" : meals < 30 ? $"{n} at work, {meals} meal{(meals == 1 ? "" : "s")}" : $"{n} at work"; amount.EnableInClassList("low", lit && meals < 3);
             }
             Show(faithBox, me.Stock[ResourceKind.Faith] > 0 || me.Buildings.Any(b => b.Info.Prayers)); RefreshFaith(); int people = me.People; Show(meal, people > 0);
             if (people > 0)
             {
-                bool food = me.MealsLeft(ResourceKind.Food) < 1, water = me.MealsLeft(ResourceKind.Water) < 1; mealTime.text = $"Next meal in {Mathf.CeilToInt(me.NextMeal)} s"; mealFill.style.width = Length.Percent(100 * (1 - me.NextMeal / Balance.MealSeconds));
-                mealText.text = food && water ? "Food and water are missing" : food ? "Not enough food" : water ? "Not enough water" : $"uses {me.MealNeed(ResourceKind.Food):0} food, {me.MealNeed(ResourceKind.Water):0} L water"; mealText.EnableInClassList("low", food || water);
+                bool food = me.MealsLeft(ResourceKind.Food) < 1, water = me.MealsLeft(ResourceKind.Water) < 1, heats = me.Uses(ResourceKind.Wood) && me.MealNeed(ResourceKind.Wood) > 0, wood = heats && me.MealsLeft(ResourceKind.Wood) < 1; mealTime.text = $"Next meal in {Mathf.CeilToInt(me.NextMeal)} s"; mealFill.style.width = Length.Percent(100 * (1 - me.NextMeal / Balance.MealSeconds));
+                mealText.text = food && water ? "Food and water are missing" : food ? "Not enough food" : water ? "Not enough water" : wood ? $"{me.MealNeed(ResourceKind.Wood):0} firewood missing" : heats ? $"{me.MealNeed(ResourceKind.Food):0} food, {me.MealNeed(ResourceKind.Water):0} L, {me.MealNeed(ResourceKind.Wood):0} wood" : $"uses {me.MealNeed(ResourceKind.Food):0} food, {me.MealNeed(ResourceKind.Water):0} L water"; mealText.EnableInClassList("low", food || water || wood);
             }
-            int resting = me.Villagers.Count(v => v.IsIdle && !v.IsHunter); population.text = $"{people}/{me.Housing}"; idle.text = resting > 0 ? $"{resting} idle" : "people"; idle.EnableInClassList("low", resting > 0); RefreshAge();
+            int resting = me.Villagers.Count(v => v.IsIdle && !v.IsHunter); population.text = $"{people}/{me.Housing}"; idle.text = resting > 0 ? $"{resting} idle" : "people"; idle.EnableInClassList("low", resting > 0); RefreshAge(); RefreshYear();
             if (objectives.Update(Game) && objectives.Index > 0) Toast(objectives.Current == null ? $"Your realm stands. Now put out the fires of {Rival}." : "It is done.");
             if (objectives.Current is { } g) { goalTitle.text = g.Title; goalText.text = g.Text; goalCount.text = $"{objectives.Index} of {objectives.Count} done"; } else { goalTitle.text = "Dominion"; goalText.text = $"Destroy {Rival}'s Hearth and all landmarks to win."; goalCount.text = ""; }
             RefreshSelection();
@@ -191,10 +192,11 @@ namespace HearthAndDominion
                 case Soldier s: icon = IconOf(s.Kind, s.Owner); name = s.Title; text = (mine ? s.Status + (s.ShieldWall > 0 ? $", shield wall +{s.ShieldWall}" : "") + "\n" : "") + s.Info.Description; numbers = StatsOf(s); key = "soldier" + mine; break;
                 case Animal a: icon = "icon-" + a.Info.Model.ToLowerInvariant(); name = a.Title; text = a.Animal_ switch { AnimalKind.Deer => $"Runs away. {a.Meat:0} food", AnimalKind.Boar => $"Defends itself. {a.Meat:0} food", _ => "Attacks people who come close" }; numbers = StatsOf(a); key = "animal"; break;
                 case Building b:
-                    icon = IconOf(b.Kind, b.Owner); name = b.Title; text = b.Info.Description; numbers = StatsOf(b); key = b.Kind.ToString() + mine + b.Complete + me.Age + me.Upgrades.Count + (b.Making != null) + (b.Queued > 0) + (me.Home == b) + (mine && b.Info.Merchants ? string.Join(",", Balance.Trades.Select((_, i) => me.PriceOf(i))) : "");
+                    icon = IconOf(b.Kind, b.Owner); name = b.Title; text = b.Info.Description; numbers = StatsOf(b); key = b.Kind.ToString() + mine + b.Complete + me.Age + me.Upgrades.Count + (b.Making != null) + (b.Queued > 0) + (me.Home == b) + (b.Info.Prayers ? me.Pleas : 0) + (mine && b.Info.Merchants ? string.Join(",", Balance.Trades.Select((_, i) => me.PriceOf(i))) : "");
                     if (!b.Complete) { progress = b.Progress; text = b.Kind == BuildingKind.Hearth ? "Your crew is building" : b.Builders > 0 ? $"Under construction, {b.Builders} at work" : "Needs a villager to build it"; }
                     else if (b.Burning) { int n = b.Helpers.Count; text = !mine ? "On fire!" : $"On fire! {b.Fire} bucket{(b.Fire == 1 ? "" : "s")} of water still needed, {(n == 0 ? "nobody helps yet" : n == 1 ? "1 person helps" : $"{n} people help")}"; }
                     else if (!mine) { }
+                    else if (InWinter(b) is { } cold) text = cold;
                     else if (b.Queued > 0) { progress = b.TrainProgress; text = b.HousingFull ? "Build a house to make room" : $"{me.Info(b.Queue[0]).Name} in training, {b.Queued} in queue"; }
                     else if (b.Making is { } u) { progress = b.MakeProgress; text = $"Working on {Balance.Upgrades[u].Name}"; }
                     else if (b.Info.Prayers) text = $"{Praying(b)}{(b.Relics.Count > 0 ? $", {b.Relics.Count} relic{(b.Relics.Count == 1 ? "" : "s")}" : "")}: {b.FaithRate * 60:0} faith a minute. {(b.Praying == 0 ? "Right click it with villagers or monks, and they pray" : me.Patrons > 0 ? me.Civ.Patrons[me.Patrons - 1].Name + " is with you" : "More prayers bring help from heaven")}"; else if (b.Kind == BuildingKind.ForesterLodge) text = $"{b.TreesAround} trees around. New ones are planted and grow by themselves";
@@ -233,8 +235,8 @@ namespace HearthAndDominion
 
         void DrawMap()
         {
-            int n = FogOfWar.N; var fog = Game.Fog; var mist = new Color32(27, 44, 58, 255);
-            for (int i = 0; i < mapPixels.Length; i++) { var c = mapBase[i]; mapPixels[i] = !fog.CellExplored(i) ? mist : fog.CellVisible(i) ? c : new Color32((byte)(c.r * .58f), (byte)(c.g * .6f), (byte)(c.b * .66f), 255); }
+            int n = FogOfWar.N; var fog = Game.Fog; var mist = new Color32(27, 44, 58, 255); var ground = MapNow();
+            for (int i = 0; i < mapPixels.Length; i++) { var c = ground[i]; mapPixels[i] = !fog.CellExplored(i) ? mist : fog.CellVisible(i) ? c : new Color32((byte)(c.r * .58f), (byte)(c.g * .6f), (byte)(c.b * .66f), 255); }
             void Dot(Vector3 p, int r, Color32 c) { int x = (int)((p.x + IslandMap.Half) / FogOfWar.Cell), z = (int)((p.z + IslandMap.Half) / FogOfWar.Cell); for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) if (x + i >= 0 && z + j >= 0 && x + i < n && z + j < n) mapPixels[(z + j) * n + x + i] = c; }
             foreach (var f in Game.Flotsam) if (f.Shown) { Dot(f.transform.position, 2, new Color32(30, 24, 12, 255)); Dot(f.transform.position, 1, new Color32(255, 214, 110, 255)); }
             foreach (var g in Game.Relics) if (!g.Carrier && !g.Home && fog.IsExplored(g.transform.position)) { Dot(g.transform.position, 2, new Color32(60, 40, 0, 255)); Dot(g.transform.position, 1, new Color32(255, 240, 170, 255)); }

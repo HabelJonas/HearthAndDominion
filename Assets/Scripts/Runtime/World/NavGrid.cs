@@ -9,13 +9,15 @@ namespace HearthAndDominion
     /// Finds ways over land and sea. Two grids hold where the ground is walkable and the water deep enough; the walls of buildings are checked exactly, so a way never leads through a corner.
     /// Searches run from the goal outwards and are kept for a while: a whole group, or everyone who carries goods to one storehouse, shares a single search.
     /// </summary>
-    public sealed class NavGrid
+    public sealed partial class NavGrid
     {
-        public const float Cell = 2.5f, SeaCell = 6; const float Shoulder = .55f; // half the width of a walker
+        public const float Cell = 2.5f, SeaCell = 6; const float Shoulder = .55f, Shore = .45f, Steep = .95f; // half the width of a walker, and which ground is too wet or too steep to walk on
         readonly IslandMap map; readonly Layer land, sea; readonly List<Footprint>[] near; bool labelled;
         readonly int[] trunkHead; readonly List<(Vector2 at, float radius, int next)> trunks = new(); readonly Stack<int> freeTrunks = new();
         /// <summary>For the debug display: how many ways were searched and how long it took.</summary>
         public int Searches { get; private set; } public double Milliseconds { get; private set; } readonly System.Diagnostics.Stopwatch watch = new();
+        /// <summary>How many places all searches together have looked at.</summary>
+        public long Looked { get; private set; }
         /// <summary>True when the last way starts with a step through a wall, because someone stood in a closed corner.</summary>
         public bool Squeezes { get; private set; }
         /// <summary>False when the goal of the last search is closed off, and the way only leads close to it.</summary>
@@ -46,9 +48,11 @@ namespace HearthAndDominion
         /// <summary>The cost from every visited cell to one goal, and which cell comes next. The search can go on later for another start.</summary>
         sealed class Field
         {
-            public Vector3 Goal, Aim; public Footprint To; public int Version, Used, Mode; public bool Started; public HashSet<int> Cut; public int Near; public readonly float[] Cost; public readonly int[] Next; readonly int[] state; int turn; public readonly List<(float f, int i)> Heap = new();
+            public Vector3 Goal, Aim; public Footprint To; public int Version, Used, Mode; public bool Started, Cut; public int Near, Front; public readonly float[] Cost; public readonly int[] Next; readonly int[] state; int turn; ulong[] cut; public readonly List<(float f, int i)> Heap = new();
             public Field(int n) { Cost = new float[n]; Next = new int[n]; state = new int[n]; }
-            public void Reset(Vector3 goal, Footprint to, int version) { Goal = goal; To = to; Version = version; turn += 2; Heap.Clear(); Started = false; Cut = null; }
+            public void Reset(Vector3 goal, Footprint to, int version) { Goal = goal; To = to; Version = version; turn += 2; Heap.Clear(); Started = Cut = false; Front = -1; }
+            /// <summary>From these cells the goal cannot be reached, as long as nothing is built or torn down.</summary>
+            public void CutOff(List<int> cells) { cut ??= new ulong[(Cost.Length >> 6) + 1]; Array.Clear(cut, 0, cut.Length); foreach (int i in cells) cut[i >> 6] |= 1ul << (i & 63); Cut = true; } public bool IsCut(int i) => Cut && (cut[i >> 6] >> (i & 63) & 1) != 0;
             public bool Seen(int i) => state[i] >= turn; public bool Closed(int i) => state[i] == turn + 1; public void Close(int i) => state[i] = turn + 1; public void See(int i) => state[i] = turn;
             public void Push(float f, int i) { Heap.Add((f, i)); Up(Heap.Count - 1); }
             void Up(int c) { var x = Heap[c]; while (c > 0) { int p = (c - 1) / 2; if (Heap[p].f <= x.f) break; Heap[c] = Heap[p]; c = p; } Heap[c] = x; }
@@ -59,7 +63,7 @@ namespace HearthAndDominion
 
         static readonly (int x, int z)[] Steps = { (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1) };
 
-        public NavGrid(IslandMap map) { this.map = map; land = new Layer(Cell, true); sea = new Layer(SeaCell, false); near = new List<Footprint>[land.N * land.N]; trunkHead = new int[land.N * land.N]; Refresh(Vector3.zero, IslandMap.Size); Label(land); Label(sea); labelled = true; }
+        public NavGrid(IslandMap map) { this.map = map; land = new Layer(Cell, true); sea = new Layer(SeaCell, false); near = new List<Footprint>[land.N * land.N]; trunkHead = new int[land.N * land.N]; ice = new bool[land.N * land.N]; held = new bool[sea.N * sea.N]; Refresh(Vector3.zero, IslandMap.Size); Label(land); Label(sea); labelled = true; offshore = Distances(); }
 
         /// <summary>For questions that do not ask for one side: every gate is shut.</summary>
         public const int Nobody = 2;
@@ -80,13 +84,18 @@ namespace HearthAndDominion
         // ---------- the ground ----------
         public void Refresh(Vector3 center, float radius)
         {
-            land.Version++; sea.Version++; Each(land, center, radius, i => { var p = land.Center(i); float h = map.HeightAt(p), s = map.SlopeAt(p.x, p.z); land.Ground[i] = h > .45f && s < .95f; land.Extra[i] = (byte)(s > .55f ? 40 * Mathf.Min(1, (s - .55f) * 3) : 0); });
+            land.Version++; sea.Version++; Each(land, center, radius, i => { var p = land.Center(i); float h = map.HeightAt(p), s = map.SlopeAt(p.x, p.z); bool dries = h > Shore && s < Steep; land.Ground[i] = dries; land.Extra[i] = (byte)(s > .55f ? 40 * Mathf.Min(1, (s - .55f) * 3) : 0); if (!Frozen) return; if (!dries) dry[i] = 0; if (ice[i] = !dries && Bears(i)) { land.Ground[i] = true; land.Extra[i] = Cracked ? Risky : Slippery; } });
             Each(sea, center, radius + 24, i =>
             {
-                var p = sea.Center(i); int x = i % sea.N, z = i / sea.N; bool deep = x > 0 && z > 0 && x < sea.N - 1 && z < sea.N - 1; for (int k = 0; k < 8 && deep; k++) { float a = k * Mathf.PI / 4; deep = map.HeightAt(p.x + Mathf.Cos(a) * 8, p.z + Mathf.Sin(a) * 8) < -1.7f && map.HeightAt(p.x + Mathf.Cos(a + .39f) * 5, p.z + Mathf.Sin(a + .39f) * 5) < -1.7f; } sea.Ground[i] = deep; sea.Extra[i] = 0; if (!deep) return;
+                var p = sea.Center(i); int x = i % sea.N, z = i / sea.N; bool deep = x > 0 && z > 0 && x < sea.N - 1 && z < sea.N - 1; for (int k = 0; k < 8 && deep; k++) { float a = k * Mathf.PI / 4; deep = map.HeightAt(p.x + Mathf.Cos(a) * 8, p.z + Mathf.Sin(a) * 8) < -1.7f && map.HeightAt(p.x + Mathf.Cos(a + .39f) * 5, p.z + Mathf.Sin(a + .39f) * 5) < -1.7f; } sea.Ground[i] = deep; sea.Extra[i] = 0; if (Frozen && (held[i] = deep && Covers(p, Reach + Cell))) sea.Ground[i] = false; if (!deep) return;
                 for (int k = 0; k < 8; k++) { float a = k * Mathf.PI / 4 + .4f; if (map.HeightAt(p.x + Mathf.Cos(a) * 19, p.z + Mathf.Sin(a) * 19) > -2) { sea.Extra[i] = 130; break; } if (map.HeightAt(p.x + Mathf.Cos(a) * 32, p.z + Mathf.Sin(a) * 32) > -2) sea.Extra[i] = 45; } // helmsmen keep away from the shore
             });
-            if (labelled) for (int pass = 0; pass < 14; pass++) { bool any = false; Each(land, center, radius, i => { if (!land.Ground[i]) { land.Region[i] = 0; return; } if (land.Region[i] > 0) return; int x = i % land.N, z = i / land.N; foreach (var (dx, dz) in Steps) { if (x + dx < 0 || z + dz < 0 || x + dx >= land.N || z + dz >= land.N) continue; int j = i + dz * land.N + dx; if (land.Ground[j] && land.Region[j] > 0) { land.Region[i] = land.Region[j]; any = true; break; } } }); if (!any) break; } // ground that was raised for a building joins the island around it
+            if (!labelled) return; Join(center, radius, land.Region, i => land.Ground[i]); if (Frozen) Join(center, radius, dry, i => land.Ground[i] && !ice[i]);
+        }
+        /// <summary>Ground that was raised for a building joins the island around it.</summary>
+        void Join(Vector3 center, float radius, int[] region, Func<int, bool> solid)
+        {
+            for (int pass = 0; pass < 14; pass++) { bool any = false; Each(land, center, radius, i => { if (!solid(i)) { region[i] = 0; return; } if (region[i] > 0) return; int x = i % land.N, z = i / land.N; foreach (var (dx, dz) in Steps) { if (x + dx < 0 || z + dz < 0 || x + dx >= land.N || z + dz >= land.N) continue; int j = i + dz * land.N + dx; if (solid(j) && region[j] > 0) { region[i] = region[j]; any = true; break; } } }); if (!any) break; }
         }
         static void Each(Layer l, Vector3 center, float radius, Action<int> what)
         {
@@ -224,11 +233,13 @@ namespace HearthAndDominion
                     var spot = l.Center(g); f = l.Known(spot, 13, s); if (f != null && f.Goal != spot && !Clear(f.Goal, spot, l, null, false)) f = null; f ??= l.FieldFor(spot, null); if (!f.Started) { f.Started = true; f.Cost[g] = 0; f.Next[g] = -1; f.See(g); f.Push(0, g); f.Aim = l.Center(s); }
                 }
                 else { f = l.FieldFor(default, to); if (!f.Started) { f.Started = true; Sources(f, l, to); f.Aim = l.Center(s); } }
-                if (Search(f, l, s)) { cells.Clear(); cells.Add(a); for (int i = s; i >= 0; i = f.Next[i]) cells.Add(l.Center(i)); if (to == null) cells.Add(end); Straighten(l, ship, path, to, margin); return true; }
+                if (!f.IsCut(s) && Search(f, l, s)) { cells.Clear(); cells.Add(a); for (int i = s; i >= 0; i = f.Next[i]) cells.Add(l.Center(i)); if (to == null) cells.Add(end); Straighten(l, ship, path, to, margin); return true; }
                 // closed off: go as near as possible, or squeeze out of a closed corner. The dead end is remembered until something is built or torn down.
-                if (f.Cut != null && f.Cut.Contains(s)) { int stop = f.Near; path.Clear(); if (stop == s) path.Add(l.Center(s)); else Find(a, l.Center(stop), l, ship, path, null, margin); Arrives = false; DeadEnds++; return true; }
-                int near = Closest(l, s, to != null ? to.Center : b, to, out int seen); if (seen < 40 && attempt < Corners) { foreach (int i in visited) pocket.Add(i); int o = NearestCell(a, l, 60, l.Region[s], i => !pocket.Contains(i)); if (o >= 0) { s = o; Squeezes = true; continue; } }
-                f.Cut = new HashSet<int>(visited); f.Near = near; Arrives = false; DeadEnds++;
+                if (f.IsCut(s)) { int stop = f.Near; path.Clear(); if (stop == s) path.Add(l.Center(s)); else Find(a, l.Center(stop), l, ship, path, null, margin); Arrives = false; DeadEnds++; return true; }
+                var aim = to != null ? to.Center : b; bool wide = l == land && f.Heap.Count == 0 && detours < 2; if (f.Front >= 0 && l.Region[f.Front] != l.Region[s]) f.Front = -1; int seen = Wide + 1, near = wide && f.Front >= 0 ? s : Closest(l, s, aim, to, wide ? Wide : int.MaxValue, out seen);
+                if (wide && seen > Wide) { if (f.Front < 0) f.Front = Before(f, l, s, aim); if (f.Front >= 0) { detours++; bool ok = Find(a, l.Center(f.Front), l, ship, path, null, margin); detours--; Arrives = false; DeadEnds++; return ok; } near = Closest(l, s, aim, to, int.MaxValue, out seen); }
+                if (seen < 40 && attempt < Corners) { foreach (int i in visited) pocket.Add(i); int o = NearestCell(a, l, 60, l.Region[s], i => !pocket.Contains(i)); if (o >= 0) { s = o; Squeezes = true; continue; } }
+                f.CutOff(visited); f.Near = near; Arrives = false; DeadEnds++;
                 cells.Clear(); for (int i = near; i != s; i = back[i]) cells.Add(l.Center(i)); cells.Add(l.Center(s)); cells.Add(a); cells.Reverse(); Straighten(l, ship, path, null, margin); return true;
             }
             return false;
@@ -244,14 +255,14 @@ namespace HearthAndDominion
             for (float reach = Cell * 1.45f; f.Heap.Count == 0 && reach < 30; reach += Cell * 2) Each(l, to.Center, to.X + to.Z + reach, i => { if (!l.Open(i)) return; var p = l.Center(i); float d = to.Distance(p); if (d > reach || Walls(p, to.Edge(p, .8f), l, to)) return; f.Cost[i] = d / l.Size; f.Next[i] = -1; f.See(i); f.Push(d / l.Size, i); });
         }
 
-        /// <summary>Continues the search from the goal until the start is reached.</summary>
+        /// <summary>Continues the search from the goal until the start is reached. When it takes long it looks now and then whether the start is closed in: on the wide ice it would search the whole sea before it knows.</summary>
         bool Search(Field f, Layer l, int s)
         {
-            if (f.Closed(s)) return true; int sx = s % l.N, sz = s / l.N; float Guess(int i) { int hx = Mathf.Abs(i % l.N - sx), hz = Mathf.Abs(i / l.N - sz); return Mathf.Max(hx, hz) + .4142f * Mathf.Min(hx, hz); }
-            f.Rekey(Guess); f.Aim = l.Center(s);
+            if (f.Closed(s)) return true; int sx = s % l.N, sz = s / l.N; float eager = Frozen && l == land ? 1 + Slippery * .02f : 1; float Guess(int i) { int hx = Mathf.Abs(i % l.N - sx), hz = Mathf.Abs(i / l.N - sz); return (Mathf.Max(hx, hz) + .4142f * Mathf.Min(hx, hz)) * eager; } // on the wide ice it does not look around for a way that is a step shorter
+            f.Rekey(Guess); f.Aim = l.Center(s); int steps = 0, pause = Patience;
             while (f.Heap.Count > 0)
             {
-                int i = f.Pop(); if (f.Closed(i)) continue; f.Close(i); int x = i % l.N, z = i / l.N; float ci = f.Cost[i];
+                if (++steps > pause) { if (Enclosed(f, l, s, pause / 2)) return false; pause *= 2; } int i = f.Pop(); if (f.Closed(i)) continue; f.Close(i); Looked++; int x = i % l.N, z = i / l.N; float ci = f.Cost[i];
                 for (int k = 0; k < 8; k++)
                 {
                     int nx = x + Steps[k].x, nz = z + Steps[k].z; if (nx < 0 || nz < 0 || nx >= l.N || nz >= l.N) continue; int j = nz * l.N + nx; if (!l.Open(j) || f.Closed(j)) continue; if (k > 3 && !(l.Open(z * l.N + nx) && l.Open(nz * l.N + x))) continue;
@@ -262,13 +273,37 @@ namespace HearthAndDominion
             return false;
         }
 
-        readonly Dictionary<int, int> back = new(); readonly List<int> visited = new(); readonly Queue<int> open = new();
-        /// <summary>The reachable cell closest to a goal that cannot be reached.</summary>
-        int Closest(Layer l, int s, Vector3 goal, Footprint to, out int seen)
+        int[] back, reached; int round; readonly List<int> visited = new(); readonly Queue<int> open = new(); void Visit(int s) { back ??= new int[land.N * land.N]; reached ??= new int[land.N * land.N]; round++; visited.Clear(); visited.Add(s); back[s] = s; reached[s] = round; }
+        /// <summary>So many steps a search takes before it looks around at its other end for the first time.</summary>
+        const int Patience = 2000;
+        /// <summary>Looks around from the start, over so many cells at most, by the same rules as the search. True when all of them are known and none leads to the goal.</summary>
+        bool Enclosed(Field f, Layer l, int s, int most)
         {
-            back.Clear(); visited.Clear(); open.Clear(); open.Enqueue(s); back[s] = s; int best = s; float bd = float.MaxValue; goal.y = 0;
-            while (open.Count > 0) { int i = open.Dequeue(); visited.Add(i); var p = l.Center(i); float d = to != null ? to.Distance(p) : (p - goal).magnitude; if (d < bd) { bd = d; best = i; } int x = i % l.N, z = i / l.N; for (int k = 0; k < 4; k++) { int nx = x + Steps[k].x, nz = z + Steps[k].z; if (nx < 0 || nz < 0 || nx >= l.N || nz >= l.N) continue; int j = nz * l.N + nx; if (!l.Open(j) || back.ContainsKey(j) || l == land && near[i] != null && Walls(p, l.Center(j), l, null)) continue; back[j] = i; open.Enqueue(j); } }
-            seen = visited.Count; return best;
+            Visit(s); for (int at = 0; at < visited.Count; at++)
+            {
+                int i = visited[at], x = i % l.N, z = i / l.N; if (f.Seen(i) || visited.Count > most) return false; Looked++;
+                for (int k = 0; k < 8; k++)
+                {
+                    int nx = x + Steps[k].x, nz = z + Steps[k].z; if (nx < 0 || nz < 0 || nx >= l.N || nz >= l.N) continue; int j = nz * l.N + nx; if (reached[j] == round || !l.Open(j) || k > 3 && !(l.Open(z * l.N + nx) && l.Open(nz * l.N + x))) continue;
+                    if (l == land && near[i] != null && near[j] != null && Walls(l.Center(i), l.Center(j), l, null)) continue; reached[j] = round; visited.Add(j);
+                }
+            }
+            return true;
+        }
+
+        /// <summary>More cells than any island has. Who gets around that far is out in the open, on the ice.</summary>
+        const int Wide = 20000; int detours;
+        /// <summary>The goal lies in a closed yard whose cells are all known, and the start is out in the open: the closest place in front of the yard. Other closed corners do not count.</summary>
+        int Before(Field f, Layer l, int s, Vector3 goal)
+        {
+            pocket.Clear(); for (int k = 0; k < Corners; k++) { int c = NearestCell(goal, l, 200, l.Region[s], i => !f.Closed(i) && !pocket.Contains(i)); if (c < 0) return -1; Closest(l, c, goal, null, 600, out int seen); if (seen > 600) return c; foreach (int i in visited) pocket.Add(i); } return -1;
+        }
+        /// <summary>The reachable cell closest to a goal that cannot be reached. After so many cells it gives up.</summary>
+        int Closest(Layer l, int s, Vector3 goal, Footprint to, int most, out int seen)
+        {
+            Visit(s); int best = s; float bd = float.MaxValue; goal.y = 0;
+            for (int at = 0; at < visited.Count && visited.Count <= most; at++) { int i = visited[at]; var p = l.Center(i); float d = to != null ? to.Distance(p) : (p - goal).magnitude; if (d < bd) { bd = d; best = i; } int x = i % l.N, z = i / l.N; for (int k = 0; k < 4; k++) { int nx = x + Steps[k].x, nz = z + Steps[k].z; if (nx < 0 || nz < 0 || nx >= l.N || nz >= l.N) continue; int j = nz * l.N + nx; if (reached[j] == round || !l.Open(j) || l == land && near[i] != null && Walls(p, l.Center(j), l, null)) continue; reached[j] = round; back[j] = i; visited.Add(j); } }
+            seen = visited.Count; Looked += seen; return best;
         }
 
         /// <summary>Pulls the way tight, so that people walk straight from corner to corner.</summary>

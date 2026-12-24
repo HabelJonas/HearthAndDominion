@@ -25,7 +25,9 @@ namespace HearthAndDominion
             ["harvest"] = (.89f, 9, 1, 1, 0), ["healing"] = (.89f, 9, 1, 1, 0), ["wrath"] = (.89f, 9, 1, 1, 0), ["gift"] = (.89f, 9, 1, 1, 0),
             ["click"] = (.25f, 1, 3, .03f, .04f), ["place"] = (.5f, 1, 3, .05f, .05f), ["no"] = (.56f, 1, 1, .25f, 0), ["queue"] = (.45f, 1, 2, .05f, .02f), ["ready"] = (.5f, 1, 1, .4f, 0), ["built"] = (.71f, 1, 1, .8f, 0), ["better"] = (.84f, 1, 1, .5f, 0), ["notice"] = (.45f, 1, 1, 1.5f, 0), ["trade"] = (.56f, 1, 2, .08f, .04f), ["crate"] = (.71f, 1, 1, .5f, 0), ["hungry"] = (.71f, 1, 1, 5, 0), ["relic"] = (.79f, 1, 1, 2, 0),
             ["alarmgermans"] = (1.19f, 1, 1, 6, 0), ["alarmgreeks"] = (1.12f, 1, 1, 6, 0), ["firebellgermans"] = (1, 1, 1, 6, 0), ["firebellgreeks"] = (.95f, 1, 1, 6, 0), ["agegermans"] = (1.33f, 1, 1, 3, 0), ["agegreeks"] = (1.33f, 1, 1, 3, 0), ["patrongermans"] = (.95f, 1, 1, 3, 0), ["patrongreeks"] = (.95f, 1, 1, 3, 0), ["victory"] = (1.41f, 1, 1, 3, 0), ["defeat"] = (1.41f, 1, 1, 3, 0),
-            ["waves"] = (1, 1, 1, 0, 0), ["wind"] = (1, 1, 1, 0, 0), ["fire"] = (1, 1, 4, 0, 0)
+            ["icesong"] = (.55f, 1.6f, 2, 1, .1f), ["icecrack"] = (.75f, 1.5f, 3, .15f, .08f), ["icebreak"] = (1.2f, 3, 1, 5, 0), ["drown"] = (.75f, 1.2f, 4, .07f, .08f), ["snowmarch"] = (.5f, 1, 2, .5f, .04f),
+            ["spring"] = (.75f, 1, 1, 5, 0), ["autumn"] = (.75f, 1, 1, 5, 0), ["winter"] = (.84f, 1, 1, 5, 0), ["greatwinter"] = (1.33f, 1, 1, 5, 0), ["fadingfire"] = (1, 1, 1, 5, 0), ["martinssummer"] = (.89f, 9, 1, 1, 0), ["persephone"] = (.89f, 9, 1, 1, 0),
+            ["waves"] = (1, 1, 1, 0, 0), ["wind"] = (1, 1, 1, 0, 0), ["blizzard"] = (1, 1, 1, 0, 0), ["fire"] = (1, 1, 4, 0, 0)
         };
         /// <summary>Buildings keep their exact pitch: their horns, bells and harps are in tune with the music.</summary>
         static (float loud, float far, int most, float gap, float bend) RuleOf(string name) => Rules.TryGetValue(name, out var r) ? r : name.StartsWith("at-") ? (.84f, 1, 2, .05f, 0) : name.EndsWith("-cry") ? (1.4f, 1.5f, 1, 6, .03f) : name.Contains("-crier") ? (1, 1, 1, .5f, 0) : (.9f, 1, 3, .06f, .03f);

@@ -11,7 +11,7 @@ namespace HearthAndDominion
         public float Knots => knots; public float Helm => helm;
         public float FullSpeed => Info.Speed * Owner.Of(Stat.ShipSpeed);
 
-        protected override bool Route(Vector3 goal, Footprint to = null) { closest = float.MaxValue; held = 0; tries = 0; return base.Route(goal, to); }
+        protected override bool Route(Vector3 goal, Footprint to = null) { if (Stuck) { Halt(); return false; } closest = float.MaxValue; held = 0; tries = 0; return base.Route(goal, to); }
 
         protected override bool Advance(float dt)
         {
@@ -67,15 +67,16 @@ namespace HearthAndDominion
         /// <summary>At the pier the ship turns its side to the land.</summary>
         void LieAlong(Building pier, float dt)
         {
-            if (IsMoving || knots > .5f || !pier) return; var side = pier.transform.right; if (Vector3.Dot(side, transform.forward) < 0) side = -side; float turn = Vector3.SignedAngle(transform.forward, side, Vector3.up); helm = Mathf.MoveTowards(helm, Mathf.Clamp(turn, -16, 16), 20 * dt); transform.Rotate(0, helm * dt, 0);
+            if (IsMoving || knots > .5f || !pier || Stuck) return; var side = pier.transform.right; if (Vector3.Dot(side, transform.forward) < 0) side = -side; float turn = Vector3.SignedAngle(transform.forward, side, Vector3.up); helm = Mathf.MoveTowards(helm, Mathf.Clamp(turn, -16, 16), 20 * dt); transform.Rotate(0, helm * dt, 0);
         }
 
         // ---------- how it looks ----------
-        [Unsaved] float lean, bows; public float Way => Mathf.Clamp01(knots / Mathf.Max(1, FullSpeed));
+        [Unsaved] float lean, bows, still; public float Way => Mathf.Clamp01(knots / Mathf.Max(1, FullSpeed));
         void PoseHull(float dt)
         {
             float t = Time.time + Owner.Index * 3 + Id * 1.7f, way = Way; lean = Mathf.Lerp(lean, Mathf.Clamp(helm * way * .16f, -9, 9), 1 - Mathf.Exp(-3 * dt)); bows = Mathf.Lerp(bows, way * 1.8f, 1 - Mathf.Exp(-1.6f * dt));
-            Visual.localPosition = new Vector3(0, Mathf.Sin(t * 1.1f) * .2f + Mathf.Sin(t * 1.73f + 1) * .1f, 0); Visual.localRotation = Quaternion.Euler(Mathf.Sin(t * .8f) * (.8f + way * 1.1f) - bows, Mathf.Sin(t * .5f) * .6f, Mathf.Sin(t * .63f) * 1.9f + lean);
+            still = Mathf.MoveTowards(still, Game.Map.Nav.Covers(transform.position, Game.Year.Ice) && Game.Year.Adrift <= 0 ? 1 : 0, dt * .3f); float sway = 1 - still, tilt = still * ((Id * 37 % 11) - 5) * .9f; // pressed by the ice, every ship leans a little to one side
+            Visual.localPosition = new Vector3(0, (Mathf.Sin(t * 1.1f) * .2f + Mathf.Sin(t * 1.73f + 1) * .1f) * sway + still * .15f, 0); Visual.localRotation = Quaternion.Euler(Mathf.Sin(t * .8f) * (.8f + way * 1.1f) * sway - bows, Mathf.Sin(t * .5f) * .6f * sway, Mathf.Sin(t * .63f) * 1.9f * sway + lean + tilt);
         }
     }
 }

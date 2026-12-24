@@ -51,7 +51,7 @@ namespace HearthAndDominion
                 case Order.Douse: if (!TickBucket(dt)) AfterFire(); return;
                 case Order.Attack: if (target.Here()) { if (breach.Here() && target.Distance(transform.position) > Reach) { if (BreakIn(target.transform.position, FootOf(target), dt)) return; } if (Engage(target, dt)) return; if (Shut) { walled = 6; if (BreakIn(target.transform.position, FootOf(target), dt)) return; } } order = Order.None; target = foe = null; post = transform.position; Halt(); return;
             }
-            bool stays = Holds || OnTop; if (Armed && look <= 0) { look = .4f; if (!foe || foe is Building || (!IsStriking && foe.Distance(transform.position) > Reach)) foe = Game.NearestFoe(this, stays || walled > 0 ? Reach : Mathf.Max(Reach + 4, Balance.AggroRange), order == Order.AttackMove && !Passes) ?? foe; }
+            bool stays = Holds || OnTop || Rooted; if (Armed && look <= 0) { look = .4f; if (!foe || foe is Building || (!IsStriking && foe.Distance(transform.position) > Reach)) foe = Game.NearestFoe(this, stays || walled > 0 ? Reach : Mathf.Max(Reach + 4, Balance.AggroRange), order == Order.AttackMove && !Passes) ?? foe; }
             if (foe)
             {
                 bool leashed = order == Order.None && !OnTop && Game.Flat(transform.position, post) > Balance.LeashRange && !IsStriking; if (!leashed && Engage(foe, dt, !stays)) { closest = float.MaxValue; tries = 0; return; } if (Shut) walled = 5; foe = null; Halt(); if (leashed) look = 2.5f;

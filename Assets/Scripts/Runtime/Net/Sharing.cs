@@ -113,7 +113,7 @@ namespace HearthAndDominion
         internal void Read(Wire r, Game g)
         {
             var m = r.Who<Monk>(g); var b = r.Who<Building>(g); var at = r.Spot(); if (Carrier && Carrier != m) Carrier.Bear(null); if (Home && Home != b) Home.Relics.Remove(this); Carrier = m; if (m) m.Bear(this);
-            if (b && b != Home) { b.Relics.Add(this); Rest(b); } Home = b; if (!m && !b) transform.position = g.Map.OnGround(at);
+            if (b && b != Home) { b.Relics.Add(this); Rest(b); } Home = b; if (!m && !b) transform.position = g.OnFloor(at);
         }
     }
 
@@ -178,11 +178,11 @@ namespace HearthAndDominion
     {
         internal void Write(Wire w)
         {
-            foreach (var k in Balance.Resources) w.Number(Mathf.RoundToInt(Stock[k] * 10)); w.Byte((int)Age); w.Byte((Hungry ? 1 : 0) | (Thirsty ? 2 : 0) | (Founded ? 4 : 0) | (Defeated ? 8 : 0)); w.Number(Defeats); w.Number(Losses); w.Number(Blessings); foreach (float p in prices) w.Short(Mathf.RoundToInt(p * 1000)); w.Byte(Mathf.CeilToInt(NextMeal)); w.Byte(Mathf.RoundToInt(Grace * 80)); w.Byte(Patrons); w.Who(Hearth); w.Who(Ship); w.Number(Upgrades.Count); foreach (var u in Upgrades) w.Byte((int)u);
+            foreach (var k in Balance.Resources) w.Number(Mathf.RoundToInt(Stock[k] * 10)); w.Byte((int)Age); w.Byte((Hungry ? 1 : 0) | (Thirsty ? 2 : 0) | (Founded ? 4 : 0) | (Defeated ? 8 : 0) | (Cold ? 16 : 0)); w.Number(Defeats); w.Number(Losses); w.Number(Blessings); w.Number(Pleas); foreach (float p in prices) w.Short(Mathf.RoundToInt(p * 1000)); w.Byte(Mathf.CeilToInt(NextMeal)); w.Byte(Mathf.RoundToInt(Grace * 80)); w.Byte(Patrons); w.Who(Hearth); w.Who(Ship); w.Number(Upgrades.Count); foreach (var u in Upgrades) w.Byte((int)u);
         }
         internal void Read(Wire r)
         {
-            foreach (var k in Balance.Resources) Stock.Set(k, r.Number(int.MaxValue, "stock") / 10f); var age = r.Pick<Age>(); int f = r.Byte(); Hungry = (f & 1) != 0; Thirsty = (f & 2) != 0; Founded = (f & 4) != 0; Defeated = (f & 8) != 0; Defeats = r.Number(int.MaxValue, "defeats"); Losses = r.Number(int.MaxValue, "losses"); Blessings = r.Number(int.MaxValue, "blessings");
+            foreach (var k in Balance.Resources) Stock.Set(k, r.Number(int.MaxValue, "stock") / 10f); var age = r.Pick<Age>(); int f = r.Byte(); Hungry = (f & 1) != 0; Thirsty = (f & 2) != 0; Founded = (f & 4) != 0; Defeated = (f & 8) != 0; Cold = (f & 16) != 0; Defeats = r.Number(int.MaxValue, "defeats"); Losses = r.Number(int.MaxValue, "losses"); Blessings = r.Number(int.MaxValue, "blessings"); Pleas = r.Number(int.MaxValue, "pleas");
             for (int i = 0; i < prices.Length; i++) prices[i] = r.Short() / 1000f; float meal = r.Byte(); if (Mathf.Abs(NextMeal - meal) > 1.3f) NextMeal = meal; Told(Mathf.Min(Balance.Patrons, r.Byte() / 80f), Mathf.Min(Balance.Patrons, r.Byte())); Hearth = r.Who<Building>(game); Ship = r.Who<Ship>(game); for (int n = r.Number(Balance.Upgrades.Count, "improvements"); n > 0; n--) { var u = r.Pick<Upgrade>(); if (!Upgrades.Contains(u)) Learn(u); }
             if (age != Age) { Age = age; Recount(); foreach (var b in Buildings) b.ShowAge(); game.Risen(this); }
         }

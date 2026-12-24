@@ -1,8 +1,13 @@
 :root { --panel: rgba(21, 20, 19, 0.91); --line: rgba(146, 122, 84, 0.55); --gold: #c9a868; --cream: #ded5c3; --muted: #9c9588; }
 .root { position: absolute; left: 0; top: 0; right: 0; bottom: 0; color: var(--cream); font-size: 17px; -unity-text-generator: standard; -unity-font-definition: resource("Fonts/HudText"); }
 .panel { background-color: var(--panel); border-width: 1px; border-color: var(--line); border-radius: 2px; }
-.top { position: absolute; top: 12px; left: 50%; translate: -50% 0; flex-direction: row; align-items: center; padding: 5px 14px; }
-.resource { flex-direction: row; align-items: center; margin-right: 12px; min-width: 96px; }
+/* the bar stands in the middle, but the two buttons in the corner always keep their room: then it moves to the left, and in the end the words about the next age get shorter */
+.top-line { position: absolute; top: 12px; left: 0; right: 0; flex-direction: row; align-items: flex-start; }
+.top-left { flex-grow: 1; flex-shrink: 0; flex-basis: 0; min-width: 12px; }
+.top-right { flex-grow: 1; flex-shrink: 0; flex-basis: 0; min-width: 174px; }
+.top { flex-shrink: 1; flex-direction: row; align-items: center; padding: 5px 10px; }
+.resource, .meal, .year, .age .icon { flex-shrink: 0; }
+.resource { flex-direction: row; align-items: center; margin-right: 6px; min-width: 96px; }
 .people:hover { background-color: rgba(176, 140, 84, 0.2); border-radius: 2px; }
 .resource .icon { width: 38px; height: 38px; margin-right: 6px; }
 .faith:hover { background-color: rgba(176, 140, 84, 0.2); border-radius: 2px; }
@@ -23,11 +28,25 @@
 .amount { font-size: 21px; -unity-font-definition: resource("Fonts/HudBold"); }
 .workers { font-size: 13px; color: var(--muted); }
 .low { color: #dd7560; }
-.meal { flex-direction: row; align-items: center; border-left-width: 1px; border-color: var(--line); padding: 0 16px 0 12px; }
+.meal { flex-direction: row; align-items: center; border-left-width: 1px; border-color: var(--line); padding: 0 10px 0 10px; }
 .meal .icon { width: 42px; height: 42px; margin-right: 8px; }
-.meal-info { width: 166px; }
+.meal-info { width: 152px; }
 .meal-info .bar { margin-top: 4px; height: 6px; }
 .meal-time { font-size: 16px; -unity-font-definition: resource("Fonts/HudBold"); }
+.year { flex-direction: row; align-items: center; border-left-width: 1px; border-color: var(--line); padding: 2px 10px 2px 8px; }
+.year:hover { background-color: rgba(176, 140, 84, 0.2); }
+.year > .icon { width: 44px; height: 44px; margin-right: 7px; }
+.year-words { width: 142px; }
+.year-words .bar { margin-top: 4px; height: 6px; }
+.year.soon { background-color: rgba(190, 110, 50, 0.24); }
+.year.soon .workers { color: #eab26c; }
+.year.cold .fill { background-color: #8fb4c8; }
+.year.cold .workers { color: #b4cbd8; }
+.year .workers.low { color: #dd7560; }
+.year .need .icon { width: 26px; height: 26px; margin-right: 9px; }
+.age-panel.year-panel { left: 0; right: auto; width: 440px; }
+.year-panel .heading { margin-top: 10px; }
+.year-panel .needs { margin: 2px 0 4px 0; }
 .float { position: absolute; translate: -50% -50%; -unity-font-definition: resource("Fonts/HudBold"); -unity-text-outline-width: 1px; -unity-text-outline-color: rgba(8, 8, 8, 0.92); text-shadow: 0 2px 3px rgba(0, 0, 0, 0.7); }
 .age { border-left-width: 1px; border-color: var(--line); padding-left: 14px; flex-direction: row; align-items: center; }
 .age .icon { width: 38px; height: 38px; margin-right: 6px; }
@@ -90,7 +109,7 @@
 .map { position: absolute; right: 12px; bottom: 12px; width: 246px; height: 246px; padding: 5px; }
 .map-image { width: 100%; height: 100%; border-radius: 1px; }
 .toasts { position: absolute; top: 102px; left: 50%; translate: -50% 0; align-items: center; }
-.toast { padding: 6px 20px 7px 20px; margin-bottom: 6px; font-size: 22px; -unity-font-definition: resource("Fonts/HudTitle"); transition-property: opacity; transition-duration: 0.5s; }
+.toast { max-width: 980px; white-space: normal; -unity-text-align: middle-center; padding: 6px 20px 7px 20px; margin-bottom: 6px; font-size: 22px; -unity-font-definition: resource("Fonts/HudTitle"); transition-property: opacity; transition-duration: 0.5s; }
 .hint { position: absolute; bottom: 270px; right: 12px; font-size: 13px; color: var(--muted); -unity-text-align: lower-right; padding: 7px 11px; }
 .hover { position: absolute; font-size: 15px; padding: 4px 9px; }
 .box { position: absolute; border-width: 2px; border-color: var(--gold); background-color: rgba(176, 140, 84, 0.12); }
@@ -170,7 +189,8 @@
 .action .lacks .icon { width: 20px; height: 20px; margin: 0 0 1px 1px; border-radius: 1px; background-color: rgba(120, 34, 24, 0.9); }
 .age { padding: 2px 8px 2px 14px; }
 .age:hover { background-color: rgba(176, 140, 84, 0.2); }
-.age-words { min-width: 200px; }
+.age-words { width: 188px; min-width: 100px; }
+.age-words > .workers { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .age.ready { background-color: rgba(176, 140, 84, 0.3); border-radius: 2px; }
 .age.ready .workers { color: var(--gold); }
 .age-panel { position: absolute; top: 100%; right: -15px; width: 520px; padding: 13px 16px 14px 16px; background-color: #151413; }

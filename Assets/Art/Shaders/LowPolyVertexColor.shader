@@ -2,6 +2,7 @@
 // Vertex colours are authored in sRGB, alpha 0 marks what takes the colour of the owner. Faces are two sided because the generated models have mixed winding.
 // People, animals, ships and machines bend: every corner hangs on the bone whose number is in UV0, and all bones are in one table (Animation/Figure.cs).
 // Buildings carry their pieces in UV0/UV1 (order, dice, centre): they are put together piece by piece (_Built 0..1) and fall apart (_Ruin, seconds since the end).
+// In winter a second mesh lies on every building, the snow on its roofs and walls (World/SnowCaps.cs, _Cap). Stones, ships and other things without one just turn white on top (_Snowy).
 Shader "HearthAndDominion/Low Poly Vertex Color"
 {
     Properties
@@ -19,6 +20,8 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
         _Begun ("Begun 1/4, 2/4, 3/4 And 4/4 Of A Fall Ago", Vector) = (1, 1, 1, 1)
         _Ruin ("Ruin", Float) = 0
         _Char ("Blackened By Fire", Range(0, 1)) = 0
+        _Cap ("This Is Snow", Range(0, 1)) = 0
+        _Snowy ("Turns White On Top", Range(0, 1)) = 0
     }
     SubShader
     {
@@ -41,15 +44,23 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             float4 _Begun;
             float _Ruin;
             half _Char;
+            half _Cap;
+            half _Snowy;
         CBUFFER_END
         #include "HDCommon.hlsl"
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float2 piece : TEXCOORD0; float2 spotXZ : TEXCOORD1; float2 spotY : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
         float3 Spin(float3 p, float3 axis, float a) { float s = sin(a), c = cos(a); return p * c + cross(axis, p) * s + axis * dot(axis, p) * (1 - c); }
         TEXTURE2D_FLOAT(_HDBones);
         // Puts a corner of a figure where its bone is now. The renderer of a figure carries the number of its first bone, everything else carries nothing. Every pass must begin with this.
+        static half ship = 0; // 1 for figures that carry snow
         void Bend(inout Attributes v)
         {
-            uint mark = unity_RendererUserValue; if ((mark >> 23) != 127) return; uint at = ((mark & 0x7FFFFF) + (uint)(v.piece.x + .5)) * 3; float4 m[3]; [unroll] for (uint i = 0; i < 3; i++) m[i] = LOAD_TEXTURE2D_LOD(_HDBones, uint2((at + i) & 1023, (at + i) >> 10), 0);
+            if (_Cap > 0)
+            {
+                float3 at = TransformObjectToWorld(v.positionOS.xyz); half lies = HDSnow(at.xz, smoothstep(1.4, 3.4, at.y - TransformObjectToWorld(float3(0, 0, 0)).y)) * saturate(1 - _Char * 2); if (v.color.r < .99) lies *= smoothstep(-.09, .09, v.color.r + .16 * _HDIce.w - HDNoise(at.xz * .36 + at.y * .23)); // the wind sweeps patches of steep roofs bare, on every house in other places
+                v.positionOS.xyz += v.normalOS * lies - float3(0, .03, 0) * (1 - lies); v.normalOS = float3(0, 1, 0); return;
+            }
+            uint mark = unity_RendererUserValue; if ((mark >> 23) != 127) return; ship = (mark >> 22) & 1; uint at = ((mark & 0x3FFFFF) + (uint)(v.piece.x + .5)) * 3; float4 m[3]; [unroll] for (uint i = 0; i < 3; i++) m[i] = LOAD_TEXTURE2D_LOD(_HDBones, uint2((at + i) & 1023, (at + i) >> 10), 0);
             float4 p = float4(v.positionOS.xyz, 1); float3 n = v.normalOS; v.positionOS.xyz = float3(dot(m[0], p), dot(m[1], p), dot(m[2], p)); v.normalOS = normalize(float3(dot(m[0].xyz, n), dot(m[1].xyz, n), dot(m[2].xyz, n)));
             v.piece = v.spotXZ = v.spotY = 0; // Unity fills missing channels with the first one, so without this the number of the bone would make a wall of everybody
         }
@@ -71,6 +82,8 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
                 float3 axis = normalize(float3(dice - .5, .2, frac(dice * 5) - .5)); float a = min(t, 1.1) * (2 + dice * 5) * loose; v.positionOS.xyz = q + Spin(p, axis, a); v.normalOS = Spin(v.normalOS, axis, a);
             }
         }
+        // The direction of a flat face, from the picture itself
+        float3 Facet(float3 ws) { float3 n = normalize(cross(ddy(ws), ddx(ws)) + float3(0, 1e-9, 0)); return dot(n, _WorldSpaceCameraPos - ws) < 0 ? -n : n; }
         float3 WorldPosition(float3 positionOS)
         {
             float3 ws = TransformObjectToWorld(positionOS), root = TransformObjectToWorld(float3(0, 0, 0)); float bend = _Sway * positionOS.y * positionOS.y * .006;
@@ -115,16 +128,30 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
                 float3 q = p * .42; float a = sin(q.x * 1.7 + sin(q.z * 1.3 + 2) * 1.6) + sin(q.z * 1.9 + sin(q.y * 1.5) * 1.4) + sin(q.y * 2.3 + q.x * .7), b = HDHash(floor(p.xz * 2.6) + floor(p.y * 2.6) * 7.3); half dark = smoothstep(-.35, .35, _Char * 3.4 - 1.5 - a * .55 + (b - .5) * .5 + p.y * .02);
                 return lerp(lerp(c, dot(c, half3(.3, .55, .15)), _Char * .5), half3(.016, .014, .013) + c * .07, dark * saturate(.35 + _Char));
             }
+            // The snow on a roof: flat facets with a soft swell, and icicles that let some light through
+            half3 Lying(float3 p, half3 marks, inout float3 n)
+            {
+                float2 q = p.xz + p.y * .35; half near = saturate(1.5 - length(_WorldSpaceCameraPos - p) / 150); half3 c = HDWhite * lerp(.80, 1, marks.g) * lerp(.94, 1.05, HDSwell(q * .55)); if (marks.b < .5) return half3(.36, .50, .59) * marks.g;
+                if (near > 0) { const float e = .09; float a = HDSwell(q * .80) * .62 + HDSwell(q * 2.6 + 5) * .12, b = HDSwell((q + float2(e, 0)) * .80) * .62 + HDSwell((q + float2(e, 0)) * 2.6 + 5) * .12, d = HDSwell((q + float2(0, e)) * .80) * .62 + HDSwell((q + float2(0, e)) * 2.6 + 5) * .12; n = normalize(n + float3(a - b, 0, a - d) / e * .42 * near); } return c;
+            }
+            // Winter: things without a cap turn white on top, and the wind piles snow up at the foot of every wall
+            half3 Frost(half3 c, float3 ws, half up, half wall, float high)
+            {
+                half lies = HDSnow(ws.xz, wall > 0 ? 0 : 1); if (lies <= 0) return c; half grain = HDNoise(ws.xz * 1.7 + ws.y * 1.3) * .6 + HDNoise(ws.xz * 5.1 + ws.y * 3.7) * .4;
+                half amount = wall > 0 ? smoothstep(.95, .12, high + (grain - .5) * .9 + abs(up) * .4) * .9 : smoothstep(.34, .62, up + (grain - .5) * .42); return lerp(c, HDWhite * lerp(.92, 1.04, grain), amount * lies);
+            }
             Varyings Vert(Attributes v)
             {
-                Varyings o = (Varyings)0; UNITY_SETUP_INSTANCE_ID(v); UNITY_TRANSFER_INSTANCE_ID(v, o); Bend(v); o.place = float4(v.positionOS.xyz, v.spotY.x > .02 && v.spotY.y <= 0); Assemble(v); o.positionWS = WorldPosition(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS); o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                Varyings o = (Varyings)0; UNITY_SETUP_INSTANCE_ID(v); UNITY_TRANSFER_INSTANCE_ID(v, o); Bend(v); o.place = float4(v.positionOS.xyz, v.spotY.x > .02 && v.spotY.y <= 0); if (ship > 0) o.place.w = -1; Assemble(v); o.positionWS = WorldPosition(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS); o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 half3 base = SRGBToLinear(v.color.rgb), team = _TeamColor.rgb; team = lerp(team, lerp(dot(team, half3(.2126, .7152, .0722)), team, .6) * .88, o.place.w); // roofs are slate and clay with a touch of the owner's colour, flags and people wear it openly
-                o.color = lerp(base, team * saturate(base.r * 1.9), (1 - v.color.a) * _TeamAmount); return o;
+                o.color = _Cap > 0 ? v.color.rgb : lerp(base, team * saturate(base.r * 1.9), (1 - v.color.a) * _TeamAmount); return o;
             }
             half4 Frag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i); half3 v = GetWorldSpaceNormalizeViewDir(i.positionWS), n = normalize(i.normalWS); n = dot(n, v) < 0 ? -n : n;
-                HDSurface s = (HDSurface)0; s.albedo = i.color * _Tint.rgb; float3 dx = ddx(i.place.xyz), dy = ddy(i.place.xyz); if (i.place.w > .99 && _Glow <= 0 && _Metallic < .2 && i.color.g < max(i.color.r, i.color.b) * 1.04) s.albedo = Masonry(s.albedo, i.place.xyz, dx, dy); if (i.place.w > .99 && _Glow <= 0) s.albedo = Weather(s.albedo, i.place.xyz, UNITY_MATRIX_M._m03_m23, dx, dy); if (_Char > 0) s.albedo = Soot(s.albedo, i.place.xyz); s.normal = n; s.occlusion = 1; s.wrap = .06 + _Translucency * .3; s.translucent = _Translucency; s.smoothness = _Smoothness; s.metallic = _Metallic; s.rim = .9;
+                HDSurface s = (HDSurface)0; s.albedo = i.color * _Tint.rgb; float3 dx = ddx(i.place.xyz), dy = ddy(i.place.xyz); if (_Cap > 0) { float3 face = Facet(i.positionWS); s.albedo = Lying(i.positionWS, i.color, face); n = face; } if (_Cap <= 0 && i.place.w > .99 && _Glow <= 0 && _Metallic < .2 && i.color.g < max(i.color.r, i.color.b) * 1.04) s.albedo = Masonry(s.albedo, i.place.xyz, dx, dy); if (_Cap <= 0 && i.place.w > .99 && _Glow <= 0) s.albedo = Weather(s.albedo, i.place.xyz, UNITY_MATRIX_M._m03_m23, dx, dy);
+                if (_HDYear.x > 0 && _Glow <= 0 && _Cap <= 0) { if (_Snowy > 0 || i.place.w < -.99) s.albedo = Frost(s.albedo, i.positionWS, n.y, 0, 0); else if (i.place.w > .99) s.albedo = Frost(s.albedo, i.positionWS, n.y, 1, i.place.y); }
+                if (_Char > 0) s.albedo = Soot(s.albedo, i.place.xyz); s.normal = n; s.occlusion = 1; s.wrap = .06 + _Translucency * .3 + .16 * _Cap; s.translucent = _Translucency; s.smoothness = _Smoothness; s.metallic = _Metallic; s.rim = .9;
                 half3 c = HDShade(s, i.positionWS, i.positionCS); if (_Glow > 0) { half warm = saturate((s.albedo.r - s.albedo.b) * 1.5); half3 light = s.albedo * lerp(1, half3(1, .7, .38), warm); light.g = lerp(light.g, min(light.g, light.r * .22), warm); c = c * .3 + light * _Glow; } return half4(HDApplyFog(c, i.positionWS), 1);
             }
             ENDHLSL
@@ -171,7 +198,7 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             #pragma multi_compile_instancing
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half3 normalWS : TEXCOORD1; };
             Varyings Vert(Attributes v) { Varyings o; UNITY_SETUP_INSTANCE_ID(v); Bend(v); Assemble(v); o.positionWS = WorldPosition(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS); o.normalWS = TransformObjectToWorldNormal(v.normalOS); return o; }
-            half4 Frag(Varyings i) : SV_Target { half3 n = normalize(i.normalWS); n = dot(n, GetWorldSpaceNormalizeViewDir(i.positionWS)) < 0 ? -n : n; return half4(n, 0); }
+            half4 Frag(Varyings i) : SV_Target { if (_Cap > 0) return half4(Facet(i.positionWS), 0); half3 n = normalize(i.normalWS); n = dot(n, GetWorldSpaceNormalizeViewDir(i.positionWS)) < 0 ? -n : n; return half4(n, 0); }
             ENDHLSL
         }
     }

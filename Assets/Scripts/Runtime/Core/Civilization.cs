@@ -39,7 +39,7 @@ namespace HearthAndDominion
             Strengths = new[] { "Foot soldiers get 1 more armor", "Stone and gold are mined 20% faster", "Buildings hold out 15% longer", "Order Knights and the Lindworm" },
             Perks = new[] { new Perk(Stat.InfantryArmor, 1), new Perk(Stat.Stone, 1.2f), new Perk(Stat.BuildingHealth, 1.15f) },
             Landmarks = new[] { BuildingKind.Palatinate, BuildingKind.Corvey, BuildingKind.Marksburg, BuildingKind.Kontor, BuildingKind.Armoury, BuildingKind.CologneCathedral, BuildingKind.AachenCathedral, BuildingKind.SwanCastle },
-            Patrons = Helpers("Saint Joseph", "Saint Elizabeth", "Saint Michael"), Blessings = new[] { Blessing.Harvest, Blessing.Healing, Blessing.Wrath }, Names = { [BuildingKind.Temple] = "Church", [BuildingKind.FireTower] = "Pitch Tower", [BuildingKind.Castle] = "Burg" },
+            Patrons = Helpers("Saint Joseph", "Saint Elizabeth", "Saint Michael"), Blessings = new[] { Blessing.Harvest, Blessing.Healing, Blessing.Wrath, Blessing.MartinsSummer }, Names = { [BuildingKind.Temple] = "Church", [BuildingKind.FireTower] = "Pitch Tower", [BuildingKind.Castle] = "Burg" },
             Units = new()
             {
                 [UnitKind.Villager] = Villager(), [UnitKind.Hunter] = Hunter(),
@@ -63,7 +63,7 @@ namespace HearthAndDominion
             Strengths = new[] { "Ships cost 20% less and sail 15% faster", "Villagers build 30% faster", "30% more faith", "Companion Cavalry and the Minotaur" },
             Perks = new[] { new Perk(Stat.ShipCost, .8f), new Perk(Stat.ShipSpeed, 1.15f), new Perk(Stat.Build, 1.3f), new Perk(Stat.Faith, 1.3f) },
             Landmarks = new[] { BuildingKind.Agora, BuildingKind.Delphi, BuildingKind.LionGate, BuildingKind.Pharos, BuildingKind.Theatre, BuildingKind.Parthenon, BuildingKind.Colossus, BuildingKind.ZeusOlympia },
-            Patrons = Helpers("Athena", "Asclepius", "Ares"), Blessings = new[] { Blessing.Gift, Blessing.Thunder, Blessing.Storm }, Names = { [BuildingKind.FireTower] = "Greek Fire Tower", [BuildingKind.Castle] = "Akropolis", [BuildingKind.Gate] = "Propylon" },
+            Patrons = Helpers("Athena", "Asclepius", "Ares"), Blessings = new[] { Blessing.Gift, Blessing.Thunder, Blessing.Storm, Blessing.Persephone }, Names = { [BuildingKind.FireTower] = "Greek Fire Tower", [BuildingKind.Castle] = "Akropolis", [BuildingKind.Gate] = "Propylon" },
             Units = new()
             {
                 [UnitKind.Villager] = Villager(), [UnitKind.Hunter] = Hunter(),

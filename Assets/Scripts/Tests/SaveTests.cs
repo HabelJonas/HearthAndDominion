@@ -60,6 +60,16 @@ namespace HearthAndDominion.Tests
             while (game.Clock < 60 * 25 && game.Winner == null) { for (int i = 0; i < 300; i++) game.Tick(.1f); yield return null; } Debug.Log($"PLAYTEST at 25 minutes: {Sum(game)}, {string.Join("; ", game.Computers.Select(c => c.Mood))}"); foreach (var p in game.Players) if (!p.Defeated && game.Winner == null) Assert.Greater(p.People, 12, "both live on");
         }
 
+        /// <summary>The sea is frozen, an army stands on the ice, a ship is stuck in it, and the farmers cut wood. Everything goes on, also when the ice breaks later.</summary>
+        [UnityTest]
+        public IEnumerator AWinterGoesOn([Values(2, 3)] int winter)
+        {
+            winters = true; yield return Settled(3); Calm(); Me.Reach(Age.Stronghold); game.Fog.Revealed = true; var farm = Put(Me, BuildingKind.Farm, 26, true); var men = Enumerable.Range(0, 3).Select(_ => Make<Villager>(Me, UnitKind.Villager, farm.Doorstep)).ToList(); foreach (var v in men) v.Gather(farm.Source); Run(3); game.TurnTo(Year.Begins(winter)); Run(20); game.TurnTo(Year.Begins(winter) + 85); Run(.3f); var nav = game.Map.Nav; Assert.IsTrue(nav.Frozen);
+            var away = Me.Ship.transform.position - Me.Home.transform.position; away.y = 0; var troops = Enumerable.Range(0, 5).Select(i => Make<Soldier>(Me, UnitKind.Spearman, Me.Ship.transform.position + away.normalized * (8 + 2 * i))).ToList(); foreach (var t in troops.Take(3)) t.MoveTo(farm.Doorstep); Run(1); Assert.IsTrue(Me.Ship.Stuck); Assert.IsTrue(troops.TrueForAll(t => t.transform.position.y > 0), "they stand on the ice");
+            string State() => $"{game.Year.Season} {game.Year.Winter} {game.Year.Ice:0.0} {game.Map.Nav.Frozen} {game.Map.Nav.Reach:0.0} {Me.Ship.Stuck} {string.Join(",", Me.Entities.OfType<Unit>().Select(u => u.Id + Doing(u) + (u is Villager { Plot: { } plot } ? plot.Id : 0)))} {Me.MealNeed(ResourceKind.Wood):0.0} {game.BlessingsOf(Me).Count()}"; string now = State(); var data = Save("a winter"); var places = Places(); Run(20); string later = State(); int farmId = farm.Id;
+            yield return Resume(data); Assert.IsTrue(game.Setup.Winters); Same(data, Save("again")); SamePlaces(places); Assert.AreEqual(now, State()); Run(20); Assert.AreEqual(later, State()); if (winter == 3) yield break; var heard = new List<string>(); game.Message += heard.Add; Assert.IsTrue(Run(120, () => !game.Map.Nav.Frozen)); Assert.IsTrue(heard.Any(h => h.Contains("The ice is getting thin")), string.Join(" | ", heard)); Assert.IsTrue(Run(60, () => By<Building>(farmId).Source.Workers == 3), "the farmers come back"); Assert.IsFalse(Me.Ship.Stuck);
+        }
+
         /// <summary>People who kneel, one who is still on the way, a patron who helps and the next one who is just about to.</summary>
         [UnityTest]
         public IEnumerator PrayersGoOn()

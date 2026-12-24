@@ -22,6 +22,7 @@ namespace HearthAndDominion
             new("Improve your work", "Every building has improvements. Click a Workshop, Storehouse, Well or the Hearth to see them.", g => g.Human.Upgrades.Count > 0),
             new("Build your first landmark", "This is the way to the next age. Point at the age at the top: it shows what is missing. You need 10 people, so build houses. Then click one of the two landmarks.", g => g.Human.Age >= Age.Settlement),
             new("Grow crops", "Berries run out. Only farms feed your people for good.", g => Any(g, BuildingKind.Farm)),
+            new("Prepare for winter", "Next to the meal timer you see how long it is until the first snow. Point at it: it shows what your people need. Fields rest in winter, and every meal takes firewood.", g => !g.Setup.Winters || g.Clock > Year.Begins(1) || new[] { ResourceKind.Food, ResourceKind.Water, ResourceKind.Wood }.All(k => g.Human.Stock[k] >= g.Takes(g.Human, k))),
             new("Raise an army", "Build a Barracks or an Archery Range and train 6 soldiers. Spears stop riders, archers beat spears, riders beat archers.", g => g.Human.Soldiers.Count() >= 6),
             new("Forge better weapons", "Build a Smithy. Blades and armor help all your troops.", g => g.Human.Upgrades.Any(u => Balance.Upgrades[u].At == BuildingKind.Smithy)),
             new("Reach the Stronghold Age", "Mine gold and stone, grow to 18 people and build your second landmark.", g => g.Human.Age >= Age.Stronghold),

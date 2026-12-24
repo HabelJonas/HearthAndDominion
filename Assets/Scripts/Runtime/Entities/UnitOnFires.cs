@@ -49,7 +49,7 @@ namespace HearthAndDominion
             {
                 case Relay.ToWell:
                     if (!spring.Here()) return On(ToWell()); if (!Advance(dt)) return true; if (Game.Flat(transform.position, stand) > 3) return On(++vainly < 4 && ToWell());
-                    relay = Relay.Filling; stored = Owner.Stock[ResourceKind.Water] >= Balance.BucketWater; hands = Balance.BucketHands + (stored ? 0 : Balance.BucketDraw); if (stored) { Owner.Stock.Consume(ResourceKind.Water, Balance.BucketWater); Game.Popup(Owner, transform.position + Vector3.up * 4, $"-{Balance.BucketWater:0} L", ResourceKind.Water, false); } Face(spring.transform.position); return true;
+                    relay = Relay.Filling; stored = Owner.Stock[ResourceKind.Water] >= Balance.BucketWater; hands = (Balance.BucketHands + (stored ? 0 : Balance.BucketDraw)) * (Game.Year.Hard && Game.WinterFor(Owner) ? Balance.FrozenBucket : 1); if (stored) { Owner.Stock.Consume(ResourceKind.Water, Balance.BucketWater); Game.Popup(Owner, transform.position + Vector3.up * 4, $"-{Balance.BucketWater:0} L", ResourceKind.Water, false); } Face(spring.transform.position); return true;
                 case Relay.Filling: if (!spring.Here()) { PourBack(); return On(ToWell()); } if ((hands -= work) > 0) return true; full = true; return On(ToFlames());
                 case Relay.ToFire: if (!Advance(dt)) return true; if (Game.Flat(transform.position, stand) > 3) return On(++vainly < 4 && ToFlames()); relay = Relay.Throwing; hands = Balance.BucketHands; Face(fire.Foot.Edge(transform.position, 0)); return true;
                 default: if ((hands -= work) > 0) return true; full = stored = false; vainly = 0; fire.Quench(); return !fire.Burning || On(ToWell());

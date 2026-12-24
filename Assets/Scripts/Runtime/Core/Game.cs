@@ -84,7 +84,7 @@ namespace HearthAndDominion
             Players.Add(new Player(this, 0, "You", new Color(.09f, .27f, .58f), true, Civilization.Of(Setup.Human))); Players.Add(new Player(this, 1, "Rival", new Color(.66f, .09f, .06f), Setup.Versus, Civilization.Of(Setup.Rival))); Wild = new Player(this, 2, "Wild", Color.gray, false, null);
             nature = new GameObject("Nature").transform; nature.SetParent(transform, false); if (Session.Current) Session.Current.Introduce(this);
         }
-        void Open() { Running = true; UpdateFog(); Fog.Fade(10); Started?.Invoke(); }
+        void Open() { Turn(true); Running = true; UpdateFog(); Fog.Fade(10); Started?.Invoke(); }
         /// <summary>A person takes over this people, or leaves it to the computer.</summary>
         public void Occupy(int side, bool person)
         {
@@ -120,10 +120,11 @@ namespace HearthAndDominion
         }
         public Flotsam AddFlotsam(Vector3 at, ResourceKind kind, int amount) { var go = new GameObject("Flotsam").AddComponent<Flotsam>(); go.transform.SetParent(transform, false); go.transform.position = at; go.Setup(this, kind, amount); Flotsam.Add(go); go.SetShown(Fog.IsVisible(at)); Echo?.Born(go); return go; }
 
-        /// <summary>Height of the ground or of a pier, whichever is higher.</summary>
-        public float FloorAt(Vector3 p) { float h = Mathf.Max(-1.1f, Map.HeightAt(p)); foreach (var d in decks) if (d.Contains(p)) h = Mathf.Max(h, d.Height); return h; }
+        /// <summary>Height of the ground, of the ice or of a pier, whichever is higher.</summary>
+        public float FloorAt(Vector3 p) { float h = Mathf.Max(Map.Nav.IsIce(p) ? Balance.IceTop : -1.1f, Map.HeightAt(p)); foreach (var d in decks) if (d.Contains(p)) h = Mathf.Max(h, d.Height); return h; }
         /// <summary>The land this place belongs to, also for people on a pier or in shallow water.</summary>
         public Vector3 Footing(Vector3 p) => Map.Nav.OnLand(p) || (OnDeck(p, out p) && Map.Nav.OnLand(p)) ? p : Map.Nav.Nearest(p, false, 50, out var q) ? q : p;
+        /// <summary>Can one walk from one place to the other, also over the ice?</summary>
         public bool SameLand(Vector3 a, Vector3 b) => Map.Nav.SameRegion(Footing(a), Footing(b));
         public bool OnDeck(Vector3 p, out Vector3 landEnd) { foreach (var d in decks) if (d.Contains(p)) { landEnd = d.LandEnd; return true; } landEnd = p; return false; }
         public void AddDeck(Deck deck) => decks.Add(deck);
@@ -153,7 +154,7 @@ namespace HearthAndDominion
 
         public void Tick(float dt)
         {
-            Clock += dt;
+            Clock += dt; Turn(); TickStoves(dt); TickCrates(dt);
             foreach (var p in Players) { p.Tick(dt); for (int i = 0; i < p.Entities.Count; i++) if (p.Entities[i].Present) p.Entities[i].Tick(dt); }
             for (int i = 0; i < Wild.Entities.Count; i++) if (Wild.Entities[i].Alive) Wild.Entities[i].Tick(dt); foreach (var h in Herds) h.Tick(dt);
             GrowTrees(dt);
@@ -222,7 +223,7 @@ namespace HearthAndDominion
             else if (!Settled(player, p)) reason = "Bring villagers to this island first";
             if (reason != null) return false;
             if (Map.OnBridge(p, Mathf.Max(info.Foot.x, info.Foot.y))) { reason = "The land bridge must stay free"; return false; }
-            if (Balance.AtShore(kind)) { if (!Map.TryShoreSite(p, out var sea)) { reason = "Must stand right at the shore"; return false; } if (kind == BuildingKind.Dock && !(Map.Nav.Nearest(p + sea * Vector3.forward * 30, true, 30, out var w) && Map.Nav.SameRegion(w, Map.Starts[player.Index % 2]))) { reason = "Ships cannot reach this shore"; return false; } }
+            if (Balance.AtShore(kind)) { if (!Map.TryShoreSite(p, out var sea)) { reason = "Must stand right at the shore"; return false; } if (kind == BuildingKind.Dock && !(Map.Nav.Nearest(p + sea * Vector3.forward * 30, true, 30, out var w) && Map.Nav.SameRegion(w, Map.Starts[player.Index % 2]))) { reason = Map.Nav.Frozen ? "The sea is frozen here" : "Ships cannot reach this shore"; return false; } }
             else if (!FlatEnough(p, Mathf.Max(info.Foot.x, info.Foot.y) + .8f, out reason)) return false;
             var ground = new Footprint(p, turn, info, true); foreach (var o in Players) foreach (var b in o.Buildings) if ((b.IsWall ? ground.Overlaps(b.Foot, .7f) : Flat(b.transform.position, p) < b.Info.Radius + info.Radius + 1.5f) || (b.Kind == BuildingKind.Hearth && Flat(b.transform.position + b.transform.forward * 24, p) < 11 + info.Radius)) { reason = "Too close to another building"; return false; }
             if (!clear && InTheWay(kind, p, turn) > 0) { reason = "Resources are in the way"; return false; }
@@ -286,7 +287,7 @@ namespace HearthAndDominion
             foreach (var n in Nodes)
             {
                 if (n.Kind != kind || n == except || (meatOnly && !n.IsCarcass)) continue; float d = Flat(n.Position, near); if (d >= bd || !n.HasRoom || (n.Owner && n.Owner.Owner != player)) continue; if (outOfReach.Count > 0 && outOfReach.TryGetValue((player.Index, n), out float until) && Clock < until) continue;
-                if (!SameLand(n.Owner ? n.Owner.transform.position : n.Position, near) || !Knows(player, n.Position)) continue;
+                if (!SameShore(n.Owner ? n.Owner.transform.position : n.Position, near) || !Knows(player, n.Position)) continue;
                 bd = d; best = n;
             }
             return best;
@@ -296,17 +297,18 @@ namespace HearthAndDominion
         public Animal FindPrey(Player player, Vector3 near, float range, bool hunter)
         {
             Animal best = null; float bd = range;
-            foreach (var e in Wild.Entities) { if (e is not Animal { Alive: true } a || (!hunter && a.Animal_ != AnimalKind.Deer)) continue; float d = Flat(a.transform.position, near) + (a.Animal_ == AnimalKind.Wolf ? 25 : 0) + (a.Herd.Members.Count < 3 ? 20 : 0); if (d < bd && SameLand(a.transform.position, near) && Knows(player, a.transform.position)) { bd = d; best = a; } }
+            foreach (var e in Wild.Entities) { if (e is not Animal { Alive: true } a || (!hunter && a.Animal_ != AnimalKind.Deer)) continue; float d = Flat(a.transform.position, near) + (a.Animal_ == AnimalKind.Wolf ? 25 : 0) + (a.Herd.Members.Count < 3 ? 20 : 0); if (d < bd && SameShore(a.transform.position, near) && Knows(player, a.transform.position)) { bd = d; best = a; } }
             return best;
         }
 
         public Building NearestDropOff(Player player, Vector3 near, ResourceKind kind)
         {
-            Building best = null; float bd = float.MaxValue;
-            foreach (var b in player.Buildings) { if (!b.Accepts(kind)) continue; float d = b.Foot.Distance(near); if (d < bd && SameLand(b.transform.position, near)) { bd = d; best = b; } }
+            Building best = null; float bd = float.MaxValue; bool ice = Map.Nav.Frozen && Year.Thin <= 0; // across the ice only when there is nothing on the same island, and never when it is about to break
+            foreach (var b in player.Buildings) { if (!b.Accepts(kind)) continue; float d = b.Foot.Distance(near); if (d < bd && SameShore(b.transform.position, near)) { bd = d; best = b; } }
+            if (!best && ice) foreach (var b in player.Buildings) { if (!b.Accepts(kind)) continue; float d = b.Foot.Distance(near); if (d < bd && SameLand(b.transform.position, near)) { bd = d; best = b; } }
             return best;
         }
-        public Building NearestTemple(Player player, Vector3 near) { Building best = null; float bd = float.MaxValue; foreach (var b in player.Buildings) { float d = b.Foot.Distance(near); if (b.Complete && b.Info.Prayers && d < bd && SameLand(b.transform.position, near)) { bd = d; best = b; } } return best; }
+        public Building NearestTemple(Player player, Vector3 near) { Building best = null; float bd = float.MaxValue; foreach (var b in player.Buildings) { float d = b.Foot.Distance(near); if (b.Complete && b.Info.Prayers && d < bd && SameShore(b.transform.position, near)) { bd = d; best = b; } } return best; }
     }
 }
 

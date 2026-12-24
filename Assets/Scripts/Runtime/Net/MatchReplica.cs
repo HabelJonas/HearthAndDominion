@@ -116,13 +116,13 @@ namespace HearthAndDominion
         /// <summary>What needs no rules goes on by itself: growing, flying arrows, worn paths and the fog.</summary>
         internal void Follow(float clock, Dictionary<Ship, (float pull, float swing)> ships)
         {
-            float dt = Mathf.Max(0, clock - followed); followed = clock; if (dt > 1) dt = 1; Clock = Mathf.Max(Clock, clock); if (dt > 0) { GrowTrees(dt); TickShots(dt); }
-            foreach (var p in Players) { p.Follow(dt); foreach (var e in p.Entities) if (e is Ship s) { (s.Pull, s.Swing) = ships.TryGetValue(s, out var way) ? way : default; s.Follow(dt); } else if (e is Unit u) u.Follow(dt); else if (e is Building { Complete: true } b && b.Field) b.Field.Grow(dt); }
+            float dt = Mathf.Max(0, clock - followed); followed = clock; if (dt > 1) dt = 1; Clock = Mathf.Max(Clock, clock); Turn(); if (dt > 0) { GrowTrees(dt); TickShots(dt); }
+            foreach (var p in Players) { p.Follow(dt); foreach (var e in p.Entities) if (e is Ship s) { (s.Pull, s.Swing) = ships.TryGetValue(s, out var way) ? way : default; s.Follow(dt); } else if (e is Unit u) u.Follow(dt); else if (e is Building { Complete: true } b && b.Field) b.TickField(dt); }
             foreach (var r in Relics) if (r.Carrier) r.transform.position = r.Carrier.transform.position; if ((fogTimer += dt) > .2f) { fogTimer = 0; UpdateFog(); }
         }
         [Unsaved] float followed;
 
-        internal void Enter(int id, Player side, UnitKind kind, Civilization look, Vector3 at) { if (Find(id)) return; lastId = id - 1; SpawnUnit(side, kind, kind is UnitKind.Transport or UnitKind.Warship or UnitKind.Hearthbearer ? at : Map.OnGround(at), look[kind]).UpdateSeen(side == Human || Fog.IsVisible(at)); }
+        internal void Enter(int id, Player side, UnitKind kind, Civilization look, Vector3 at) { if (Find(id)) return; lastId = id - 1; SpawnUnit(side, kind, kind is UnitKind.Transport or UnitKind.Warship or UnitKind.Hearthbearer ? at : OnFloor(at), look[kind]).UpdateSeen(side == Human || Fog.IsVisible(at)); }
         internal void Enter(int id, Herd herd, Vector3 at) { if (Find(id)) return; lastId = id - 1; var a = Animal.Revive(this, herd.Kind, Map.OnGround(at)); a.Join(herd); herd.Members.Add(a); a.UpdateSeen(Fog.IsVisible(at)); }
         internal void Enter(int id, Player side, BuildingKind kind, Vector3 at, float turn, float level, float length) { if (Find(id)) return; lastId = id - 1; var b = Balance.Buildings[kind].Part != WallPart.None ? RaiseWall(side, kind, at, Quaternion.Euler(0, turn, 0), length, level) : Construct(side, kind, at, Quaternion.Euler(0, turn, 0), level); if (kind == BuildingKind.Hearth) side.Hearth = b; if (side != Human) b.UpdateSeen(Fog.IsVisible(at)); }
         internal void Enter(int id, NodeSpawn spawn, float growth) { if (FindSource(id)) return; lastThing = id - 1; AddNode(spawn, growth).SetShown(Fog.IsExplored(spawn.Position)); }

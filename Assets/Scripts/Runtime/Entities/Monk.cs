@@ -28,7 +28,7 @@ namespace HearthAndDominion
         public bool BringRelic(Building b) { if (!Carrying || !b.Here() || !b.Complete || !b.Info.Prayers || b.Owner != Owner) return false; DropOrders(); temple = b; task = Task.Carry; RouteTo(b); return true; }
         protected override void Ashore(Vector3 goal) => task = Task.Walk;
         public override void ChangeOwner(Player owner) { DropOrders(); base.ChangeOwner(owner); }
-        public override void Fall() { if (temple) temple.StopPraying(this); if (Carrying) Carrying.Drop(transform.position); Carrying = null; }
+        public override void Fall() { if (temple) temple.StopPraying(this); if (Carrying) Carrying.Drop(Game.Firm(transform.position)); Carrying = null; }
 
         public override void Tick(float dt)
         {
@@ -83,7 +83,7 @@ namespace HearthAndDominion
         Transform model; GameObject shrine; [Unsaved] bool shown = true;
         /// <summary>Where the shrine stands, also when the relic is gone.</summary>
         [field: Unsaved] public Vector3 Shrine { get; private set; }
-        public void Setup(Game game, Vector3 at) { transform.position = Shrine = at; shrine = game.Assets.Spawn("Shrine", transform); shrine.transform.SetParent(transform.parent, true); model = game.Assets.Spawn("Relic", transform).transform; model.localPosition = Vector3.up * .8f; }
+        public void Setup(Game game, Vector3 at) { transform.position = Shrine = at; shrine = game.Assets.Spawn("Shrine", transform); game.World.Forest.Paint(shrine, "Shrine"); shrine.transform.SetParent(transform.parent, true); model = game.Assets.Spawn("Relic", transform).transform; model.localPosition = Vector3.up * .8f; }
         public void Take(Monk m) { Carrier = m; }
         public void Drop(Vector3 at) { Carrier = null; Home = null; transform.position = at; }
         public void Rest(Building b) { Carrier = null; Home = b; transform.position = b.transform.position + b.transform.forward * (b.Info.Foot.y + .8f - b.Info.FootBack); }

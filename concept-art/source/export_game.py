@@ -224,7 +224,44 @@ else:
         g.beam((.6, -.05, 1.15), (1.12, -.15, 1.75), .2, '#a9b1b7', 5, .17); g.beam((1.12, -.15, 1.75), (1.2, -.15, 2.2), .17, STEEL, 5, .13); [g.ico(.08, GOLD, (x, -.28, 1.88), sub=0) for x in (-.54, -.18, .18, .54)]
     def unload(g): g.beam((0, 0, .1), (0, 0, 2.3), .14, IRON, 6); g.lathe([(.36, 2.3), (.36, 2.5)], 8, STEEL); g.beam((-.7, 0, 1.9), (.7, 0, 1.9), .11, IRON, 6); [(g.beam((0, 0, .1), (s*.85, 0, .5), .15, IRON, 6), g.beam((s*.85, 0, .5), (s*1.1, 0, 1.1), .12, IRON, 5, .02)) for s in (-1, 1)]
     def market(g): cart(g)
+    def tree_i(crown, blossoms=None, snow=False): # the same old tree in every season
+        def f(g):
+            wood = '#5b4330' if crown else '#85705c'; g.lathe([(.46, -.05), (.27, .3), (.21, .8), (.2, 1.3)], 7, lambda i, j: (wood, '#6b5038' if crown else '#998370')[(i+j) % 2])
+            arms = [((0, 0, 1.0), (-.95, .1, 1.95), .15), ((0, 0, 1.15), (.95, -.1, 2.05), .15), ((0, 0, 1.25), (.1, .1, 2.6), .16), ((0, 0, 1.2), (.35, -.7, 2.05), .12), ((-.45, .05, 1.45), (-.55, -.45, 2.35), .09)]; [g.beam(a, b, r, wood, 5, r*.45) for a, b, r in arms]
+            if crown:
+                for i, (x, y, z, r) in enumerate(((-.78, .1, 2.02, .72), (.8, 0, 2.08, .74), (0, .25, 2.75, .8), (.1, -.62, 2.1, .7), (-.5, -.35, 2.58, .58), (.58, -.25, 2.68, .56), (0, .2, 2.0, .8))): g.ico(r, crown[i % len(crown)], (x, y, z), (1.08, 1, .86), .1, 1, crown[(i+1) % len(crown)])
+            else: # bare twigs, and snow along every branch
+                for x, y, z, q in ((-.95, .1, 1.95, -1), (.95, -.1, 2.05, 1), (.1, .1, 2.6, 1), (.35, -.7, 2.05, 1), (-.55, -.45, 2.35, -1)):
+                    for k, (dx, dz) in enumerate(((.5*q, .42), (.12*q, .62), (.62*q, .02))): g.beam((x, y, z), (x+dx, y-.1*k, z+dz), .07, wood, 4, .02)
+            if blossoms: # they sit on the outside of the crown, where one can see them
+                for i, (x, y, z, r) in enumerate(((-.78, .1, 2.02, .72), (.8, 0, 2.08, .74), (0, .25, 2.75, .8), (.1, -.62, 2.1, .7), (-.5, -.35, 2.58, .58), (.58, -.25, 2.68, .56))):
+                    for k in range(5): a = 2.1*k+i*1.3; q = .35+.5*((k*.618+i*.37) % 1); d = Vector((q*math.cos(a)+.15, -1, q*math.sin(a)+.45)).normalized()*r*1.02; g.ico(.15, blossoms[(i+k) % len(blossoms)], (x+d.x*1.08, y+d.y, z+d.z*.86), (1, 1, .8), .12, 0)
+            if snow: [g.beam((a[0]*.62+b[0]*.38, a[1]*.62+b[1]*.38, a[2]*.62+b[2]*.38+r), (b[0], b[1], b[2]+r*1.1), r*1.05, '#e6edf2', 5, r*.8) for a, b, r in arms]; g.lathe([(1.55, -.12), (1.25, .08), (.7, .2), (.28, .3)], 10, lambda i, j: ('#e9eff3', '#d3dee6', '#f4f7f9')[(i*2+j) % 3])
+            else: g.lathe([(1.3, -.12), (1.05, .04), (.45, .1)], 10, lambda i, j: (('#6f7f45', '#7d8c4c') if crown[0][1] != 'c' else ('#a8763a', '#b98a48'))[(i+j) % 2])
+        return f
+    def crystal(g): # six arms of clear ice
+        def arm(a):
+            p = lambda r, o=0: (r*math.cos(a)-o*math.sin(a), 0, 1.6+r*math.sin(a)+o*math.cos(a)); g.beam(p(0), p(1.62), .17, '#cfe6f2', 6, .1)
+            for r, L in ((.62, .42), (1.05, .5)): [g.beam(p(r), p(r+L*.75, s*L*.8), .105, '#a9d0e4', 5, .035) for s in (-1, 1)]
+        with g.mat(emit=.16):
+            for i in range(6): arm(PI/2+i*PI/3)
+            g.ico(.36, '#eef8fc', (0, 0, 1.6), (1, .8, 1), .02, 1)
+    def stove(g): # a tiled stove with a bench around it
+        tile = lambda x, z: ('#3f6b54', '#4c7d62', '#5a8d6f')[(x*2+z) % 3]; g.box(2.5, 1.9, .34, '#7a5a3a', (0, 0, 0)); g.box(2.0, 1.45, .3, '#8d8478', (0, 0, .34))
+        for z in range(3):
+            for x in range(3): g.box(.6, 1.3, .52, tile(x, z), (-.62+.62*x, 0, .64+.55*z), .93)
+        with g.mat(emit=1.6): g.box(.66, .1, .62, '#ff9a3a', (0, -.68, .72)); g.box(.36, .12, .34, '#ffd27a', (0, -.7, .74))
+        g.box(.82, .16, .12, '#3a3d40', (0, -.7, .62)); g.box(.82, .16, .12, '#3a3d40', (0, -.7, 1.34)); [g.box(.1, .16, .8, '#3a3d40', (x, -.7, .62)) for x in (-.4, .4)]
+        g.box(2.12, 1.55, .2, '#c2a05a', (0, 0, 2.27)); [g.box(.56, 1.0, .46, tile(x+1, x), (-.32+.62*x, 0, 2.46), .93) for x in (0, 1)]; g.box(1.45, 1.2, .16, '#c2a05a', (0, 0, 2.94)); g.ico(.2, '#e0c47c', (0, 0, 3.24), sub=1)
+    def crocus(g): # the first flower comes through the snow
+        g.lathe([(1.75, -.1), (1.5, .22), (.95, .42), (.3, .5)], 11, lambda i, j: ('#e9eff3', '#cfdbe4', '#f6f8fa')[(i*2+j) % 3])
+        with g.mat(emit=.35): g.ico(.62, '#e8c25c', (.75, .9, 2.75), (1, .4, 1), .02, 2); [g.beam((.75+.8*math.cos(a), .9, 2.75+.8*math.sin(a)), (.75+1.18*math.cos(a), .9, 2.75+1.18*math.sin(a)), .09, '#c99a3c', 4, .02) for a in [i*PI/5 for i in range(10)]]
+        for x, h, s in ((-.35, 1.35, 1.), (.62, .95, .72)):
+            g.beam((x, -.2, .3), (x, -.25, h), .09*s, '#a9c07a', 5); [g.beam((x, -.2, .3), (x+d*.62*s, -.35, h*.98), .09*s, '#5f8a45', 4, .015) for d in (-1, 1, .35)]
+            for i in range(6): a = i*PI/3; r = .34*s; q = .62*s; g.face([(x, -.25, h), (x+r*math.cos(a-.5), -.25+r*math.sin(a-.5), h+.5*s), (x+q*math.cos(a), -.25+q*math.sin(a), h+1.15*s), (x+r*math.cos(a+.5), -.25+r*math.sin(a+.5), h+.5*s)], ('#8a63b8', '#a47fcc')[i % 2]); g.face([(x+r*math.cos(a+.5), -.25+r*math.sin(a+.5), h+.5*s), (x+q*math.cos(a), -.25+q*math.sin(a), h+1.15*s), (x+r*math.cos(a-.5), -.25+r*math.sin(a-.5), h+.5*s), (x, -.25, h)], '#6f4b9c')
+            g.beam((x, -.25, h+.1), (x, -.27, h+.85*s), .09*s, '#f0a63a', 5, .05*s)
     ic('wood', logs); ic('food', food); ic('water', drop); ic('stone', stone); ic('gold', coins); ic('faith', faith); ic('age', flame_i); ic('meal', meal); ic('boots', boots); ic('axes', tilt(tool('axe'), 2.4)); ic('picks', tilt(tool('pick'), 2.4)); ic('baskets', lambda g: load_food(g)); ic('watch', bell); ic('hearthfire', lambda g: fire(g, 0, 0, 0, 1.5)); ic('rooms', bed); ic('cellar', cellar); ic('shaft', shaft_i); ic('cistern', drop); ic('cart', cart); ic('nets', fish_i); ic('nursery', sapling); ic('huntingbow', tilt(bow, 1.6, .3)); ic('masonry', masonry); ic('steeltools', two(tool('hammer'), tool('pick'), 2.)); ic('spyglass', spy); ic('arrowslits', arrows_i)
+    ic('spring', tree_i(('#8fb356', '#a3c266', '#7da24a'), ('#f3ece6', '#efc9cf', '#fbf6f0'))); ic('summer', tree_i(('#4f7d3a', '#5f8f44', '#457034'))); ic('autumn', tree_i(('#c8772c', '#b5522a', '#d99a3a'))); ic('winter', tree_i(None, snow=True)); ic('greatwinter', crystal); ic('stove', stove); ic('mild', crocus)
     ic('plough', plough); ic('rotation', wheat); ic('shieldwall', shield_i); ic('drill', two(stout(spear), stout(spear), 1.)); ic('fletching', tilt(lambda g: g.at(rx=PI/2).__enter__() and arrow(g), 2.4, .7)); ic('firearrows', fire_arrow); ic('breeding', horse_i); ic('stirrups', tilt(stout(lance), 1., .5)); ic('blades', tilt(sword, 2.4, .6, 0)); ic('armor', cuirass); ic('devotion', lambda g: cross(g, 0, 0, 0, 2.)); ic('sermons', book); ic('herbs', herbs); ic('hulls', hull_i); ic('sails', sail_i); ic('attack', two(sword, sword, 2.4)); ic('stop', stop); ic('hold', shield_i); ic('unload', unload); ic('harvest', wheat); ic('healing', heart); ic('wrath', wrath); ic('gift', food); ic('thunder', bolt); ic('storm', wave); ic('relic', relic); ic('german', banner_g); ic('greek', banner_h); ic('wolf', wolf)
     # the patrons: a sign for each of them, in the halo of a saint or in the laurel of the Greeks
     def halo(g, z=1.5, r=1.62, y=.5):

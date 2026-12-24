@@ -56,6 +56,8 @@ namespace HearthAndDominion
         }
 
         void OnDestroy() { if (first >= 0) BoneTable.Return(first, At.Length); first = -1; }
+        /// <summary>Snow stays on this one in winter. On people it does not.</summary>
+        public void CarriesSnow() => Skin.SetShaderUserValue(BoneTable.Mark | 1u << 22 | (uint)first);
 
         public int Find(string name) { for (int i = 0; i < cast.Bones.Length; i++) if (cast.Bones[i].Name == name) return i; return -1; }
         public Vector3 Rest(int bone) => cast.Bones[bone].At;

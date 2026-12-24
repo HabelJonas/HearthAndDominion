@@ -66,6 +66,8 @@ namespace HearthAndDominion
         // ---------- sinking ships and collapsing buildings ----------
         readonly List<(Transform body, float age, float speed, float tilt, GameObject rubble)> sinking = new();
         public void Sink(Transform ship) { ship.SetParent(transform, true); sinking.Add((ship, 0, 1.6f, 9, null)); Burst(ship.position + Vector3.up * 3, new Color(.85f, .95f, 1), 26, 8); }
+        /// <summary>Somebody goes under in deep water.</summary>
+        public void Drown(Transform body) { body.SetParent(transform, true); sinking.Add((body, 0, .9f, 16, null)); var at = body.position; at.y = .2f; Burst(at, new Color(.88f, .96f, 1), 16, 6); for (int i = 0; i < 5; i++) Spray(at + new Vector3(Random.Range(-.8f, .8f), .2f, Random.Range(-.8f, .8f)), new Vector3(Random.Range(-.8f, .8f), Random.Range(1.5f, 3), Random.Range(-.8f, .8f)), .8f); }
         const float RubbleStays = 150; readonly List<(Transform house, Renderer[] walls, GameObject rubble, float age)> ruins = new(); MaterialPropertyBlock ruin; static readonly int RuinId = Shader.PropertyToID("_Ruin");
         /// <summary>The building breaks apart into its stones and beams, and only rubble is left.</summary>
         public void Collapse(Transform house, Transform model, GameObject rubble, float wide) { house.SetParent(transform, true); foreach (Transform c in house) if (c != model) Destroy(c.gameObject); ruins.Add((house, model.GetComponentsInChildren<Renderer>(), rubble, 0)); Dust(house.position + Vector3.up, wide * .8f, 26, wide * .55f); Burst(house.position + Vector3.up * 3, new Color(.8f, .75f, .68f), 30, 10); }
