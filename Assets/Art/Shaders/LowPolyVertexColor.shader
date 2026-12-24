@@ -16,6 +16,7 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
         _Sway ("Wind Sway", Range(0, 1)) = 0
         _FogRise ("Rise Out Of The Fog", Range(0, 1)) = 0
         _Built ("Built", Range(0, 1)) = 1
+        _Begun ("Begun 1/4, 2/4, 3/4 And 4/4 Of A Fall Ago", Vector) = (1, 1, 1, 1)
         _Ruin ("Ruin", Float) = 0
         _Char ("Blackened By Fire", Range(0, 1)) = 0
     }
@@ -37,6 +38,7 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             half _Sway;
             half _FogRise;
             float _Built;
+            float4 _Begun;
             float _Ruin;
             half _Char;
         CBUFFER_END
@@ -58,13 +60,15 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             if (_Built >= 1 && _Ruin <= 0) return; float3 spot = float3(v.spotXZ.x, v.spotY.x, v.spotXZ.y), p = v.positionOS.xyz - spot; float dice = v.piece.y;
             if (_Built < 1)
             {
-                const float w = .09; float t = (_Built * (1 + w) - v.piece.x) / w; if (t <= 0) { v.positionOS.xyz = float3(spot.x, -40, spot.z); return; } t = saturate(t);
-                float fall = 1 - t, land = t < .62 ? 1 - (t / .62) * (t / .62) : .10 * sin((t - .62) / .38 * 3.14159); p *= lerp(.55, 1, smoothstep(0, .5, t)); p = Spin(p, normalize(float3(dice - .5, .3, .5 - frac(dice * 7))), fall * fall * (dice - .5) * 2.4); v.positionOS.xyz = spot + p + float3(0, land * 3.4, 0);
+                const float w = .09; float x = v.piece.x / (1 + w); if (x >= _Built) { v.positionOS.xyz = float3(spot.x, -40, spot.z); return; }
+                float4 young = float4(_Built, _Begun.xyz); float t = saturate(max((_Built - x) * (1 + w) / w, dot(saturate((young - x) / max(young - _Begun, 1e-6)), .25))); // how far it has fallen: every piece takes the same time, and none waits in the air when nobody builds
+                float fall = 1 - t, land = t < .62 ? 1 - (t / .62) * (t / .62) : .10 * sin((t - .62) / .38 * 3.14159); p *= lerp(.55, 1, smoothstep(0, .5, t)); p = Spin(p, normalize(float3(dice - .5, .3, .5 - frac(dice * 7))), fall * fall * (dice - .5) * 2.4); spot.y += land * 3.4; v.positionOS.xyz = spot + p;
             }
-            else
+            if (_Ruin > 0)
             {
-                float t = max(0, _Ruin - dice * .5 - spot.y * .02); float3 away = normalize(float3(spot.x + .01, 1.5 + dice * 3, spot.z)) * (1.5 + dice * 3.5); float3 q = spot + away * t - float3(0, 8.5 * t * t, 0); q.y = max(q.y, -.2 - smoothstep(2.6, 5, _Ruin) * 4);
-                float3 axis = normalize(float3(dice - .5, .2, frac(dice * 5) - .5)); float a = min(t, 1.1) * (2 + dice * 5); v.positionOS.xyz = q + Spin(p, axis, a); v.normalOS = Spin(v.normalOS, axis, a);
+                float home = v.spotY.x, loose = v.piece.x < .0005 && home < 1 ? 0 : smoothstep(-.6, -.2, home); // floors and the rock below a castle stay on the ground and sink away later, only what stands on them breaks apart
+                float t = max(0, _Ruin - dice * .5 - spot.y * .02); float3 away = normalize(float3(spot.x + .01, 1.5 + dice * 3, spot.z)) * (1.5 + dice * 3.5) * loose; float3 q = spot + away * t - float3(0, 8.5 * t * t, 0); q.y = max(q.y, lerp(home, -.2, loose) - smoothstep(2.6, 5, _Ruin) * 4);
+                float3 axis = normalize(float3(dice - .5, .2, frac(dice * 5) - .5)); float a = min(t, 1.1) * (2 + dice * 5) * loose; v.positionOS.xyz = q + Spin(p, axis, a); v.normalOS = Spin(v.normalOS, axis, a);
             }
         }
         float3 WorldPosition(float3 positionOS)

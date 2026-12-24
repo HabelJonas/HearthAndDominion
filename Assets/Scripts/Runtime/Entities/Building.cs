@@ -53,12 +53,22 @@ namespace HearthAndDominion
         }
         /// <summary>Builders found no way to this place a moment ago.</summary>
         [NonSerialized] public float CutOffUntil; public bool CutOff => Game.Clock < CutOffUntil;
-        public Transform Model => model; static MaterialPropertyBlock block; static readonly int BuiltId = Shader.PropertyToID("_Built"); [Unsaved] float landed;
+        public Transform Model => model; static MaterialPropertyBlock block; static readonly List<Renderer> parts = new(); static readonly int BuiltId = Shader.PropertyToID("_Built"), BegunId = Shader.PropertyToID("_Begun"); [Unsaved] float dusty; [Unsaved] Vector4 begun = Vector4.one * 1e-4f; // a quarter, half, three quarters of and a whole fall ago
+        /// <summary>How much of the building has been started. A little of it is there from the beginning.</summary>
+        float Begun => Mathf.Lerp(.03f, 1, Progress);
+        /// <summary>Nothing of it is on its way through the air any more.</summary>
+        public bool Settled => Complete || begun.w >= Begun;
         /// <summary>The building grows stone by stone and beam by beam, from the ground to the roof.</summary>
         void ShowProgress()
         {
-            if (!model) return; block ??= new MaterialPropertyBlock(); block.SetFloat(BuiltId, Mathf.Lerp(.03f, 1, Progress)); foreach (var r in model.GetComponentsInChildren<Renderer>()) r.SetPropertyBlock(Progress < 1 ? block : null);
-            if (Shown && Progress < 1 && Progress > landed) { landed = Progress + .035f; Game.Effects.Dust(transform.position + new Vector3(UnityEngine.Random.value - .5f, 0, UnityEngine.Random.value - .5f) * Info.Foot.x * 1.4f + Vector3.up * (height * Progress * .8f), .5f, 2, .9f); }
+            if (!model) return; Assemble();
+            if (Shown && Progress < 1 && Progress > dusty) { dusty = Progress + .035f; Game.Effects.Dust(transform.position + new Vector3(UnityEngine.Random.value - .5f, 0, UnityEngine.Random.value - .5f) * Info.Foot.x * 1.4f + Vector3.up * (height * Progress * .8f), .5f, 2, .9f); }
+        }
+        void Assemble() { block ??= new MaterialPropertyBlock(); block.Clear(); block.SetFloat(BuiltId, Begun); block.SetVector(BegunId, begun); model.GetComponentsInChildren(parts); foreach (var r in parts) r.SetPropertyBlock(Progress < 1 ? block : null); }
+        /// <summary>Every stone and beam takes a second to fall into its place, whether somebody goes on building or not.</summary>
+        void Land(float dt)
+        {
+            if (Settled || !model) return; float now = Begun, k = Mathf.Exp(-dt * 4); if (now - begun.w < .0005f) begun = Vector4.one * now; else for (int i = 0; i < 4; i++) begun[i] = Mathf.Lerp(i == 0 ? now : begun[i - 1], begun[i], k); Assemble();
         }
         /// <summary>One banner for each improvement, so everybody can see what a town has learned.</summary>
         public void ShowBanner()
@@ -109,7 +119,7 @@ namespace HearthAndDominion
                 case BuildingKind.FisherHut: Game.AddDeck(new Deck(this, Doorstep, transform.forward, 3.4f, 11, transform.position.y + .3f)); AddSource(ResourceKind.Food, Balance.FishRate, 1, "Fishing", "ToolRod", Stat.Fish, At(-.8f, 7), At(.8f, 8.6f), At(-.6f, 11.2f)); Source.transform.position = Doorstep; break;
             }
         }
-        public override void Restored() { landed = Progress; ShowAge(); opened = -1; ShowProgress(); Smoke(); ShowBanner(); DropFlames(); }
+        public override void Restored() { dusty = Progress; begun = Vector4.one * Begun; ShowAge(); opened = -1; ShowProgress(); Smoke(); ShowBanner(); DropFlames(); }
 
         void AddSource(ResourceKind kind, float rate, float radius, string verb, string tool, Stat? better, params Vector3[] spots)
         {
@@ -229,7 +239,7 @@ namespace HearthAndDominion
 
         void Update()
         {
-            if (Shown && IsWall) Move(Time.deltaTime); if (Shown && model) Flicker(Time.deltaTime);
+            Land(Time.deltaTime); if (Shown && IsWall) Move(Time.deltaTime); if (Shown && model) Flicker(Time.deltaTime);
             if (!bucket) return; if (Source.Workers > 0 && AnyAtWork()) crank += Time.deltaTime * .9f * Owner.WorkRate; bucket.localPosition = new Vector3(0, 1.55f + Mathf.Cos(crank * Mathf.PI) * .65f, 0); bucket.localRotation = Quaternion.Euler(0, crank * 40, 0);
         }
         bool AnyAtWork() { foreach (var e in Owner.Entities) if (e is Villager v && v.IsWorkingAt(Source)) return true; return false; }
