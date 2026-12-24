@@ -58,7 +58,7 @@ namespace HearthAndDominion
             if (fighters >= 8 && Rarely("battle cry", 12) && Play(Tongue(Game.LookOf(u)) + "-cry", Line.Voice, null, 1, 0) != null) { if (Busy(mouth, said)) mouth.Fade = .05f; return; } // many soldiers who are sent into a fight shout together
             Answer(u, Fights(pick) ? "fight" : e.Deed switch { Deed.Attack => e.Who is Animal ? "hunt" : "convert", Deed.Gather => JobOf(e), Deed.Work => e.Who is Building { Complete: true } ? "repair" : "build", Deed.Board => "board", Deed.Heal => "heal", Deed.Pray => "pray", Deed.Fetch => "relic", Deed.Man => "wall", Deed.Douse => "douse", Deed.Land => "land", _ => "move" }, e.Deed == Deed.Attack ? "fight" : "move", "select");
         }
-        static string JobOf(Errand e) => !e.Node ? "move" : e.Node.IsCarcass ? "food" : e.Node.Owner ? e.Node.Owner.Kind switch { BuildingKind.Farm => "farm", BuildingKind.Well => "water", _ => "fish" } : e.Kind.ToString().ToLowerInvariant();
+        static string JobOf(Errand e) => !e.Node ? "move" : e.Node.IsCarcass ? "food" : e.Node.Owner ? e.Node.Owner.Kind switch { BuildingKind.Farm => "farm", BuildingKind.Well => "water", BuildingKind.FisherHut => "fish", _ => "build" } : e.Kind.ToString().ToLowerInvariant();
 
         /// <summary>A few words, so that one hears how loud the voices are.</summary>
         public static void Sample() { var s = current; if (!s || Busy(s.crier, s.called)) return; var g = Game.Current; var civ = g && g.Players.Count > 0 ? g.Human.Civ.Kind : MatchSetup.Next.Human; s.crier = s.Play(Tongue(civ) + "-villager1-select", Line.Voice, null, 1, 0); s.called = s.crier?.Source.clip; }

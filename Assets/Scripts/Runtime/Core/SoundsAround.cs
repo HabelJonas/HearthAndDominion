@@ -20,7 +20,7 @@ namespace HearthAndDominion
             var y = g.Year; float snow = y.Snow, storm = g.World.Seasons ? g.World.Seasons.Storm : 0; bool white = snow > .5f;
             Keep("waves", 0, (shore * .24f + .02f * (1 - frost)) * Mathf.Lerp(.55f, 1, low), 0); Keep("wind", 0, (.055f + .11f * (1 - low) + .09f * height) * (1 + .5f * snow), 0); if (storm > .02f) Keep("blizzard", 0, storm * (.1f + .05f * (1 - low) + .08f * height), 0); if (y.Ice > 0) Icy(g, y);
             if (woods > .1f && low > .2f && snow < .2f && Due("bird", 6, 19 - woods * 6)) At("bird", ear + Scatter(view * .5f), woods * low * .7f); if (view < 170 && Due("crow", 4, 13) && g.Crows.Around(ear, view, out var crow) > 0) At("crow", crow, .9f); if (woods > .3f && Due("far howl", white ? 30 : 70, white ? 80 : 190)) At("howl", ear + Scatter(view), .3f); if (shore > .2f && Due("gull", 7, 22)) At("gull", ear + Scatter(view * .5f), shore); if (Due("gust", white ? 5 : 9, white ? 15 : 26)) At("gust", ear + Scatter(view * .3f), .5f + .5f * height);
-            Moving(g); Living(g); Working(g, low);
+            Moving(g); Living(g); Trades(g); Working(g, low);
         }
         /// <summary>Ice sings while it grows and whenever the wind bends it. In the end it cracks from one shore to the other.</summary>
         void Icy(Game g, Year y)
@@ -59,6 +59,13 @@ namespace HearthAndDominion
             if (Due("horse", 7, 18)) { var idle = Who(g, u => u.Class == UnitClass.Cavalry && !u.IsMoving, .8f); if (idle.Count > 0) At(Random.value < .7f ? "snort" : "whinny", Any(idle).transform.position, .7f); }
             bool white = g.Year.Snow > .5f; if (Due("farm", white ? 18 : 5, white ? 45 : 14)) { Building farm = null; float bd = 90; foreach (var p in g.Players) foreach (var e in p.Entities) if (e is Building { Kind: BuildingKind.Farm, Complete: true, Shown: true } b && Game.Flat(b.transform.position, ear) is var d && d < bd) { bd = d; farm = b; } if (farm) At(!white && Random.value < .65f ? "hen" : "cow", farm.transform.position, white ? .55f : 1); }
         }
+        /// <summary>Sheep at the weavers, and song and laughter from every tavern that has something to pour.</summary>
+        void Trades(Game g)
+        {
+            if (!g.Setup.Goods || view > 150) return; if (Due("sheep", 6, 17) && Closest(g, BuildingKind.Weaver, 80) is { } fold) At("baa", fold.transform.position, .9f);
+            if (Due("tavern", 4.5f, 8) && Closest(g, BuildingKind.Tavern, 75) is { } inn && !inn.Burning && inn.Owner.Served(ResourceKind.Drink) > 0) At("tavern", inn.transform.position, .55f + .45f * Mathf.InverseLerp(Balance.Anger, Balance.Joy, inn.Owner.Spirits));
+        }
+        Building Closest(Game g, BuildingKind kind, float far) { Building best = null; foreach (var p in g.Players) foreach (var e in p.Entities) if (e is Building { Complete: true, Shown: true } b && b.Kind == kind && Game.Flat(b.transform.position, ear) is var d && d < far) { far = d; best = b; } return best; }
         static string CallOf(Animal a) => a.Animal_ switch { AnimalKind.Deer => "bleat", AnimalKind.Boar => "grunt", _ => a.IsMoving || Random.value < .6f ? "growl" : "howl" };
         /// <summary>Hearth fires and burning houses, priests, and the smithy and the workshops while they make something.</summary>
         void Working(Game g, float low)

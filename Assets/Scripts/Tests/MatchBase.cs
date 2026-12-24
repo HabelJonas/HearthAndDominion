@@ -16,6 +16,8 @@ namespace HearthAndDominion.Tests
         protected Game game; protected Player Me => game.Human; protected Player Foe => game.Players[1];
         /// <summary>Set this before the match is loaded, for tests that need winters.</summary>
         protected bool winters;
+        /// <summary>The same for goods and mood.</summary>
+        protected bool goods;
         protected static readonly CivKind[] Civs = { CivKind.Germans, CivKind.Greeks };
 
         [SetUp] public void HoldStart() => SceneManager.sceneLoaded += Hold;
@@ -26,7 +28,7 @@ namespace HearthAndDominion.Tests
         protected IEnumerator Load(int seed, bool computers = false, CivKind me = CivKind.Germans, CivKind foe = CivKind.Greeks, Difficulty level = Difficulty.Normal)
         {
             yield return SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); game.AutoStart = false; Assert.IsFalse(game.Running, "the game waits for the menu");
-            game.Begin(new MatchSetup { Seed = seed, Human = me, Rival = foe, Difficulty = level, ComputerControlsHuman = computers, Winters = winters }); game.enabled = false; if (!computers) game.Computers.Clear(); yield return null;
+            game.Begin(new MatchSetup { Seed = seed, Human = me, Rival = foe, Difficulty = level, ComputerControlsHuman = computers, Winters = winters, Goods = goods }); game.enabled = false; if (!computers) game.Computers.Clear(); yield return null;
         }
 
         protected bool Run(float seconds, System.Func<bool> until = null) { for (float t = 0; t < seconds; t += .1f) { game.Tick(.1f); if (until != null && until()) return true; } return until == null; }

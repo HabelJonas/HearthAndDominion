@@ -8,7 +8,7 @@ namespace HearthAndDominion
     /// <summary>A people with its own look, troops, landmarks and blessings. A new civilization is a new entry here plus its models.</summary>
     public sealed class Civilization
     {
-        public CivKind Kind; public string Name, Prefix, Motto; public string[] Strengths; public Perk[] Perks; public BuildingKind[] Landmarks; public Blessing[] Blessings; public PatronInfo[] Patrons; public Dictionary<UnitKind, UnitInfo> Units; public Dictionary<BuildingKind, string> Names = new();
+        public CivKind Kind; public string Name, Prefix, Motto, Drink; public string[] Strengths; public Perk[] Perks; public BuildingKind[] Landmarks; public Blessing[] Blessings; public PatronInfo[] Patrons; public Dictionary<UnitKind, UnitInfo> Units; public Dictionary<BuildingKind, string> Names = new(), Texts = new();
         public UnitInfo this[UnitKind k] => Units[k];
         /// <summary>Champions join where they belong: knights on foot in the barracks, riders in the stable. Beasts answer to the temple.</summary>
         public IEnumerable<UnitKind> TrainsAt(BuildingKind k)
@@ -17,6 +17,7 @@ namespace HearthAndDominion
             if (k == (Units[UnitKind.Champion].Class == UnitClass.Cavalry ? BuildingKind.Stable : BuildingKind.Barracks)) yield return UnitKind.Champion; if (k == BuildingKind.Castle) yield return UnitKind.Champion; if (k == BuildingKind.Temple) yield return UnitKind.Beast;
         }
         public string NameOf(BuildingKind k) => Names.TryGetValue(k, out var n) ? n : Balance.Buildings[k].Name;
+        public string TextOf(BuildingKind k) => Texts.TryGetValue(k, out var t) ? t : Balance.Buildings[k].Description;
 
         static UnitInfo Villager() => new() { Name = "Villager", Description = "Gathers resources, builds and repairs.", Class = UnitClass.Civilian, Cost = new(food: 30, water: 15), Seconds = 8, Health = 45, Attack = 3, Speed = 6.5f, Looks = 6 };
         static UnitInfo Hunter() => new() { Name = "Hunter", Description = "Hunts deer, boar and wolves with a bow and brings the meat home. Can defend against attackers.", Class = UnitClass.Civilian, Cost = new(20, 35, 10), Seconds = 10, Health = 55, Attack = 7, Interval = 1.7f, Range = 20, Speed = 7, Weapon = "Bow", BonusAgainst = UnitClass.Animal, Bonus = 2.4f };
@@ -35,7 +36,7 @@ namespace HearthAndDominion
 
         public static readonly Civilization Germans = Finish(new()
         {
-            Kind = CivKind.Germans, Name = "Germans", Prefix = "German", Motto = "Iron, stone and faith",
+            Kind = CivKind.Germans, Name = "Germans", Prefix = "German", Motto = "Iron, stone and faith", Drink = "ale",
             Strengths = new[] { "Foot soldiers get 1 more armor", "Stone and gold are mined 20% faster", "Buildings hold out 15% longer", "Order Knights and the Lindworm" },
             Perks = new[] { new Perk(Stat.InfantryArmor, 1), new Perk(Stat.Stone, 1.2f), new Perk(Stat.BuildingHealth, 1.15f) },
             Landmarks = new[] { BuildingKind.Palatinate, BuildingKind.Corvey, BuildingKind.Marksburg, BuildingKind.Kontor, BuildingKind.Armoury, BuildingKind.CologneCathedral, BuildingKind.AachenCathedral, BuildingKind.SwanCastle },
@@ -59,11 +60,12 @@ namespace HearthAndDominion
 
         public static readonly Civilization Greeks = Finish(new()
         {
-            Kind = CivKind.Greeks, Name = "Greeks", Prefix = "Greek", Motto = "Sea, marble and gods",
+            Kind = CivKind.Greeks, Name = "Greeks", Prefix = "Greek", Motto = "Sea, marble and gods", Drink = "wine",
             Strengths = new[] { "Ships cost 20% less and sail 15% faster", "Villagers build 30% faster", "30% more faith", "Companion Cavalry and the Minotaur" },
             Perks = new[] { new Perk(Stat.ShipCost, .8f), new Perk(Stat.ShipSpeed, 1.15f), new Perk(Stat.Build, 1.3f), new Perk(Stat.Faith, 1.3f) },
             Landmarks = new[] { BuildingKind.Agora, BuildingKind.Delphi, BuildingKind.LionGate, BuildingKind.Pharos, BuildingKind.Theatre, BuildingKind.Parthenon, BuildingKind.Colossus, BuildingKind.ZeusOlympia },
-            Patrons = Helpers("Athena", "Asclepius", "Ares"), Blessings = new[] { Blessing.Gift, Blessing.Thunder, Blessing.Storm, Blessing.Persephone }, Names = { [BuildingKind.FireTower] = "Greek Fire Tower", [BuildingKind.Castle] = "Akropolis", [BuildingKind.Gate] = "Propylon" },
+            Patrons = Helpers("Athena", "Asclepius", "Ares"), Blessings = new[] { Blessing.Gift, Blessing.Thunder, Blessing.Storm, Blessing.Persephone }, Names = { [BuildingKind.FireTower] = "Greek Fire Tower", [BuildingKind.Castle] = "Akropolis", [BuildingKind.Gate] = "Propylon", [BuildingKind.Brewery] = "Winery", [BuildingKind.Tavern] = "Wine House" },
+            Texts = { [BuildingKind.Brewery] = "Up to 3 villagers tread the grapes of the garden and make wine, mixed with water. It lifts the mood of all who live close to a wine house.", [BuildingKind.Tavern] = "Serves wine to everyone who lives in the houses around it. Without a wine house nobody gets any." },
             Units = new()
             {
                 [UnitKind.Villager] = Villager(), [UnitKind.Hunter] = Hunter(),

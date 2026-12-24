@@ -27,6 +27,8 @@ namespace HearthAndDominion
             ["alarmgermans"] = (1.19f, 1, 1, 6, 0), ["alarmgreeks"] = (1.12f, 1, 1, 6, 0), ["firebellgermans"] = (1, 1, 1, 6, 0), ["firebellgreeks"] = (.95f, 1, 1, 6, 0), ["agegermans"] = (1.33f, 1, 1, 3, 0), ["agegreeks"] = (1.33f, 1, 1, 3, 0), ["patrongermans"] = (.95f, 1, 1, 3, 0), ["patrongreeks"] = (.95f, 1, 1, 3, 0), ["victory"] = (1.41f, 1, 1, 3, 0), ["defeat"] = (1.41f, 1, 1, 3, 0),
             ["icesong"] = (.55f, 1.6f, 2, 1, .1f), ["icecrack"] = (.75f, 1.5f, 3, .15f, .08f), ["icebreak"] = (1.2f, 3, 1, 5, 0), ["drown"] = (.75f, 1.2f, 4, .07f, .08f), ["snowmarch"] = (.5f, 1, 2, .5f, .04f),
             ["spring"] = (.75f, 1, 1, 5, 0), ["autumn"] = (.75f, 1, 1, 5, 0), ["winter"] = (.84f, 1, 1, 5, 0), ["greatwinter"] = (1.33f, 1, 1, 5, 0), ["fadingfire"] = (1, 1, 1, 5, 0), ["martinssummer"] = (.89f, 9, 1, 1, 0), ["persephone"] = (.89f, 9, 1, 1, 0),
+            ["bake"] = (.42f, .8f, 3, .3f, .06f), ["knead"] = (.36f, .7f, 3, .12f, .08f), ["stir"] = (.36f, .7f, 3, .25f, .07f), ["tread"] = (.38f, .8f, 3, .12f, .08f), ["weave"] = (.38f, .8f, 3, .2f, .05f), ["shear"] = (.34f, .7f, 2, .2f, .07f), ["storebread"] = (.38f, .8f, 2, .2f, .07f), ["storeale"] = (.42f, .8f, 2, .2f, .06f), ["storecloth"] = (.36f, .8f, 2, .2f, .06f),
+            ["baa"] = (.34f, .8f, 1, 5, .06f), ["tavern"] = (.36f, .8f, 1, 3, 0), ["merry"] = (.84f, 1, 1, 6, 0), ["sullen"] = (.84f, 1, 1, 6, 0),
             ["waves"] = (1, 1, 1, 0, 0), ["wind"] = (1, 1, 1, 0, 0), ["blizzard"] = (1, 1, 1, 0, 0), ["fire"] = (1, 1, 4, 0, 0)
         };
         /// <summary>Buildings keep their exact pitch: their horns, bells and harps are in tune with the music.</summary>

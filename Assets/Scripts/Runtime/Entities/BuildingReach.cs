@@ -4,7 +4,7 @@ using UnityEngine;
 namespace HearthAndDominion
 {
     /// <summary>What an area around a building means.</summary>
-    public enum Zone { Arrows, Weapon, Healing, Repairs, Trees, Water, Hunting, Sight }
+    public enum Zone { Arrows, Weapon, Healing, Repairs, Trees, Water, Hunting, Sight, Tavern }
 
     /// <summary>How far something reaches. Near: closer than that it cannot shoot. Walls: measured from the walls of the building, not from its middle.</summary>
     public readonly struct Area
@@ -12,7 +12,7 @@ namespace HearthAndDominion
         public readonly Zone Zone; public readonly float Far, Near; public readonly bool Walls;
         public Area(Zone zone, float far, float near = 0, bool walls = false) { Zone = zone; Far = far; Near = near; Walls = walls; }
         /// <summary>A few words for the panel. Weapons and arrows have their own line there.</summary>
-        public string Text => Zone switch { Zone.Healing => $"Heals people within {Far:0} m", Zone.Repairs => $"Repairs siege weapons within {Far:0} m", Zone.Trees => $"Plants within {Far:0} m", Zone.Hunting => $"Hunters look within {Far:0} m", Zone.Sight => $"Sees {Far:0} m far", _ => null };
+        public string Text => Zone switch { Zone.Healing => $"Heals people within {Far:0} m", Zone.Repairs => $"Repairs siege weapons within {Far:0} m", Zone.Trees => $"Plants within {Far:0} m", Zone.Hunting => $"Hunters look within {Far:0} m", Zone.Sight => $"Sees {Far:0} m far", Zone.Tavern => $"Serves houses within {Far:0} m", _ => null };
     }
 
     public sealed partial class Building
@@ -28,7 +28,7 @@ namespace HearthAndDominion
         {
             var i = Balance.Buildings[kind]; into.Clear(); if (i.Arm is { } a) into.Add(new Area(Zone.Weapon, a.Range, a.Near)); else if (ArrowsOf(kind, p) > 0) into.Add(new Area(Zone.Arrows, ArrowReach(kind), walls: true));
             else if (b && b.Guards.Count > 0) { float far = 0; foreach (var g in b.Guards) if (g.Here() && g.OnTop) far = Mathf.Max(far, g.Reach); if (far > 6) into.Add(new Area(Zone.Arrows, far, walls: true)); } // the archers on a wall
-            if (i.HealRadius > 0) into.Add(new Area(kind == BuildingKind.SiegeWorkshop ? Zone.Repairs : Zone.Healing, i.HealRadius, walls: true)); if (kind == BuildingKind.ForesterLodge) into.Add(new Area(Zone.Trees, TreeRange)); if (kind == BuildingKind.Well) into.Add(new Area(Zone.Water, Game.WellArea(p)));
+            if (i.HealRadius > 0) into.Add(new Area(kind == BuildingKind.SiegeWorkshop ? Zone.Repairs : Zone.Healing, i.HealRadius, walls: true)); if (kind == BuildingKind.ForesterLodge) into.Add(new Area(Zone.Trees, TreeRange)); if (kind == BuildingKind.Well) into.Add(new Area(Zone.Water, Game.WellArea(p))); if (i.Serves > 0) into.Add(new Area(Zone.Tavern, p.TavernReach));
             if (kind == BuildingKind.HunterLodge) into.Add(new Area(Zone.Hunting, Balance.PreyRange)); if (kind == BuildingKind.Lookout || i.Sight > 150) into.Add(new Area(Zone.Sight, i.Sight * (kind == BuildingKind.Lookout ? p.Of(Stat.LookoutSight) : 1)));
         }
     }

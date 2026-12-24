@@ -58,7 +58,9 @@ namespace HearthAndDominion
         public bool IcedIn(Building harbour) => Map.Nav.Holds(harbour.transform.position + harbour.transform.forward * 20);
 
         /// <summary>What only makes sense with winters is not offered in a match without them.</summary>
-        public bool Offers(Upgrade u) => Setup.Winters || u != Upgrade.TiledStoves;
+        public bool Offers(Upgrade u) => (Setup.Winters || u != Upgrade.TiledStoves) && Offers(Balance.Upgrades[u].At);
+        /// <summary>Workshops and taverns belong to matches with goods.</summary>
+        public bool Offers(BuildingKind k) => Setup.Goods || !Balance.ForGoods(k);
         /// <summary>What a blessing costs this people now. Mild days cost twice as much every time.</summary>
         public float FaithFor(Player p, Blessing b) { var i = Balance.Blessings[b]; return i.Winter ? i.Faith * Mathf.Pow(2, Mathf.Min(p.Pleas, 20)) : i.Faith; }
         public IEnumerable<Blessing> BlessingsOf(Player p) => p.Civ.Blessings.Where(b => Setup.Winters || !Balance.Blessings[b].Winter);

@@ -25,6 +25,8 @@ namespace HearthAndDominion
         /// <summary>The left hand is on the tool too, at this place of the tool.</summary>
         public Pose Both(float x, float y, float z) { Grip = new(x, y, z); Two = 1; return this; }
         public Pose Feet(float lx, float lz, float rx, float rz, float toeL = 0, float toeR = 0) { FootL = new(lx, .11f + Mathf.Max(0, toeL) * .0022f, lz); FootR = new(rx, .11f + Mathf.Max(0, toeR) * .0022f, rz); ToeL = toeL; ToeR = toeR; return this; }
+        /// <summary>Lifts the feet off the ground, by so many metres each.</summary>
+        public Pose Lift(float left, float right) { FootL.y += left; FootR.y += right; return this; }
         public Pose Guard(float pitch, float yaw, float roll = 0) { Shield = Quaternion.Euler(pitch, yaw, roll); return this; }
         public Pose Pull(float k) { Draw = k; return this; }
 

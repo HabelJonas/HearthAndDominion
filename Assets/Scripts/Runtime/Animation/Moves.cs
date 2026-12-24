@@ -124,6 +124,32 @@ namespace HearthAndDominion
             (0, Soft, Kneel.Bend(28, 6).Look(44).R(.2f, .5f, .28f).Hold(-.1f, -.5f, .85f, 0, -.85f, -.5f).L(-.14f, .38f, .56f)), (.3f, In, Kneel.Bend(33, -8).Look(46).R(.02f, .32f, .6f).Hold(-.3f, -.6f, .74f, 0, -.8f, -.6f).L(-.18f, .36f, .54f)), (.5f, Out, Kneel.Bend(27, 10).Look(44).R(.26f, .42f, .34f).Hold(-.5f, -.4f, .76f, 0, -.9f, -.4f).L(-.2f, .42f, .46f)),
             (.8f, In, Kneel.Bend(34, -10).Look(48).R(-.04f, .3f, .5f).Hold(-.6f, -.5f, .6f, 0, -.8f, -.6f).L(-.22f, .4f, .5f)), (1, Soft, Kneel.Bend(28, 6).Look(44).R(.2f, .5f, .28f).Hold(-.1f, -.5f, .85f, 0, -.85f, -.5f).L(-.14f, .38f, .56f)));
 
+        // ---------- workshops ----------
+        /// <summary>The loaf goes deep into the oven on a long board, and the board comes back empty.</summary>
+        public static readonly Clip Bake = Loop(3.4f, H(.34f),
+            (0, Soft, Firm.At(0, -.05f, -.05f).Hips(0, 16).Bend(6, 18).Look(6, -10).R(.34f, 1, -.02f).Hold(-.1f, .06f, 1, 0, 1, 0).Both(0, .62f, 0)), (.2f, Soft, Firm.At(0, -.06f, -.09f).Hips(0, 20).Bend(4, 24).Look(4, -14).R(.38f, 1.02f, -.16f).Hold(-.12f, .05f, 1, 0, 1, 0).Both(0, .62f, 0)),
+            (.34f, In, Firm.At(0, -.12f, .14f).Hips(8, -8).Bend(20, -18).Look(8).R(.14f, 1.02f, .5f).Hold(-.03f, .03f, 1, 0, 1, 0).Both(0, .5f, 0)), (.42f, Out, Firm.At(0, -.12f, .15f).Hips(8, -8).Bend(21, -18).Look(8).R(.14f, 1.07f, .48f).Hold(-.03f, -.02f, 1, 0, 1, 0).Both(0, .5f, 0)),
+            (.6f, Soft, Firm.At(0, -.05f, -.07f).Hips(0, 16).Bend(5, 20).Look(6, -8).R(.36f, 1, -.1f).Hold(-.1f, .1f, 1, 0, 1, 0).Both(0, .62f, 0)), (.8f, Soft, Firm.At(0, -.05f, -.02f).Hips(0, 34).Bend(12, 30).Look(16, 6).R(.4f, .92f, .04f).Hold(.42f, -.12f, .9f, 0, 1, 0).Both(0, .58f, 0)), (1, Soft, Firm.At(0, -.05f, -.05f).Hips(0, 16).Bend(6, 18).Look(6, -10).R(.34f, 1, -.02f).Hold(-.1f, .06f, 1, 0, 1, 0).Both(0, .62f, 0)));
+        /// <summary>The heels of both hands push into the dough, fold it, and push again.</summary>
+        public static readonly Clip Knead = Loop(1.5f, H(.24f, .74f),
+            (0, Soft, Firm.At(0, -.04f, -.02f).Bend(14, 6).Look(26).R(.18f, 1.06f, .42f).L(-.16f, 1.04f, .44f)), (.24f, In, Firm.At(.02f, -.09f, .06f).Hips(5, 0).Bend(27, 8).Look(30).R(.11f, .97f, .6f).L(-.07f, .97f, .57f)), (.48f, Soft, Firm.At(0, -.04f, -.02f).Bend(15, -5).Look(26).R(.2f, 1.1f, .4f).L(-.2f, 1.1f, .4f)),
+            (.74f, In, Firm.At(-.02f, -.09f, .06f).Hips(5, 0).Bend(27, -8).Look(30).R(.06f, .97f, .57f).L(-.12f, .97f, .6f)), (1, Soft, Firm.At(0, -.04f, -.02f).Bend(14, 6).Look(26).R(.18f, 1.06f, .42f).L(-.16f, 1.04f, .44f)));
+        static Pose Paddle(float x, float z, float lean, float turn) => Firm.At(x * .1f, -.05f, z * .08f).Hips(2, turn * .4f).Bend(12 + lean, turn).Look(24).R(.12f + x * .16f, 1.5f, .42f + z * .13f).Hold(-x * .3f, -.92f, .3f - z * .24f, 0, .3f, .92f).Both(0, .46f, 0);
+        /// <summary>Both hands lead the paddle round and round.</summary>
+        public static readonly Clip Stir = Loop(2.6f, H(.3f, .8f), (0, Even, Paddle(1, 0, 2, 12)), (.14f, Even, Paddle(.7f, .7f, 5, 7)), (.27f, Even, Paddle(0, 1, 8, 0)), (.4f, Even, Paddle(-.7f, .7f, 6, -8)), (.52f, Even, Paddle(-1, 0, 3, -12)), (.64f, Even, Paddle(-.7f, -.7f, -1, -7)), (.76f, Even, Paddle(0, -1, -3, 2)), (.88f, Even, Paddle(.7f, -.7f, -1, 8)), (1, Even, Paddle(1, 0, 2, 12)));
+        static readonly Pose Merry = S.Feet(-.14f, .02f, .14f, .02f).Elbows(.9f, -.2f, -.4f);
+        /// <summary>One foot after the other goes down into the grapes.</summary>
+        public static readonly Clip Tread = Loop(1.25f, H(.24f, .74f),
+            (0, Soft, Merry.At(-.06f, -.03f, 0).Hips(0, 6, 3).Bend(4, -6, -4).Look(12, 6).Lift(0, .3f).R(.46f, 1.06f, .16f).L(-.44f, 1.14f, .18f)), (.24f, In, Merry.At(0, -.1f, .02f).Hips(3, 0).Bend(8, 0).Look(18).R(.45f, 1, .18f).L(-.45f, 1, .18f)), (.5f, Soft, Merry.At(.06f, -.03f, 0).Hips(0, -6, -3).Bend(4, 6, 4).Look(12, -6).Lift(.3f, 0).R(.44f, 1.14f, .18f).L(-.46f, 1.06f, .16f)),
+            (.74f, In, Merry.At(0, -.1f, .02f).Hips(3, 0).Bend(8, 0).Look(18).R(.45f, 1, .18f).L(-.45f, 1, .18f)), (1, Soft, Merry.At(-.06f, -.03f, 0).Hips(0, 6, 3).Bend(4, -6, -4).Look(12, 6).Lift(0, .3f).R(.46f, 1.06f, .16f).L(-.44f, 1.14f, .18f)));
+        /// <summary>The shuttle goes from one hand to the other and back, and after every time the thread is beaten up.</summary>
+        public static readonly Clip Weave = Loop(3, H(.36f, .86f),
+            (0, Soft, Firm.Bend(3, 14).Look(4, 8).R(.44f, 1.28f, .42f).L(-.3f, 1.22f, .44f)), (.18f, Soft, Firm.Bend(4, -10).Look(4, -10).R(.02f, 1.34f, .58f).L(-.36f, 1.28f, .46f)), (.28f, Soft, Firm.At(0, -.05f, 0).Bend(8, -4).Look(8).R(.2f, 1.2f, .5f).L(-.22f, 1.2f, .5f)), (.36f, In, Firm.At(0, 0, .03f).Bend(-3, 0).Look(-6).R(.2f, 1.6f, .52f).L(-.22f, 1.6f, .52f)),
+            (.5f, Soft, Firm.Bend(3, -14).Look(4, -8).R(.3f, 1.22f, .44f).L(-.44f, 1.28f, .42f)), (.68f, Soft, Firm.Bend(4, 10).Look(4, 10).R(.36f, 1.28f, .46f).L(-.02f, 1.34f, .58f)), (.78f, Soft, Firm.At(0, -.05f, 0).Bend(8, 4).Look(8).R(.22f, 1.2f, .5f).L(-.2f, 1.2f, .5f)), (.86f, In, Firm.At(0, 0, .03f).Bend(-3, 0).Look(-6).R(.22f, 1.6f, .52f).L(-.2f, 1.6f, .52f)), (1, Soft, Firm.Bend(3, 14).Look(4, 8).R(.44f, 1.28f, .42f).L(-.3f, 1.22f, .44f)));
+        /// <summary>On one knee beside the sheep: one hand holds it, the other one cuts along its side.</summary>
+        public static readonly Clip Shear = Loop(1.5f, H(.3f, .62f),
+            (0, Soft, Kneel.Bend(16, 8).Look(30).R(.3f, .86f, .3f).Hold(-.4f, -.1f, .9f, 0, 1, 0).L(-.2f, .96f, .5f)), (.3f, Soft, Kneel.Bend(20, -2).Look(32).R(.12f, .8f, .5f).Hold(-.5f, -.2f, .85f, 0, 1, 0).L(-.2f, .96f, .5f)), (.45f, Soft, Kneel.Bend(17, 4).Look(31).R(.24f, .72f, .38f).Hold(-.4f, -.1f, .9f, 0, 1, 0).L(-.22f, .95f, .5f)), (.62f, Soft, Kneel.Bend(22, -4).Look(34).R(.08f, .66f, .52f).Hold(-.5f, -.2f, .85f, 0, 1, 0).L(-.22f, .95f, .5f)), (1, Soft, Kneel.Bend(16, 8).Look(30).R(.3f, .86f, .3f).Hold(-.4f, -.1f, .9f, 0, 1, 0).L(-.2f, .96f, .5f)));
+
         // ---------- fire ----------
         static readonly Pose Hasty = S.Feet(-.2f, .3f, .22f, -.2f, 0, 14);
         /// <summary>The bucket goes over the rim, dips into the water and comes up full.</summary>

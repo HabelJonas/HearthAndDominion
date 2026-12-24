@@ -43,6 +43,8 @@ namespace HearthAndDominion
 
         // ---------- selection ----------
         public void Select(params Entity[] entities) { Selection.Clear(); Selection.AddRange(entities.Where(e => e.Here())); SelectedNode = null; StopAiming(); RefreshRings(); }
+        /// <summary>Whoever is gone is no longer selected. The display asks for this as well, because nothing says which of the two comes first in a picture.</summary>
+        public void Tidy() { if (Selection.RemoveAll(e => !e.Here()) > 0) RefreshRings(); }
         public void Select(ResourceNode node) { Selection.Clear(); SelectedNode = node; StopAiming(); RefreshRings(); }
         public T Single<T>() where T : Entity => Selection.Count == 1 && Selection[0] is T t && t.Owner == Game.Human ? t : null;
         public IEnumerable<T> Own<T>() where T : Entity => Selection.OfType<T>().Where(e => e.Here() && e.Owner == Game.Human);
@@ -330,7 +332,7 @@ namespace HearthAndDominion
         void Update()
         {
             if (!Game.Running) return;
-            if (Selection.RemoveAll(e => !e.Here()) > 0) RefreshRings(); UpdateMarks();
+            Tidy(); UpdateMarks();
             var m = Mouse.current; var k = Keyboard.current; if (m == null || k == null) return;
             if (k.escapeKey.wasPressedThisFrame) { if (Hud.Blocking) Hud.ToggleMenu(); else if (Placing != null) StopPlacing(); else if (Aiming != Aim.None) StopAiming(); else if (Selection.Count > 0 || SelectedNode) Select(); else Hud.ToggleMenu(); }
             if (Hud.Blocking) { pressed = false; DragBox = null; return; }

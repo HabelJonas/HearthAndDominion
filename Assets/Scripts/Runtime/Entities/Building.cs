@@ -45,11 +45,11 @@ namespace HearthAndDominion
         {
             string wanted = ModelOf(Kind, Owner.Civ, Owner.Age) + Variant; if (wanted == shape) return; bool first = shape == null; shape = wanted; if (model) { if (Application.isPlaying) Destroy(model.gameObject); else DestroyImmediate(model.gameObject); }
             model = Game.Assets.Spawn(wanted, Visual, Owner).transform; var points = ModelPoints.All[wanted]; height = Mathf.Min(points.Height * .8f, 24); if (Info.Closes) { height = Mathf.Min(points.Height, Info.Part == WallPart.Gate ? 11 : 8); model.localScale = new Vector3(Length / (Info.Foot.x * 2), 1, 1); } ShowDoors(); ShowProgress(); if (!first && Shown) Game.Effects.Burst(transform.position + Vector3.up * 4, new Color(.95f, .9f, .8f), 26, 9);
-            foreach (var p in GetComponentsInChildren<Puffs>(true)) Destroy(p.gameObject); smokes = false; Smoke(); if (!first) DropFlames();
+            foreach (var p in GetComponentsInChildren<Puffs>(true)) Destroy(p.gameObject); smokes = Kind == BuildingKind.Weaver && smokes; Smoke(); if (!first) DropFlames();
         }
         void Smoke()
         {
-            if (smokes || !Complete || Kind is not (BuildingKind.Hearth or BuildingKind.Smithy or BuildingKind.Barracks)) return; smokes = true; foreach (var at in ModelPoints.All[shape].Smoke) Puffs.Smoke(Visual, at, Kind == BuildingKind.Hearth ? .8f : .55f);
+            if (!smokes && Complete && Kind == BuildingKind.Weaver && Application.isPlaying) { smokes = true; Flock.Graze(Visual, Game.Assets); } if (smokes || !Complete || Kind is not (BuildingKind.Hearth or BuildingKind.Smithy or BuildingKind.Barracks or BuildingKind.Bakery or BuildingKind.Brewery or BuildingKind.Tavern)) return; smokes = true; foreach (var at in ModelPoints.All[shape].Smoke) Puffs.Smoke(Visual, at, Kind == BuildingKind.Hearth ? .8f : .55f);
         }
         /// <summary>Builders found no way to this place a moment ago.</summary>
         [NonSerialized] public float CutOffUntil; public bool CutOff => Game.Clock < CutOffUntil;
@@ -123,6 +123,7 @@ namespace HearthAndDominion
                 case BuildingKind.Well: AddSource(ResourceKind.Water, Balance.GatherRate(ResourceKind.Water), 2.6f, "Drawing water", null, null, At(1.75f, 1.75f), At(-1.75f, 1.75f), At(1.75f, -1.75f), At(-1.75f, -1.75f)); bucket = Game.Assets.Spawn("WellBucket", Visual).transform; bucket.localPosition = new Vector3(0, 2.2f, 0); break;
                 case BuildingKind.Farm: AddSource(ResourceKind.Food, Balance.FarmRate, 4.5f, "Farming", null, Stat.Farm, At(3.4f, 4.9f), At(-3.4f, 2.1f), At(3.4f, -.7f), At(3f, -3.5f)); Field = gameObject.AddComponent<Field>(); Field.Setup(this, Game.Assets); break;
                 case BuildingKind.FisherHut: Game.AddDeck(new Deck(this, Doorstep, transform.forward, 3.4f, 11, transform.position.y + .3f)); AddSource(ResourceKind.Food, Balance.FishRate, 1, "Fishing", "ToolRod", Stat.Fish, At(-.8f, 7), At(.8f, 8.6f), At(-.6f, 11.2f)); Source.transform.position = Doorstep; break;
+                case BuildingKind.Bakery: AddShop("Baking bread", Stat.Baking); break; case BuildingKind.Brewery: AddShop(Owner.Civ.Kind == CivKind.Germans ? "Brewing ale" : "Making wine", Stat.Brewing); break; case BuildingKind.Weaver: AddShop("Making cloth", Stat.Weaving); break;
             }
         }
         public override void Restored() { dusty = Progress; begun = Vector4.one * Begun; ShowAge(); opened = -1; ShowProgress(); Smoke(); ShowBanner(); DropFlames(); }
@@ -131,10 +132,18 @@ namespace HearthAndDominion
         {
             Source = new GameObject("Source").AddComponent<ResourceNode>(); Source.transform.SetParent(transform, false); for (int i = 0; i < spots.Length; i++) spots[i] = transform.TransformPoint(spots[i]); Source.SetupWorkplace(Game, this, kind, rate, radius, verb, tool, better, spots);
         }
+        /// <summary>A workshop. Where people stand in its yard, and what they look at there, belongs to the model.</summary>
+        void AddShop(string verb, Stat better)
+        {
+            var kind = Info.Makes.Value; var places = ShopPlaces.All[ModelOf(Kind, Owner.Civ, Owner.Age)]; views = places.Select(p => transform.TransformPoint(p.view)).ToArray(); AddSource(kind, Balance.MakingRate(kind), 4, verb, null, better, places.Select(p => p.stand).ToArray());
+        }
+        [Unsaved] Vector3[] views;
+        /// <summary>The way someone at work in a yard looks: at the oven, the vat or the loom before them.</summary>
+        Vector3 ViewFrom(Vector3 at) { int best = 0; float bd = float.MaxValue; for (int i = 0; i < views.Length; i++) { float d = Game.Flat(Source.PlaceAt(i), at); if (d < bd) { bd = d; best = i; } } return views[best]; }
         static readonly List<Vector3> way = new();
         /// <summary>The way from outside to a work spot, around the walls.</summary>
         public void WayIn(Vector3 from, Vector3 spot, Action<Vector3> add) { way.Clear(); if (Kind == BuildingKind.FisherHut) { Foot.Around(from, Doorstep, way); way.Add(spot); } else Foot.Around(from, spot, way); foreach (var p in way) add(p); }
-        public Vector3 WorkView(Vector3 at, float lean) => Kind == BuildingKind.FisherHut ? at + transform.right * (transform.InverseTransformPoint(at).x < 0 ? -1 : 1) + transform.forward * (lean * .5f) : transform.position;
+        public Vector3 WorkView(Vector3 at, float lean) => views != null ? ViewFrom(at) : Kind == BuildingKind.FisherHut ? at + transform.right * (transform.InverseTransformPoint(at).x < 0 ? -1 : 1) + transform.forward * (lean * .5f) : transform.position;
 
         // ---------- improvements ----------
         public Upgrade? Making { get; private set; }

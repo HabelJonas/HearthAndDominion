@@ -49,6 +49,15 @@ namespace HearthAndDominion.Tests
             Same(host, Picture(), 0); Assert.AreEqual(decor, game.World.Forest.Count, 3, "plants and stumps"); yield return null; yield return null;
         }
     
+        /// <summary>Two peoples who bake, brew and weave, are happy or angry, get newcomers and lose people: the friend sees the same stores, moods and faces.</summary>
+        [UnityTest]
+        public IEnumerator AFriendSeesGoodsAndMood()
+        {
+            goods = winters = true; yield return Settled(3, CivKind.Greeks, CivKind.Germans); game.Occupy(1, true); foreach (var p in game.Players) { p.Reach(Age.Kingdom); foreach (var k in new[] { BuildingKind.Bakery, BuildingKind.Brewery, BuildingKind.Weaver, BuildingKind.Tavern, BuildingKind.House, BuildingKind.House }) Put(p, k, 26, true); foreach (var b in p.Buildings.Where(b => b.Source && b.Source.Makes).ToList()) for (int i = 0; i < 3; i++) Make<Villager>(p, UnitKind.Villager, b.Doorstep).Gather(b.Source); } var her = game.Players[1]; foreach (var k in Balance.Goods) her.Stock.Add(k, 2000);
+            Run(20); var match = game.Save(); Tell(1); int people = Me.VillagerCount, hers = her.VillagerCount; for (int s = 0; s < 330; s++) { Me.Stock.Consume(ResourceKind.Food, 1e6f); Me.Stock.Consume(ResourceKind.Water, 1e6f); for (int i = 0; i < 10; i++) { game.Tick(.1f); game.Echo.Step(.1f, false); } if (s % 40 == 0) yield return null; } for (int i = 0; i < 4; i++) game.Echo.Flush(); Assert.Less(Me.VillagerCount, people, "some left, mood " + Me.Spirits); Assert.Greater(her.VillagerCount, hers, "some came, mood " + her.Spirits); var host = Picture(); var moods = game.Players.Select(p => p.Spirits).ToArray(); var bread = her.Stock[ResourceKind.Bread];
+            yield return Follow(match); foreach (var f in frames) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); Assert.IsNull(game.Replica.Trouble); Same(host, Picture(), 0); Assert.AreEqual(moods[1], game.Players[1].Spirits, .6f); Assert.AreEqual(bread, game.Players[1].Stock[ResourceKind.Bread], 1); Assert.Greater(game.Players[1].Leaning, 60, "and the friend sees the reasons"); yield return null;
+        }
+
         /// <summary>A whole hard winter with two computers: snow, ice, people on it, and the day when it breaks. Both sides walk over the same ice.</summary>
         [UnityTest]
         public IEnumerator AFriendSeesTheWinter()

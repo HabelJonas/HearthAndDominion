@@ -82,7 +82,7 @@ namespace HearthAndDominion
         public static string LoadProblem;
         void Start()
         {
-            if (Pending is not { } match) return; Pending = null; try { if (Session.Current) Session.Current.Prepare(this); Resume(match); if (!IsReplica && Setup.Versus && !(Session.Current && Session.Current.IsHost)) Occupy(1, false); if (!IsReplica) MatchSetup.Next = new MatchSetup { Human = Setup.Human, Rival = Setup.Rival, Difficulty = Setup.Difficulty, Winters = MatchSetup.Next.Winters }; }
+            if (Pending is not { } match) return; Pending = null; try { if (Session.Current) Session.Current.Prepare(this); Resume(match); if (!IsReplica && Setup.Versus && !(Session.Current && Session.Current.IsHost)) Occupy(1, false); if (!IsReplica) MatchSetup.Next = new MatchSetup { Human = Setup.Human, Rival = Setup.Rival, Difficulty = Setup.Difficulty, Winters = MatchSetup.Next.Winters, Goods = true }; }
             catch (Exception e) { Debug.LogWarning("Loading failed: " + e); LoadProblem = e is InvalidOperationException ? e.Message : "This game cannot be loaded."; if (IsReplica && Session.Current) { LoadProblem = null; Session.Current.Fail("The match of your friend cannot be shown here. Do you both have the same version of the game?"); } UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex); }
         }
 

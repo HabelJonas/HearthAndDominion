@@ -31,7 +31,7 @@ namespace HearthAndDominion
         {
             int n = m.Blows; switch (m.Act)
             {
-                case Act.Chop: return Moves.Chop; case Act.Split: return Moves.Split; case Act.Mine: return rounds % 2 == 0 ? Moves.MineA : Moves.MineB; case Act.Berries: return Moves.Berries; case Act.Hoe: return Moves.Hoe; case Act.Scythe: return Moves.Scythe; case Act.Fish: return Moves.Fish; case Act.Butcher: return Moves.Butcher; case Act.Pray: return Moves.Pray; case Act.Bless: return Moves.Bless; case Act.Preach: return Moves.Preach; case Act.Throw: return Moves.Throw; case Act.Dip: return Moves.Dip; case Act.Douse: return Moves.Douse;
+                case Act.Chop: return Moves.Chop; case Act.Split: return Moves.Split; case Act.Mine: return rounds % 2 == 0 ? Moves.MineA : Moves.MineB; case Act.Berries: return Moves.Berries; case Act.Hoe: return Moves.Hoe; case Act.Scythe: return Moves.Scythe; case Act.Fish: return Moves.Fish; case Act.Butcher: return Moves.Butcher; case Act.Pray: return Moves.Pray; case Act.Bless: return Moves.Bless; case Act.Preach: return Moves.Preach; case Act.Throw: return Moves.Throw; case Act.Dip: return Moves.Dip; case Act.Douse: return Moves.Douse; case Act.Bake: return Moves.Bake; case Act.Knead: return Moves.Knead; case Act.Stir: return Moves.Stir; case Act.Tread: return Moves.Tread; case Act.Weave: return Moves.Weave; case Act.Shear: return Moves.Shear;
                 case Act.Hammer: return ((rounds / 2 + (int)(own * 3)) % 3) switch { 0 => Moves.Hammer, 1 => Moves.HammerLow, _ => Moves.HammerHigh }; case Act.Shoot: return m.Weapon == "Crossbow" ? Moves.Crossbow : Moves.Bow;
                 case Act.Fight: if (rides) return m.Weapon is "Lance" or "Xyston" ? Moves.LanceHit : Moves.Stab; if (m.Weapon == "Dory") return n % 4 == 3 ? Moves.SpearLow : Moves.SpearHigh; if (m.Weapon == "Spear") return n % 3 == 2 ? Moves.SpearHigh : Moves.SpearLow; return n % 4 == 3 ? Moves.Cleave : n % 4 == 1 ? Moves.SweepL : Moves.SweepR;
             }
@@ -70,9 +70,9 @@ namespace HearthAndDominion
             switch (m.Load)
             {
                 case "Push": float crank = clock * 5.5f, still = 1 - go; p.HandR = new(.27f, 1.12f + y + Mathf.Sin(crank) * .17f * still, .56f + Mathf.Cos(crank) * .15f * still + s * .03f); p.HandL = new(-.27f, 1.12f + y - Mathf.Sin(crank) * .17f * still, .56f - Mathf.Cos(crank) * .15f * still - s * .03f); p.ElbowR = new(.7f, -.5f, -.4f); p.ElbowL = new(-.7f, -.5f, -.4f); p.Chest.y *= .3f; p.Chest.x += 8 + 13 * go; p.HipTurn.x += 6 * go; return;
-                case "LoadWood": p.HandR = new(.4f, 1.72f + y, .3f); p.ElbowR = new(.9f, -.3f, .1f); p.Chest += new Vector3(2, 0, -4); p.Chest.y *= .5f; return;
+                case "LoadWood" or "LoadCloth": p.HandR = new(.4f, 1.72f + y, .3f); p.ElbowR = new(.9f, -.3f, .1f); p.Chest += new Vector3(2, 0, -4); p.Chest.y *= .5f; return;
                 case "LoadWater": p.HandR = new(.62f, 1.56f + y, .06f); p.HandL = new(-.62f, 1.56f + y, .06f); p.ElbowR = new(.3f, -1, .2f); p.ElbowL = new(-.3f, -1, .2f); p.Chest.y *= .35f; p.Chest.x += 3; return;
-                case "LoadFood" or "LoadStone" or "LoadGold": bool heavy = m.Load != "LoadFood"; float low = heavy ? .92f : 1; p.HandR = new(.3f, low + y, .4f + c * .01f); p.HandL = new(-.3f, low + y, .4f - c * .01f); p.ElbowR = new(.6f, -.3f, -.7f); p.ElbowL = new(-.6f, -.3f, -.7f); p.Chest.y *= .35f; p.Chest.x -= heavy ? 9 : 5; p.HipTurn.x -= heavy ? 3 : 0; return;
+                case "LoadFood" or "LoadStone" or "LoadGold" or "LoadBread" or "LoadAle" or "LoadWine": bool heavy = m.Load is not ("LoadFood" or "LoadBread"); float low = heavy ? .92f : 1; p.HandR = new(.3f, low + y, .4f + c * .01f); p.HandL = new(-.3f, low + y, .4f - c * .01f); p.ElbowR = new(.6f, -.3f, -.7f); p.ElbowL = new(-.6f, -.3f, -.7f); p.Chest.y *= .35f; p.Chest.x -= heavy ? 9 : 5; p.HipTurn.x -= heavy ? 3 : 0; return;
             }
             switch (m.Weapon)
             {
@@ -153,9 +153,9 @@ namespace HearthAndDominion
             {
                 var t = load.transform; var s = f.Rest(arm[0]); switch (loadName) // on the shoulder, on both, or between the hands
                 {
-                    case "LoadWood": t.localPosition = f.On(chest, new Vector3(s.x + .06f, s.y + .1f + s.x * .3f, .04f)); t.localRotation = f.Turn[chest] * Quaternion.Euler(-7, 84, 0); break;
+                    case "LoadWood" or "LoadCloth": t.localPosition = f.On(chest, new Vector3(s.x + .06f, s.y + .1f + s.x * .3f, .04f)); t.localRotation = f.Turn[chest] * Quaternion.Euler(-7, 84, 0); break;
                     case "LoadWater": t.localPosition = f.On(chest, new Vector3(0, s.y + .13f, -.08f)); t.localRotation = Quaternion.Euler(0, now.Chest.y * .5f, Mathf.Sin(phase * Mathf.PI * 4) * 3 * go); break;
-                    default: t.localPosition = (f.At[hand[0]] + f.At[hand[1]]) * .5f + new Vector3(0, loadName == "LoadFood" ? -.25f : -.07f, loadName == "LoadFood" ? .05f : .03f); t.localRotation = Quaternion.Euler(-6, 0, 0); break;
+                    default: t.localPosition = (f.At[hand[0]] + f.At[hand[1]]) * .5f + new Vector3(0, loadName is "LoadFood" or "LoadBread" ? -.25f : loadName is "LoadAle" or "LoadWine" ? -.3f : -.07f, loadName is "LoadFood" or "LoadBread" ? .05f : .03f); t.localRotation = Quaternion.Euler(-6, 0, 0); break;
                 }
             }
             if (act == Act.Haul) { var top = f.At[hand[0]].y > f.At[hand[1]].y ? 0 : 1; Vector3 high = transform.TransformPoint(f.At[hand[top]]), low = transform.TransformPoint(f.At[hand[1 - top]]); Thread(Get(ref rope, "Rope"), low, high, 1.3f); Thread(Get(ref line, "Rope"), high, m.Focus, 1.3f); } else if (act != Act.Fish) { Away(rope); Away(line); }

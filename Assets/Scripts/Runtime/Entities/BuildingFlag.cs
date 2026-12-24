@@ -21,6 +21,8 @@ namespace HearthAndDominion
             }
         }
 
+        /// <summary>Somebody has come from far away, and does what everyone does who is trained here. Without a flag they come to the door.</summary>
+        internal void Receive(Villager v) { if (Flag != null) SendOff(v); if (v.Task == VillagerTask.Idle) v.MoveTo(Doorstep); }
         /// <summary>Somebody new steps out and sees the flag.</summary>
         void SendOff(Unit unit)
         {

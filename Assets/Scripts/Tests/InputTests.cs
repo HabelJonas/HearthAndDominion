@@ -89,7 +89,7 @@ namespace HearthAndDominion.Tests
         [UnityTest]
         public IEnumerator TheBuildMenuFitsTheScreen()
         {
-            yield return Settle(); var me = game.Human; var man = Worker(me.Home.Doorstep); var panel = Object.FindAnyObjectByType<UIDocument>().panelSettings; var found = new List<(string text, bool fits)>(); foreach (Age age in System.Enum.GetValues(typeof(Age)))
+            yield return Settle(); game.Setup.Goods = game.Setup.Winters = true; var me = game.Human; var man = Worker(me.Home.Doorstep); var panel = Object.FindAnyObjectByType<UIDocument>().panelSettings; var found = new List<(string text, bool fits)>(); foreach (Age age in System.Enum.GetValues(typeof(Age)))
             {
                 me.Reach(age); controls.Select(); yield return null; controls.Select(man); foreach (var (w, h) in new[] { (1920, 1080), (1366, 768), (1280, 800) })
                 {
@@ -112,7 +112,7 @@ namespace HearthAndDominion.Tests
         [UnityTest]
         public IEnumerator EveryPanelHoldsItsButtons()
         {
-            yield return Settle(); var me = game.Human; var hud = Object.FindAnyObjectByType<Hud>(); var panel = Object.FindAnyObjectByType<UIDocument>().panelSettings; var layout = Root.panel.GetType().GetMethod("ValidateLayout", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic); Assert.IsNotNull(layout, "UI Toolkit changed: wait a frame instead");
+            yield return Settle(); game.Setup.Goods = game.Setup.Winters = true; var me = game.Human; var hud = Object.FindAnyObjectByType<Hud>(); var panel = Object.FindAnyObjectByType<UIDocument>().panelSettings; var layout = Root.panel.GetType().GetMethod("ValidateLayout", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic); Assert.IsNotNull(layout, "UI Toolkit changed: wait a frame instead");
             var home = me.Home.Doorstep; Entity Man(UnitKind k, float x) { game.Map.Nav.NearestOn(home + Vector3.right * x, home, 60, out var p); return game.SpawnUnit(me, k, game.Map.OnGround(p)); } var town = new List<Building>(); var wrong = new SortedSet<string>(); var tallest = new Dictionary<string, (float high, string what)>(); int looked = 0;
             var people = new List<Entity> { Man(UnitKind.Villager, 0), Man(UnitKind.Hunter, 2), Man(UnitKind.Spearman, 4), Man(UnitKind.Archer, 6), Man(UnitKind.Monk, 8), me.Entities.OfType<Ship>().First() }; foreach (Age age in System.Enum.GetValues(typeof(Age)))
             {
@@ -120,7 +120,7 @@ namespace HearthAndDominion.Tests
                 var views = town.Append(me.Hearth).Select(b => new Entity[] { b }).Concat(people.Select(p => new[] { p })).Append(new[] { people[0], people[1] }).Append(people.Skip(2).Take(3).ToArray()).Append(people.Take(5).ToArray()).ToList(); foreach (var (w, h) in new[] { (1920, 1080), (1896, 1026), (1366, 768), (1280, 720), (1280, 800), (1600, 900), (1711, 963), (2560, 1440), (3440, 1440) })
                 {
                     var sheet = new RenderTexture(w, h, 24); panel.targetTexture = sheet; for (int i = 0; i < 3; i++) yield return null;
-                    foreach (var view in views) for (int turn = 0; turn < (view[0] is Villager { IsHunter: false } && view.All(e => e is Villager) ? age == Age.Dominion ? 3 : 4 : 1); turn++)
+                    foreach (var view in views) for (int turn = 0; turn < (view[0] is Villager { IsHunter: false } && view.All(e => e is Villager) ? age == Age.Dominion ? 4 : 5 : 1); turn++)
                     {
                         if (turn == 0) { controls.Select(); controls.Select(view); } else hud.TurnPage(); hud.Trigger(-1); layout.Invoke(Root.panel, null); looked++; var box = Root.Q(className: "selection").worldBound; var buttons = Root.Q(className: "selection").Query<Button>().ToList(); string what = $"{view[0].Title}{(view.Length > 1 ? " and others" : "")}{(turn > 0 ? $", page {turn + 1}" : "")} in {age} at {w}x{h}";
                         bool Over(Rect a, Rect b) => Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin) > .6f && Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin) > .6f; bool In(Rect a, Rect b) => a.xMin > b.xMin - .6f && a.xMax < b.xMax + .6f && a.yMin > b.yMin - .6f && a.yMax < b.yMax + .6f; string Name(VisualElement e) => $"'{(e is Button { name: var n } ? n : (e as Label)?.text)}'";
@@ -130,7 +130,7 @@ namespace HearthAndDominion.Tests
                     }
                     panel.targetTexture = null; Object.Destroy(sheet);
                 }
-                if (age is Age.Landfall or Age.Kingdom) foreach (var view in views) for (int turn = 0; turn < (view[0] == people[0] && view.Length == 1 ? 4 : 1); turn++) if (view[0] is Building b0 ? b0.Kind is BuildingKind.Hearth or BuildingKind.House or BuildingKind.Barracks or BuildingKind.Farm or BuildingKind.Temple or BuildingKind.Smithy or BuildingKind.Gate or BuildingKind.Castle : true) { if (turn == 0) { controls.Select(); controls.Select(view); } else hud.TurnPage(); hud.Trigger(-1); yield return Shot($"panel-{age}-{view[0].Title.Replace(' ', '-')}{(view.Length > 1 ? view.Length.ToString() : "")}{(turn > 0 ? "-page" + (turn + 1) : "")}", 1896, 1026); } // the window of the player who found this
+                if (age is Age.Landfall or Age.Kingdom) foreach (var view in views) for (int turn = 0; turn < (view[0] == people[0] && view.Length == 1 ? 5 : 1); turn++) if (view[0] is Building b0 ? b0.Kind is BuildingKind.Hearth or BuildingKind.House or BuildingKind.Barracks or BuildingKind.Farm or BuildingKind.Temple or BuildingKind.Smithy or BuildingKind.Gate or BuildingKind.Castle : true) { if (turn == 0) { controls.Select(); controls.Select(view); } else hud.TurnPage(); hud.Trigger(-1); yield return Shot($"panel-{age}-{view[0].Title.Replace(' ', '-')}{(view.Length > 1 ? view.Length.ToString() : "")}{(turn > 0 ? "-page" + (turn + 1) : "")}", 1896, 1026); } // the window of the player who found this
             }
             Debug.Log($"PLAYTEST panels: {looked} looked at, {town.Count} buildings\n  " + string.Join("\n  ", tallest.Select(t => $"{t.Key}: up to {t.Value.high:0} high, {t.Value.what}"))); Assert.Greater(town.Count, 20); var kinds = wrong.GroupBy(w => w.Split(new[] { ": " }, 2, System.StringSplitOptions.None)[0]).Select(g => $"{g.Key}: {g.First().Split(new[] { ": " }, 2, System.StringSplitOptions.None)[1]}{(g.Count() > 1 ? $" and {g.Count() - 1} more" : "")}").ToList(); Assert.AreEqual(0, wrong.Count, $"{kinds.Count} kinds of problems:\n  " + string.Join("\n  ", kinds.Take(60)));
         }

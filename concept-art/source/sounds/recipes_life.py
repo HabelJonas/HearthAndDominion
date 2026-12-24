@@ -174,11 +174,12 @@ def make(job):
     if group == 'action': x = room(ACTION[name][0](r), .18, .1); f = f'{name}-{i + 1}'
     elif group == 'life': x = LIFE[name][0](r); f = f'{name}-{i + 1}'
     elif group == 'winter': from recipes_winter import WINTER; x = WINTER[name][0](r); f = f'{name}-{i + 1}'
-    else: x = room(BUILDINGS[name](r), .22, .08); f = f'at-{name}'
+    elif group == 'goods': from recipes_goods import GOODS; x = GOODS[name][0](r); f = f'{name}-{i + 1}'
+    else: import recipes_goods; x = room({**BUILDINGS, **recipes_goods.BUILDINGS}[name](r), .22, .08); f = f'at-{name}'
     if name in LOOPS: x = norm(x, .8); p = save(f, x); import wave as w; o = w.open(p, 'wb'); o.setnchannels(1); o.setsampwidth(2); o.setframerate(SR); o.writeframes((x * 32767).astype('<i2').tobytes()); o.close()
     else: save(f, x)
     return f
 if __name__ == '__main__':
-    import sys, time, multiprocessing as mp; from recipes_winter import WINTER; t0 = time.time(); jobs = [('action', n, i) for n, (_, c) in ACTION.items() for i in range(c)] + [('life', n, i) for n, (_, c) in LIFE.items() for i in range(c)] + [('winter', n, i) for n, (_, c) in WINTER.items() for i in range(c)] + [('building', n, 0) for n in BUILDINGS]; jobs = [j for j in jobs if not sys.argv[1:] or j[1] in sys.argv[1:]]
+    import sys, time, multiprocessing as mp; from recipes_winter import WINTER; from recipes_goods import GOODS, BUILDINGS as MORE; BUILDINGS.update(MORE); t0 = time.time(); jobs = [('action', n, i) for n, (_, c) in ACTION.items() for i in range(c)] + [('life', n, i) for n, (_, c) in LIFE.items() for i in range(c)] + [('winter', n, i) for n, (_, c) in WINTER.items() for i in range(c)] + [('goods', n, i) for n, (_, c) in GOODS.items() for i in range(c)] + [('building', n, 0) for n in BUILDINGS]; jobs = [j for j in jobs if not sys.argv[1:] or j[1] in sys.argv[1:]]
     with mp.Pool(6) as pool: done = pool.map(make, jobs, chunksize=2)
     print(len(done), 'sounds in', round(time.time() - t0, 1), 's')

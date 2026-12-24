@@ -43,8 +43,9 @@ namespace HearthAndDominion
         public int VillagerCount { get { int n = 0; foreach (var e in Entities) if (e is Villager { Alive: true }) n++; return n; } }
         /// <summary>Everyone who eats and needs a bed.</summary>
         public int People { get { int n = 0; foreach (var e in Entities) if (e is Unit { Alive: true } u) n += u.Info.People; return n; } }
-        public int Housing { get { float n = 0; foreach (var e in Entities) if (e is Building { Complete: true, Alive: true } b) n += b.Info.Housing + (b.Kind == BuildingKind.Hearth ? 5 * (int)Age : b.Kind == BuildingKind.House ? Of(Stat.HouseRoom) : 0); return Mathf.Min(Balance.MaxPeople, (int)n); } }
-        public float WorkRate => (Hungry || Thirsty || Cold ? Balance.NeedyWorkRate : 1) * Mathf.Pow(Balance.AgeWorkRate, (int)Age) * Of(Stat.Work) * Handicap;
+        public int Housing { get { float n = 0; foreach (var e in Entities) if (e is Building { Complete: true, Alive: true } b) n += Beds(b); return Mathf.Min(Balance.MaxPeople, (int)n); } }
+        float Beds(Building b) => b.Info.Housing + (b.Kind == BuildingKind.Hearth ? 5 * (int)Age : b.Kind == BuildingKind.House ? Of(Stat.HouseRoom) : 0);
+        public float WorkRate => (Hungry || Thirsty || Cold ? Balance.NeedyWorkRate : 1) * Mathf.Pow(Balance.AgeWorkRate, (int)Age) * Of(Stat.Work) * MoodRate * Handicap;
         public int Gatherers(ResourceKind kind) { int n = 0; foreach (var e in Entities) if (e is Villager { Alive: true } v && v.GatheringKind == kind) n++; else if (kind == ResourceKind.Faith && e is Unit { Alive: true, IsPraying: true }) n++; return n; }
         public bool Has(BuildingKind kind) { foreach (var b in Buildings) if (b.Kind == kind) return true; return false; }
         public bool HasComplete(BuildingKind kind) { foreach (var b in Buildings) if (b.Kind == kind && b.Complete) return true; return false; }
@@ -88,15 +89,15 @@ namespace HearthAndDominion
         public float NextMeal { get; private set; } = Balance.MealSeconds;
         /// <summary>Does every meal take some of this? Food and water always, firewood in winter.</summary>
         public bool Uses(ResourceKind k) => k is ResourceKind.Food or ResourceKind.Water || k == ResourceKind.Wood && game.WinterFor(this);
-        public float MealNeed(ResourceKind k) => k == ResourceKind.Food ? People * Balance.FoodPerMeal * Of(Stat.MealFood) : k == ResourceKind.Water ? People * Balance.WaterPerMeal * Of(Stat.MealWater) : k == ResourceKind.Wood && game.WinterFor(this) ? Freezing * game.Firewood * Of(Stat.MealWood) : 0;
+        public float MealNeed(ResourceKind k) => k == ResourceKind.Food ? People * Balance.FoodPerMeal * Of(Stat.MealFood) : k == ResourceKind.Water ? People * Balance.WaterPerMeal * Of(Stat.MealWater) : k == ResourceKind.Wood && game.WinterFor(this) ? Freezing * game.Firewood * Of(Stat.MealWood) * (1 - Balance.WarmClothes * Served(ResourceKind.Cloth)) : k >= ResourceKind.Bread ? GoodNeed(k) : 0;
         public int MealsLeft(ResourceKind k) { float need = MealNeed(k); return need > 0 ? Mathf.FloorToInt(Stock[k] / need + .001f) : 99; }
 
         public void Tick(float dt)
         {
-            for (int i = 0; i < prices.Length; i++) prices[i] = Mathf.MoveTowards(prices[i], 1, dt / Balance.TradeRecovery); if (blessings.RemoveAll(b => b.until < game.Clock) > 0) Recount(); TickGrace(dt);
+            for (int i = 0; i < prices.Length; i++) prices[i] = Mathf.MoveTowards(prices[i], 1, dt / Balance.TradeRecovery); if (blessings.RemoveAll(b => b.until < game.Clock) > 0) Recount(); TickGrace(dt); TickMood(dt);
             if (People == 0) { NextMeal = Balance.MealSeconds; return; }
             if ((NextMeal -= dt) > 0) return;
-            NextMeal += Balance.MealSeconds; Hungry = !Serve(ResourceKind.Food); Thirsty = !Serve(ResourceKind.Water); Cold = Uses(ResourceKind.Wood) && !Serve(ResourceKind.Wood); if (Cold && game.Year.Great) Freeze();
+            NextMeal += Balance.MealSeconds; Hungry = !Serve(ResourceKind.Food); Thirsty = !Serve(ResourceKind.Water); Cold = Uses(ResourceKind.Wood) && !Serve(ResourceKind.Wood); if (Cold && game.Year.Great) Freeze(); Share();
             if (Hungry || Thirsty || Cold) game.Notify(this, $"Not enough {(Hungry && Thirsty ? Cold ? "food, water and firewood" : "food and water" : Cold && (Hungry || Thirsty) ? $"{(Hungry ? "food" : "water")} and firewood" : Cold ? "firewood" : Hungry ? "food" : "water")} at this meal. Everyone works at half speed until the next one{(Cold && game.Year.Great ? ", the cold makes your people weaker, and your fires burn down" : "")}.");
         }
         /// <summary>A meal of the great winter without firewood: everyone gets weaker, and the fires in the Hearth and in the landmarks burn down.</summary>

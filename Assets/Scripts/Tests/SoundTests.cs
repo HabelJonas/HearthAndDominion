@@ -115,6 +115,19 @@ namespace HearthAndDominion.Tests
             yield return Go(Year.Begins(3) - 1, 1, "greatwinter"); Assert.AreEqual(0, Count("winter")); Me.Reach(Age.Dominion); Put(Me, BuildingKind.Temple, 30, true); Rich(Me); heard.Clear(); Assert.IsTrue(game.Cast(Me, Blessing.MartinsSummer, null)); Expect("martinssummer"); Me.Stock.Consume(ResourceKind.Wood, 1e6f); game.TurnTo(Year.Begins(3) + 200); Run(100, () => Me.Of(Stat.Mild) <= 0); yield return Watch(home, .6f, 90); heard.Clear(); Run(31, () => { Me.Stock.Consume(ResourceKind.Wood, 1e6f); return false; }); yield return Watch(home, .6f, 90); Expect("fadingfire");
         }
 
+        /// <summary>One hears what a workshop makes, the sheep of the weaver, guests in a tavern, and a crowd when the mood turns.</summary>
+        [UnityTest]
+        public IEnumerator WorkshopsAndTheTavernCanBeHeard([Values(CivKind.Germans, CivKind.Greeks)] CivKind civ)
+        {
+            goods = true; yield return Settled(3, civ, civ); game.Fog.Revealed = true; Rich(Me); Me.Reach(Age.Kingdom); foreach (var k in Balance.Goods) Me.Stock.Add(k, 500);
+            foreach (var (kind, sounds) in new[] { (BuildingKind.Bakery, "bake|knead"), (BuildingKind.Brewery, civ == CivKind.Germans ? "stir" : "tread|stir"), (BuildingKind.Weaver, "weave|shear") })
+            {
+                var shop = Put(Me, kind, 26, true); for (int i = 0; i < 3; i++) Make<Villager>(Me, UnitKind.Villager, shop.Doorstep + Vector3.right * i).Gather(shop.Source); Run(6); heard.Clear(); for (int i = 0; i < 12 && (i < 1 || sounds.Split('|').Sum(Count) == 0 || kind == BuildingKind.Weaver && Count("baa") == 0); i++) yield return Watch(shop.transform.position, 3, 60);
+                Report(shop.Title); Assert.Greater(sounds.Split('|').Sum(Count), 0, $"{shop.Title}: {sounds}"); if (kind == BuildingKind.Weaver) Expect("baa");
+            }
+            var inn = Put(Me, BuildingKind.Tavern, 26, true); Me.Stock.Add(ResourceKind.Drink, 2000); Run(Balance.MealSeconds * 2); heard.Clear(); for (int i = 0; i < 12 && Count("tavern") == 0; i++) yield return Watch(inn.transform.position, 2, 60); Expect("tavern");
+        }
+
         /// <summary>Everybody can set how loud sounds and voices are, and at zero nothing is played at all.</summary>
         [UnityTest]
         public IEnumerator TheSlidersWork()
