@@ -7,8 +7,8 @@ namespace HearthAndDominion
     public sealed class Footprint
     {
         public readonly Vector3 Center, Right, Forward; public readonly float X, Z; public readonly bool Solid;
-        /// <summary>Who has to walk around it: one bit for each side, the third one for the wild. The door of a gate leaves out its own people.</summary>
-        public int Shuts = 7;
+        /// <summary>Who has to walk around it: one bit for each side, the last one for the wild. The door of a gate leaves out its own people and their allies.</summary>
+        public int Shuts = NavGrid.All;
         /// <summary>Whose wall this is. Others can break through it. -1 for everything that is not a wall.</summary>
         public int Side = -1;
         public bool Bars(int side) => Solid && (Shuts >> side & 1) != 0;

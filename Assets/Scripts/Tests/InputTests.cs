@@ -79,6 +79,16 @@ namespace HearthAndDominion.Tests
             Assert.IsTrue(game.Running); Assert.AreEqual(CivKind.Greeks, game.Human.Civ.Kind); Assert.AreEqual(Difficulty.Hard, game.Setup.Difficulty); Assert.IsFalse(hud.Blocking); MatchSetup.Next = new MatchSetup();
         }
 
+        /// <summary>One can add peoples, take them out again and make allies of them, and somebody has to be left to fight.</summary>
+        [UnityTest]
+        public IEnumerator TheMenuTakesUpToFourPeoples()
+        {
+            var before = MatchSetup.Next; MatchSetup.Next = new MatchSetup { Winters = true, Goods = true }; yield return SceneManager.LoadSceneAsync("Game"); Find(); for (int i = 0; i < 6; i++) yield return null; MatchSetup N() => MatchSetup.Next; VisualElement Row(int i) => Root.Q("people " + i); bool There(VisualElement e) => e != null && e.worldBound.width > 0; Button In(int row, string text) => Row(row).Query<Button>().ToList().Single(b => b.text == text); Button Sail() => Find("Set sail");
+            Assert.IsTrue(There(Row(2)) && There(Row(3))); Assert.IsFalse(There(Row(4)), "one after the other"); yield return Click(Middle(In(2, "Germans"))); Assert.AreEqual(CivKind.Germans, N().Rival); yield return Click(Middle(In(2, "With you"))); Assert.AreEqual(0, N().Enemies); yield return null; Assert.IsFalse(Sail().enabledSelf, "nobody to play against"); yield return Click(Middle(In(3, "Greeks"))); Assert.AreEqual(3, N().Peoples); for (int i = 0; i < 3; i++) yield return null; Assert.IsTrue(Sail().enabledSelf); Assert.IsTrue(There(Row(4)));
+            yield return Click(Middle(In(4, "Germans"))); for (int i = 0; i < 3; i++) yield return null; Assert.AreEqual(4, N().Peoples); yield return Click(Middle(Find("Stand together"))); Assert.IsTrue(N().Allied(2, 3)); for (int i = 0; i < 3; i++) yield return null; var sheet = Root.Q(className: "sheet").worldBound; Assert.Less(sheet.yMax, Root.worldBound.yMax, "fits the screen"); Assert.Greater(sheet.yMin, 0); yield return Shot("menu-four"); yield return Click(Middle(In(3, "Nobody"))); Assert.AreEqual(3, N().Peoples); Assert.AreEqual(CivKind.Germans, N().CivOf(2)); yield return Click(Middle(In(3, "Greeks"))); for (int i = 0; i < 3; i++) yield return null;
+            yield return Click(Middle(Sail())); for (int i = 0; i < 5; i++) yield return null; Assert.IsTrue(game.Running); Assert.AreEqual(3, game.Players.Count); Assert.AreEqual(2, game.Computers.Count); Assert.IsTrue(game.Human.Allied(game.Players[1])); Assert.AreEqual(3, Root.Query(className: "people-line").ToList().Count(There)); yield return Shot("four-list"); MatchSetup.Next = before;
+        }
+
         IEnumerator Settle()
         {
             var me = game.Human; var site = game.Map.Islands.SelectMany(i => game.Map.HearthSites(i)).Where(s => game.Map.Nav.SameRegion(me.Ship.transform.position, s.Anchorage)).OrderBy(s => Vector3.Distance(s.Anchorage, me.Ship.transform.position)).First(); me.KnowsMap = true; me.Ship.Found(site); Run(150); Assert.IsTrue(me.Home); foreach (var h in game.Herds) h.Members.Clear(); foreach (var e in game.Wild.Entities) Object.Destroy(e.gameObject); game.Wild.Entities.Clear(); yield return null;

@@ -12,7 +12,7 @@ namespace HearthAndDominion
         // ---------- targets ----------
         public bool CanFight(Unit me, Entity t)
         {
-            if (!t.Here() || t.Owner == me.Owner || me.Info.Breaks && t is not Building || me.Reach <= 6 && t is Unit { OutOfHand: true }) return false; if (me.Info.Near > 0 && t.Distance(me.transform.position) < me.Info.Near) return false; if (t.Distance(me.transform.position) <= me.Reach) return true; if (me is Ship) return t is Ship || me.Reach > 20; if (t is Ship { Stuck: false }) return me.Reach > 6 && Map.Nav.Nearest(t.transform.position, false, me.Reach, out var beach) && SameLand(beach, me.transform.position);
+            if (!t.Here() || t.Owner.Allied(me.Owner) || me.Info.Breaks && t is not Building || me.Reach <= 6 && t is Unit { OutOfHand: true }) return false; if (me.Info.Near > 0 && t.Distance(me.transform.position) < me.Info.Near) return false; if (t.Distance(me.transform.position) <= me.Reach) return true; if (me is Ship) return t is Ship || me.Reach > 20; if (t is Ship { Stuck: false }) return me.Reach > 6 && Map.Nav.Nearest(t.transform.position, false, me.Reach, out var beach) && SameLand(beach, me.transform.position);
             return SameLand(t.transform.position, me.transform.position);
         }
 
@@ -22,7 +22,7 @@ namespace HearthAndDominion
             Entity best = null; float bd = float.MaxValue; var at = me.transform.position; bool lights = me.LightsFires;
             foreach (var side in Players)
             {
-                if (side == me.Owner) continue;
+                if (side.Allied(me.Owner)) continue;
                 foreach (var e in side.Entities)
                 {
                     if (!e.Present || e is Building stands && (!buildings || stands.Info.Closes)) continue; float d = e.Distance(at); if (d > range) continue;
@@ -38,10 +38,10 @@ namespace HearthAndDominion
         static readonly List<(float d, Unit u)> near = new();
         public void FoesNear(Player me, Building from, float range, int count, List<Unit> result)
         {
-            near.Clear(); result.Clear(); foreach (var side in Sides) if (side != me) foreach (var e in side.Entities) if (e is Unit { Present: true } u && (u is not Animal a || a.Dangerous)) { float d = from.Foot.Distance(u.transform.position); if (d < range) near.Add((d + (u.IsSoldier || u is Ship ? 0 : 12), u)); }
+            near.Clear(); result.Clear(); foreach (var side in Sides) if (!side.Allied(me)) foreach (var e in side.Entities) if (e is Unit { Present: true } u && (u is not Animal a || a.Dangerous)) { float d = from.Foot.Distance(u.transform.position); if (d < range) near.Add((d + (u.IsSoldier || u is Ship ? 0 : 12), u)); }
             near.Sort((a, b) => a.d.CompareTo(b.d)); for (int i = 0; i < near.Count && i < count; i++) result.Add(near[i].u);
         }
-        public Unit Wounded(Unit me, Vector3 at, float range) { Unit best = null; float bd = range; foreach (var e in me.Owner.Entities) if (e != me && e is Unit { Present: true, Life: < .98f } u && u is not Ship) { float d = Flat(u.transform.position, at) + u.Life * 12; if (d < bd && SameLand(u.transform.position, me.transform.position)) { bd = d; best = u; } } return best; }
+        public Unit Wounded(Unit me, Vector3 at, float range) { Unit best = null; float bd = range; foreach (var side in Players) if (side.Allied(me.Owner)) foreach (var e in side.Entities) if (e != me && e is Unit { Present: true, Life: < .98f } u && u is not Ship) { float d = Flat(u.transform.position, at) + u.Life * 12; if (d < bd && SameLand(u.transform.position, me.transform.position)) { bd = d; best = u; } } return best; }
 
         // ---------- blows ----------
         /// <summary>What gets through the armor. Buildings are hard to hurt for everyone but siege weapons.</summary>
@@ -49,7 +49,7 @@ namespace HearthAndDominion
         public void Blow(Unit from, Entity t, float power, float splash, bool charge = false)
         {
             Echo?.Blow(from, t, splash > 0, charge); ShowBlow(from, t, splash > 0, charge); var center = Center(from, t); t.Hurt(Reduced(t, power, false, from), from); if (splash <= 0) return;
-            foreach (var side in Sides) { if (side == from.Owner) continue; for (int i = 0; i < side.Entities.Count; i++) if (side.Entities[i] is Unit { Present: true } u && u != t && u is not Ship && Flat(u.transform.position, center) < splash) u.Hurt(Reduced(u, power * .6f, false, from), from); }
+            foreach (var side in Sides) { if (side.Allied(from.Owner)) continue; for (int i = 0; i < side.Entities.Count; i++) if (side.Entities[i] is Unit { Present: true } u && u != t && u is not Ship && Flat(u.transform.position, center) < splash) u.Hurt(Reduced(u, power * .6f, false, from), from); }
         }
         static Vector3 Center(Unit from, Entity t) => t is Building ? from.transform.position + from.transform.forward * 2 : t.transform.position;
         void ShowBlow(Unit from, Entity t, bool wide, bool charge)
@@ -89,7 +89,7 @@ namespace HearthAndDominion
         void Impact(Shot s, bool seen)
         {
             if (seen) if (s.Model == "Boulder") { Effects.Burst(s.Aim, new Color(.72f, .66f, .58f), 14, 8); Effects.Dust(s.Aim, 1.4f, 7, 1.6f); } else Effects.Blaze(s.Aim, 2.6f); if (IsReplica) return; var by = s.By ? s.By : null; bool hit = s.Target.Here() && (s.Target is Building || Flat(s.Target.transform.position, s.Aim) < s.Splash * .5f); if (hit) s.Target.Hurt(Reduced(s.Target, s.Power, true, s.By), by); if (s.Splash <= 0) return;
-            foreach (var side in Sides) if (side != s.Owner) for (int i = 0; i < side.Entities.Count; i++) if (side.Entities[i] is Unit { Present: true } u && !(hit && u == s.Target) && Flat(u.transform.position, s.Aim) is var d && d < s.Splash + u.Size * .4f) u.Hurt(Reduced(u, s.Area * Mathf.Lerp(1, .5f, d / s.Splash), true, by), by);
+            foreach (var side in Sides) if (!side.Allied(s.Owner)) for (int i = 0; i < side.Entities.Count; i++) if (side.Entities[i] is Unit { Present: true } u && !(hit && u == s.Target) && Flat(u.transform.position, s.Aim) is var d && d < s.Splash + u.Size * .4f) u.Hurt(Reduced(u, s.Area * Mathf.Lerp(1, .5f, d / s.Splash), true, by), by);
         }
 
         // ---------- the fallen ----------
@@ -103,7 +103,7 @@ namespace HearthAndDominion
             for (int i = 0; i < fallen.Count; i++)
             {
                 var (e, by) = fallen[i]; var owner = e.Owner; if (!everyone.ContainsKey(e.Id)) continue; Lay(e); if (by && by.Owner != owner) { if (!owner.IsWild) by.Owner.Defeats++; owner.Losses++; } owner.Mourn(e);
-                if (e is Building b) { Notify(owner, b.Burning ? $"{b.Title} has burned to the ground." : $"{b.Title} lies in ruins."); foreach (var p in Players) if (p != owner && (p == Human ? b.Shown : b.Seen)) Notify(p, $"{owner.Called}'s {b.Title} has fallen."); owner.Recount(); }
+                if (e is Building b) { if (!owner.Defeated) Notify(owner, b.Burning ? $"{b.Title} has burned to the ground." : $"{b.Title} lies in ruins."); foreach (var p in Players) if (!owner.Defeated && p != owner && (p == Human ? b.Shown : b.Seen)) Notify(p, $"{owner.Called}'s {b.Title} has fallen."); owner.Recount(); }
             }
             fallen.Clear(); foreach (var u in lost) Vanish(u); lost.Clear();
             foreach (var (u, to) in won) { if (!u.Here()) continue; var before = u.Owner; Echo?.Won(u, to); Join(u, to); Notify(to, $"A {u.Title.ToLowerInvariant()} has left the enemy and serves you now."); Notify(before, $"One of your people has been won over: {u.Title}."); } won.Clear();
@@ -118,11 +118,11 @@ namespace HearthAndDominion
         void Vanish(Unit u) { if (!u) return; u.Owner.Entities.Remove(u); everyone.Remove(u.Id); if (u is not Villager { IsLeaving: true }) { u.Owner.Losses++; u.Owner.Mourn(u); } u.Fall(); Echo?.Gone(u); Destroy(u.gameObject); }
         void Join(Unit u, Player to) { Sounds.At("convert", u.transform.position); u.Owner.Entities.Remove(u); u.Forget(); u.ChangeOwner(to); to.Entities.Add(u); if (u is Fighter f) f.Stop(); else if (u is Villager v) v.Stop(); Effects.Rise(u.transform.position + Vector3.up, new Color(1, .85f, .3f), 14); }
 
-        readonly float[] alarmAt = { -99, -99 }; readonly Vector3[] alarmed = new Vector3[2];
+        readonly float[] alarmAt = { -99, -99, -99, -99 }; readonly Vector3[] alarmed = new Vector3[MatchSetup.Most];
         public Vector3? LastAlarm => Clock - alarmAt[Seat] < 60 ? alarmed[Seat] : null;
         public void Alarm(Entity e, Entity by)
         {
-            foreach (var c in Computers) if (c.Me == e.Owner) c.Alarm(e, by); int i = e.Owner.Index; var at = e.transform.position; if (!e.Owner.IsHuman || IsReplica || Clock - alarmAt[i] < 18 && Flat(alarmed[i], at) < 120) return; string text = by is Animal ? "Wild animals attack your people!" : e is Building ? "Your settlement is under attack!" : e is Ship ? "Your ships are under attack!" : "Your people are under attack!"; var peril = by is Animal ? Peril.Beasts : Peril.Enemies; ShowAlarm(e.Owner, at, text, peril); Echo?.Alarm(e.Owner, at, text, peril);
+            foreach (var c in Computers) if (c.Me == e.Owner) c.Alarm(e, by); else if (c.Me.Allied(e.Owner)) c.Help(e, by); int i = e.Owner.Index; var at = e.transform.position; if (!e.Owner.IsHuman || IsReplica || Clock - alarmAt[i] < 18 && Flat(alarmed[i], at) < 120) return; string text = by is Animal ? "Wild animals attack your people!" : e is Building ? "Your settlement is under attack!" : e is Ship ? "Your ships are under attack!" : "Your people are under attack!"; var peril = by is Animal ? Peril.Beasts : Peril.Enemies; ShowAlarm(e.Owner, at, text, peril); Echo?.Alarm(e.Owner, at, text, peril);
         }
         void ShowAlarm(Player whose, Vector3 at, string text, Peril peril) { alarmAt[whose.Index] = Clock; alarmed[whose.Index] = at; if (whose == Human) Alarmed?.Invoke(at, text, peril); }
 
@@ -165,7 +165,7 @@ namespace HearthAndDominion
                 case Blessing.Healing: foreach (var e in p.Entities) if (e is Unit) { e.Heal(e.MaxHealth * .6f); } break;
                 case Blessing.Gift: p.Stock.Add(ResourceKind.Food, 250); p.Stock.Add(ResourceKind.Water, 250); if (p.Home) { Popup(p, p.Home.transform.position + Vector3.up * 12, "+250", ResourceKind.Food, true); Popup(p, p.Home.transform.position + Vector3.up * 9, "+250 L", ResourceKind.Water, true); } break;
                 case Blessing.Thunder or Blessing.Storm:
-                    foreach (var side in Sides) if (side != p) for (int i = 0; i < side.Entities.Count; i++) { var e = side.Entities[i]; if (!e.Present || (kind == Blessing.Storm && e is not Ship) || e.Distance(at.Value) > b.Radius) continue; e.Hurt(kind == Blessing.Storm ? Balance.StormDamage : Balance.ThunderDamage * (e is Building ? 2 : 1), p.Home); } break;
+                    foreach (var side in Sides) if (!side.Allied(p)) for (int i = 0; i < side.Entities.Count; i++) { var e = side.Entities[i]; if (!e.Present || (kind == Blessing.Storm && e is not Ship) || e.Distance(at.Value) > b.Radius) continue; e.Hurt(kind == Blessing.Storm ? Balance.StormDamage : Balance.ThunderDamage * (e is Building ? 2 : 1), p.Home); } break;
             }
             Notify(p, $"{b.Name}: your prayers are heard."); Spread(p, $" calls upon the heavens: {b.Name}."); return true;
         }

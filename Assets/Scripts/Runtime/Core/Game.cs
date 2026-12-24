@@ -16,7 +16,7 @@ namespace HearthAndDominion
         public int Seed => Setup.Seed;
         [field: Unsaved] public IslandMap Map { get; private set; }
         /// <summary>What the person at this screen sees. On the computer of a host there is another one for a friend who plays against them.</summary>
-        public FogOfWar Fog => eyes[Seat]; [Unsaved] readonly FogOfWar[] eyes = new FogOfWar[2];
+        public FogOfWar Fog => eyes[Seat]; [Unsaved] readonly FogOfWar[] eyes = new FogOfWar[MatchSetup.Most];
         /// <summary>Which people the person at this screen leads. Set before the match begins.</summary>
         [Unsaved] public int Seat;
         public bool Knows(Player p, Vector3 at) => p.KnowsMap || (eyes[p.Index] ?? Fog).IsExplored(at);
@@ -29,6 +29,8 @@ namespace HearthAndDominion
         public readonly List<Relic> Relics = new();
         /// <summary>The people of the person at this screen.</summary>
         public Player Human => Players[Seat];
+        /// <summary>Has the side of the person at this screen won?</summary>
+        public bool Won => Winner != null && Winner.Allied(Human);
         public float Clock { get; private set; }
         [field: Unsaved] public bool Running { get; private set; }
         public event Action<string> Message;
@@ -63,25 +65,30 @@ namespace HearthAndDominion
         public void Begin(int seed, bool computerControlsHuman = false) => Begin(new MatchSetup { Seed = seed, ComputerControlsHuman = computerControlsHuman });
         public void Begin(MatchSetup setup)
         {
-            Setup = setup; if (setup.Seed == 0) setup.Seed = Environment.TickCount & 0xffff | 1; Map = new IslandMap(setup.Seed); Build(); random = new Dice(setup.Seed);
+            Setup = setup; if (setup.Seed == 0) setup.Seed = Environment.TickCount & 0xffff | 1; Map = new IslandMap(setup.Seed, setup.Peoples); Build(); random = new Dice(setup.Seed);
             foreach (var n in Map.Nodes) AddNode(n);
             foreach (var h in Map.Herds) Herds.Add(new Herd(this, h.Kind, h.Position, h.Count));
             foreach (var r in Map.Relics) AddRelic(r);
             foreach (var d in Map.Decor) AddDecor(new DecorSpawn(d.Model, d.Position - Vector3.up * (d.Model.StartsWith("Rock") ? .25f : d.Model.StartsWith("Old") ? .12f : .06f), d.Size, d.Turn));
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < Players.Count; i++)
             {
                 var ship = (Ship)SpawnUnit(Players[i], UnitKind.Hearthbearer, Map.Starts[i]); Players[i].Ship = ship;
                 ship.transform.rotation = Quaternion.LookRotation(-new Vector3(Map.Starts[i].x, 0, Map.Starts[i].z).normalized);
             }
-            for (int i = 0; i < Balance.FlotsamCount; i++) AddFlotsam(i < 4 ? Map.Starts[i % 2] : null);
+            for (int i = 0; i < Balance.FlotsamCount; i++) AddFlotsam(i < Players.Count * 2 ? Map.Starts[i % Players.Count] : null);
             if (!setup.Versus) Computers.Add(new ComputerPlayer(this, Players[1], setup.Difficulty)); if (setup.ComputerControlsHuman) { Players[0].KnowsMap = true; Computers.Add(new ComputerPlayer(this, Players[0], setup.Difficulty)); }
+            for (int i = 2; i < Players.Count; i++) Computers.Add(new ComputerPlayer(this, Players[i], setup.Difficulty));
             Open();
         }
+        /// <summary>Blue, red, ochre and plum: dark enough for this world, and still easy to tell apart.</summary>
+        public static readonly Color[] Colors = { new(.09f, .27f, .58f), new(.66f, .09f, .06f), new(.80f, .52f, .07f), new(.40f, .11f, .43f) };
+        /// <summary>With two peoples there is only you and the rival. In larger matches everyone has a name of their own.</summary>
+        internal string NameFor(int i) { if (i == Seat) return "You"; if (Setup.Peoples == 2) return "Rival"; int before = 0; for (int k = 0; k < i; k++) if (Setup.CivOf(k) == Setup.CivOf(i)) before++; return Civilization.Of(Setup.CivOf(i)).Leaders[before]; }
         /// <summary>The land, the sea and the peoples, still without anything that lives.</summary>
         void Build()
         {
             eyes[0] = new FogOfWar(Seat == 0); if (Setup.Versus || Seat == 1) eyes[1] = new FogOfWar(Seat == 1); World = new GameObject("World").AddComponent<WorldView>(); World.transform.SetParent(transform, false); World.Build(Map, Assets); Effects = new GameObject("Effects").AddComponent<Effects>(); Effects.transform.SetParent(transform, false); Effects.Setup(Assets.Paint, Assets.Cloud); Effects.Glow = Assets.Bars; Crows = new GameObject("Crows").AddComponent<Crows>(); Crows.transform.SetParent(transform, false); Crows.Setup(this);
-            Players.Add(new Player(this, 0, "You", new Color(.09f, .27f, .58f), true, Civilization.Of(Setup.Human))); Players.Add(new Player(this, 1, "Rival", new Color(.66f, .09f, .06f), Setup.Versus, Civilization.Of(Setup.Rival))); Wild = new Player(this, 2, "Wild", Color.gray, false, null);
+            for (int i = 0; i < Setup.Peoples; i++) Players.Add(new Player(this, i, NameFor(i), Colors[i], i == 0 || i == 1 && Setup.Versus, Civilization.Of(Setup.CivOf(i)))); Wild = new Player(this, NavGrid.Nobody, "Wild", Color.gray, false, null); foreach (var p in Players) foreach (var o in Players) if (p.Allied(o)) Map.Nav.Befriend(p.Index, o.Index);
             nature = new GameObject("Nature").transform; nature.SetParent(transform, false); if (Session.Current) Session.Current.Introduce(this);
         }
         void Open() { Turn(true); Running = true; UpdateFog(); Fog.Fade(10); Started?.Invoke(); }
@@ -89,7 +96,7 @@ namespace HearthAndDominion
         public void Occupy(int side, bool person)
         {
             var p = Players[side]; if (p.IsHuman == person || side == 0) return; p.IsHuman = Setup.Versus = person; p.KnowsMap = !person; Computers.RemoveAll(c => c.Me == p);
-            if (person) { p.Handicap = 1; eyes[side] ??= new FogOfWar(side == Seat); eyes[side].Recalculate(p); } else Computers.Add(new ComputerPlayer(this, p, Setup.Difficulty));
+            if (person) { p.Handicap = 1; eyes[side] ??= new FogOfWar(side == Seat); eyes[side].Recalculate(p, Players); } else Computers.Add(new ComputerPlayer(this, p, Setup.Difficulty));
         }
         [Unsaved] readonly List<(DecorSpawn what, int handle)> decor = new(); Transform nature;
 
@@ -173,23 +180,36 @@ namespace HearthAndDominion
             foreach (var p in Players)
             {
                 if (p.Defeated || Winner != null) continue; if (p.Home) p.Founded = true; bool alive = p.Home || p.Buildings.Any(b => b.Kind == BuildingKind.Hearth || b.Info.Landmark) || (!p.Founded && p.Ships.Any(s => s.Kind == UnitKind.Hearthbearer)); if (alive) continue;
-                p.Defeated = true; Winner = Players.First(o => o != p); foreach (var o in Players) Notify(o, o == p ? "Your last fire has gone out." : $"{p.Person ?? "The rival"}'s last fire has gone out. The sea is yours."); Echo?.End(Winner); Ended?.Invoke();
+                Fall(p);
             }
+        }
+        /// <summary>One people is out. The match is over as soon as all who are left stand together, or when no person and none of their allies is left. Until then the others go on, and what the beaten people had falls to ruins.</summary>
+        void Fall(Player p)
+        {
+            p.Defeated = true; var left = Players.Where(o => !o.Defeated).OrderByDescending(o => (o.IsHuman ? 10000 : 0) + o.People).ToList(); bool over = left.TrueForAll(o => o.Allied(left[0])) || !left.Exists(o => Players.Exists(h => h.IsHuman && h.Allied(o))); if (over) Winner = left[0];
+            foreach (var o in Players) if (o == p) Notify(o, $"Your last fire has gone out.{(!over && left.Exists(a => a.Allied(p)) ? " Your allies fight on." : "")}"); else Notify(o, $"{p.Person ?? (Players.Count > 2 ? p.Name : "The rival")}'s last fire has gone out.{(over && o.Allied(Winner) ? " The sea is yours." : "")}");
+            if (over) { Echo?.End(Winner); Ended?.Invoke(); return; } foreach (var e in p.Entities.ToList()) if (e is Unit u) Lost(u); else if (e is Building b) Died(b, null);
         }
 
         void UpdateFog()
         {
-            for (int i = 0; i < 2; i++) if (i == Seat || !IsReplica && Players[i].IsHuman) eyes[i]?.Recalculate(Players[i]);
+            for (int i = 0; i < 2; i++) if (i == Seat || !IsReplica && Players[i].IsHuman) eyes[i]?.Recalculate(Players[i], Players);
             foreach (var n in Nodes) n.SetShown(Fog.IsExplored(n.Position));
             foreach (var f in Flotsam) f.SetShown(Fog.IsVisible(f.transform.position));
             foreach (var r in Relics) r.SetShown(Fog.IsExplored(r.transform.position), Fog.IsVisible(r.transform.position));
-            foreach (var p in Players) if (p != Human) foreach (var e in p.Entities) e.UpdateSeen(Fog.IsVisible(e.transform.position)); else if (!IsReplica && eyes[1 - Seat] is { } theirs) foreach (var e in p.Entities) if (e is Building b) b.Noticed(theirs.IsVisible(b.transform.position)); foreach (var e in Wild.Entities) e.UpdateSeen(Fog.IsVisible(e.transform.position));
+            var theirs = IsReplica || Seat > 1 ? null : eyes[1 - Seat]; foreach (var p in Players) { if (p != Human) foreach (var e in p.Entities) e.UpdateSeen(Fog.IsVisible(e.transform.position)); if (theirs != null && p.Index != 1 - Seat) foreach (var e in p.Entities) if (e is Building b) b.Noticed(theirs.IsVisible(b.transform.position)); } foreach (var e in Wild.Entities) e.UpdateSeen(Fog.IsVisible(e.transform.position));
         }
 
         /// <summary>A message for the person who leads this people, wherever they sit.</summary>
         public void Notify(Player player, string text) { if (player is not { IsHuman: true } || IsReplica) return; if (player == Human) Message?.Invoke(text); Echo?.Say(player, text); }
         /// <summary>Lets the other side know what this people does.</summary>
         public void Spread(Player about, string what) { foreach (var p in Players) if (p != about) Notify(p, about.Called + what); }
+        /// <summary>Allies help each other out with goods. It says why that does not work right now, or nothing.</summary>
+        public string WhyNoGift(Player from, Player to, ResourceKind kind) => from == to || !from.Allied(to) || to.Defeated || Array.IndexOf(Balance.Gathered, kind) < 0 ? "You can only give to an ally." : !from.Founded || !to.Founded ? "Both of you need a Hearth first." : from.Stock[kind] < Balance.GiftSize ? $"You do not have {Balance.GiftSize}{Balance.Unit(kind)} {Balance.NameOf(kind)}." : null;
+        public bool Gift(Player from, Player to, ResourceKind kind)
+        {
+            if (WhyNoGift(from, to, kind) != null) return false; from.Stock.Consume(kind, Balance.GiftSize); to.Stock.Add(kind, Balance.GiftSize); string what = $"{Balance.GiftSize}{Balance.Unit(kind)} {Balance.NameOf(kind)}"; Notify(to, $"{from.Called} sends you {what}."); Notify(from, $"You sent {what} to {to.Called}."); return true;
+        }
         public void AgeReached(Player p)
         {
             bool fire = p.Age == Age.Stronghold; Notify(p, $"The {Balance.AgeName(p.Age)} has begun.{(fire ? " Your archers now set buildings on fire." : "")}"); Spread(p, $" has reached the {Balance.AgeName(p.Age)}.{(fire ? " Their archers can set buildings on fire now, so keep wells and villagers near your houses." : "")}"); AgeUp?.Invoke(p);
@@ -223,7 +243,7 @@ namespace HearthAndDominion
             else if (!Settled(player, p)) reason = "Bring villagers to this island first";
             if (reason != null) return false;
             if (Map.OnBridge(p, Mathf.Max(info.Foot.x, info.Foot.y))) { reason = "The land bridge must stay free"; return false; }
-            if (Balance.AtShore(kind)) { if (!Map.TryShoreSite(p, out var sea)) { reason = "Must stand right at the shore"; return false; } if (kind == BuildingKind.Dock && !(Map.Nav.Nearest(p + sea * Vector3.forward * 30, true, 30, out var w) && Map.Nav.SameRegion(w, Map.Starts[player.Index % 2]))) { reason = Map.Nav.Frozen ? "The sea is frozen here" : "Ships cannot reach this shore"; return false; } }
+            if (Balance.AtShore(kind)) { if (!Map.TryShoreSite(p, out var sea)) { reason = "Must stand right at the shore"; return false; } if (kind == BuildingKind.Dock && !(Map.Nav.Nearest(p + sea * Vector3.forward * 30, true, 30, out var w) && Map.Nav.SameRegion(w, Map.Starts[player.Index]))) { reason = Map.Nav.Frozen ? "The sea is frozen here" : "Ships cannot reach this shore"; return false; } }
             else if (!FlatEnough(p, Mathf.Max(info.Foot.x, info.Foot.y) + .8f, out reason)) return false;
             var ground = new Footprint(p, turn, info, true); foreach (var o in Players) foreach (var b in o.Buildings) if ((b.IsWall ? ground.Overlaps(b.Foot, .7f) : Flat(b.transform.position, p) < b.Info.Radius + info.Radius + 1.5f) || (b.Kind == BuildingKind.Hearth && Flat(b.transform.position + b.transform.forward * 24, p) < 11 + info.Radius)) { reason = "Too close to another building"; return false; }
             if (!clear && InTheWay(kind, p, turn) > 0) { reason = "Resources are in the way"; return false; }

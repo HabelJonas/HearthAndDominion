@@ -24,7 +24,7 @@ namespace HearthAndDominion
         }
 
         /// <summary>From the first age with burning arrows on, somebody stays at every well.</summary>
-        bool Watches => Guards && (Me.Age >= Age.Stronghold || Foe.Age >= Age.Stronghold);
+        bool Watches => Guards && (Me.Age >= Age.Stronghold || Foes.Any(p => p.Age >= Age.Stronghold));
         /// <summary>May this villager leave for other work? Those who guard a well stay there.</summary>
         bool Spare(Villager v) => !Watches || v.GatheringKind != ResourceKind.Water || Me.Buildings.FirstOrDefault(b => b.Kind == BuildingKind.Well && b.Complete && b.Source.Crew.Contains(v)) is not { } well || well.Source.Crew.Count() > 1;
         /// <summary>Sends someone to a well where nobody draws water.</summary>

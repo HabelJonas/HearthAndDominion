@@ -26,7 +26,7 @@ namespace HearthAndDominion
             Building best = null; float bd = float.MaxValue; foreach (var b in p.Buildings) { if (!b.Burning || b.CutOff || b.Helpers.Count >= b.Fire + 2) continue; float far = Flat(b.transform.position, near), d = b.Fire + far / 8; if (far > range || d >= bd || safe && b.Besieged || !SameShore(b.transform.position, near)) continue; bd = d; best = b; } return best;
         }
         public static int Fires(Player p) { int n = 0; foreach (var b in p.Buildings) if (b.Burning) n++; return n; }
-        public bool SoldiersNear(Building b, float range) { foreach (var p in Players) if (p != b.Owner) foreach (var e in p.Entities) if (e is Soldier { Present: true } s && b.Foot.Distance(s.transform.position) < range) return true; return false; }
+        public bool SoldiersNear(Building b, float range) { foreach (var p in Players) if (!p.Allied(b.Owner)) foreach (var e in p.Entities) if (e is Soldier { Present: true } s && b.Foot.Distance(s.transform.position) < range) return true; return false; }
 
         internal void Lit(Building b)
         {

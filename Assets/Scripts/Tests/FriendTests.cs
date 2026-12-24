@@ -52,6 +52,15 @@ namespace HearthAndDominion.Tests
         [Test]
         public void TwoHostsOnOneComputerDoNotShareAPort() { using var a = NetPort.Host(Invite.New(), 27470); using var b = NetPort.Host(Invite.New(), 27470); Assert.AreNotEqual(a.Port, b.Port); }
 
+        /// <summary>Each with a town of their own, side by side against computers.</summary>
+        [UnityTest]
+        public IEnumerator HostsAnAlliedMatch()
+        {
+            yield return Wait(); yield return Push("Multiplayer"); yield return PushNamed("host"); var s = Session.Current; var ben = New(Actor.Guest(s, true, "Ben")); yield return Says("Ben is here"); yield return Push("Allied"); Assert.IsTrue(s.Versus && s.Plan.Allied(0, 1)); Assert.AreEqual(3, s.Plan.Peoples, "somebody has to be there to fight"); Assert.AreEqual(1, s.Plan.Enemies); s.Choose(more: n => { n.Put(3, CivKind.Germans); n.Leagued = true; }); yield return Wait();
+            yield return Until(() => { ben.Listen(); var l = ben.Last('L'); l.Text(60); var p = MatchSetup.Read(l); return p.Versus && p.Allied(0, 1) && p.Peoples == 4 && p.Allied(2, 3) && !p.Allied(1, 2); }, "the friend hears about it"); yield return Shot("mp-lobby-allied"); yield return PushNamed("lobby sail"); Assert.IsTrue(game.Running); Assert.AreEqual(4, game.Players.Count); Assert.AreEqual(2, game.Computers.Count); Assert.AreEqual("Ben", game.Players[1].Name); Assert.IsTrue(game.Human.Allied(game.Players[1])); CollectionAssert.Contains(game.Players[2].Civ.Leaders, game.Players[2].Name); Assert.AreNotEqual(game.Players[2].Name, game.Players[3].Name);
+            yield return Until(() => ben.Count('M') > 0, "the match is sent"); ben.Say('R', w => w.Int(MatchNumber(ben))); yield return Until(() => Time.timeScale == 1, "both start together"); yield return Until(() => ben.Count('F') > 8, "reports arrive"); ben.Link.Close(); yield return Says("Waiting for Ben"); yield return Push("Let the computer play"); Assert.AreEqual(3, game.Computers.Count); Assert.IsTrue(game.Human.Allied(game.Players[1]), "the computer keeps the promise");
+        }
+
         [UnityTest]
         public IEnumerator HostsAMatch()
         {
@@ -111,7 +120,7 @@ namespace HearthAndDominion.Tests
         {
             // a match of the host, with half a minute of reports
             game.Begin(new MatchSetup { Seed = 5, Versus = true, Human = CivKind.Greeks, Rival = CivKind.Germans }); Run(20); var match = game.Save(); var reports = new List<byte[]>(); game.Echo = new MatchEcho(game, 1, w => reports.Add(w.ToArray())); foreach (var p in game.Players) p.Ship.SailTo(p.Ship.transform.position + p.Ship.transform.forward * 80); for (int i = 0; i < 300; i++) { game.Tick(.1f); game.Echo.Step(.1f, false); } float clock = game.Clock; var goal = game.Players[1].Ship.transform.position; yield return SceneManager.LoadSceneAsync("Game"); Find(); yield return Wait();
-            var invite = Invite.New(); var dora = New(new Actor { Port = NetPort.Host(invite, 27460) }); dora.Port.Announce("Dora", "in the lobby", Session.Build); void Lobby(bool running) => dora.Say('L', w => { w.Text("Dora"); w.Bool(true); w.Byte(1); w.Byte(0); w.Byte(1); w.Bool(true); w.Bool(running); }); void Send(int number, bool fresh = false) { var w = Actor.Line('M', x => { x.Int(number); x.Byte(1); x.Text("Dora"); x.Int(match.Length); x.Byte(0); x.Bool(fresh); }); var all = Session.Pack(w.ToArray(), match); dora.Link.Send(all, all.Length); dora.Say('Z', x => { x.Byte(0); x.Bool(false); }); }
+            var invite = Invite.New(); var dora = New(new Actor { Port = NetPort.Host(invite, 27460) }); dora.Port.Announce("Dora", "in the lobby", Session.Build); void Lobby(bool running) => dora.Say('L', w => { w.Text("Dora"); new MatchSetup { Versus = true, Human = CivKind.Greeks, Rival = CivKind.Germans, Winters = true }.Write(w); w.Bool(running); }); void Send(int number, bool fresh = false) { var w = Actor.Line('M', x => { x.Int(number); x.Byte(1); x.Text("Dora"); x.Int(match.Length); x.Byte(0); x.Bool(fresh); }); var all = Session.Pack(w.ToArray(), match); dora.Link.Send(all, all.Length); dora.Say('Z', x => { x.Byte(0); x.Bool(false); }); }
 
             yield return Push("Multiplayer"); yield return PushNamed("join"); var s = Session.Current; Assert.IsTrue(s && !s.IsHost); yield return Until(() => Root.Q("game Dora") != null, "the game of a neighbour is in the list"); yield return Shot("mp-join");
             // a code with a mistake, then the right one, and out again

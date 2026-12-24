@@ -63,7 +63,7 @@ namespace HearthAndDominion
         /// <summary>Goes on with a saved match. Throws when the data makes no sense; then this scene is of no use any more.</summary>
         public void Resume(byte[] data)
         {
-            var from = new SaveReader(data, this); var bones = from.Get<Skeleton>(); Setup = bones.Setup; Map = new IslandMap(Setup.Seed);
+            var from = new SaveReader(data, this); var bones = from.Get<Skeleton>(); Setup = bones.Setup; Map = new IslandMap(Setup.Seed, Setup.Peoples);
             for (int i = 0; i < Map.Sample.Length; i++) if (bones.Land.Length != Map.Sample.Length || Mathf.Abs(Map.Sample[i] - bones.Land[i]) > .05f) throw new InvalidOperationException("The islands of this game have changed since then.");
             foreach (var (center, radius, height) in bones.Works) Map.Flatten(center, radius, height); Build(); for (int i = 0; i < Players.Count; i++) Players[i].Age = bones.Ages[i];
             Player Side(int i) => i < Players.Count ? Players[i] : Wild;
@@ -82,7 +82,7 @@ namespace HearthAndDominion
         public static string LoadProblem;
         void Start()
         {
-            if (Pending is not { } match) return; Pending = null; try { if (Session.Current) Session.Current.Prepare(this); Resume(match); if (!IsReplica && Setup.Versus && !(Session.Current && Session.Current.IsHost)) Occupy(1, false); if (!IsReplica) MatchSetup.Next = new MatchSetup { Human = Setup.Human, Rival = Setup.Rival, Difficulty = Setup.Difficulty, Winters = MatchSetup.Next.Winters, Goods = true }; }
+            if (Pending is not { } match) return; Pending = null; try { if (Session.Current) Session.Current.Prepare(this); Resume(match); if (!IsReplica && Setup.Versus && !(Session.Current && Session.Current.IsHost)) Occupy(1, false); if (!IsReplica) { var next = Setup.Copy(); next.Seed = 0; next.Versus = next.ComputerControlsHuman = false; next.Goods = true; next.Winters = MatchSetup.Next.Winters; MatchSetup.Next = next; } }
             catch (Exception e) { Debug.LogWarning("Loading failed: " + e); LoadProblem = e is InvalidOperationException ? e.Message : "This game cannot be loaded."; if (IsReplica && Session.Current) { LoadProblem = null; Session.Current.Fail("The match of your friend cannot be shown here. Do you both have the same version of the game?"); } UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex); }
         }
 

@@ -12,7 +12,7 @@ namespace HearthAndDominion
         static readonly Daylight autumn = new(new Color(1, .865f, .69f), 2, 29, .88f, new Color(.585f, .63f, .69f), new Color(.53f, .53f, .53f), new Color(.33f, .30f, .265f)), winter = new(new Color(1, .93f, .86f), 1.6f, 25, .80f, new Color(.50f, .575f, .68f), new Color(.46f, .505f, .565f), new Color(.40f, .42f, .445f)), great = new(new Color(.99f, .92f, .87f), 1.3f, 20, .74f, new Color(.44f, .515f, .63f), new Color(.40f, .445f, .51f), new Color(.35f, .37f, .40f));
         static readonly int YearId = Shader.PropertyToID("_HDYear"), IceId = Shader.PropertyToID("_HDIce"), WarmId = Shader.PropertyToID("_HDWarm"), DryId = Shader.PropertyToID("_HDDry"), ShoreId = Shader.PropertyToID("_HDShoreTex"), WindId = Shader.PropertyToID("_HDWind"), BoxId = Shader.PropertyToID("_HDBox");
         const int Warm = 8, Flakes = 9000; const float Box = 84, MildRadius = 150;
-        Daylight summer; Light sun; float turn; Texture2D shore; Mesh flakes; Material falling, snow; readonly Vector4[] warm = new Vector4[Warm]; readonly float[] mild = new float[2]; Vector3 blown; bool shown;
+        Daylight summer; Light sun; float turn; Texture2D shore; Mesh flakes; Material falling, snow; readonly Vector4[] warm = new Vector4[Warm]; readonly float[] mild = new float[MatchSetup.Most]; Vector3 blown; bool shown;
         /// <summary>How much snow is in the air, from 0 to 1, for the sounds of the wind.</summary>
         public float Storm { get; private set; }
 
@@ -26,7 +26,7 @@ namespace HearthAndDominion
         void Update()
         {
             var game = Game.Current; if (!game || !game.Running) return; var y = game.Year; if (!game.Setup.Winters) { if (shown) Show(default); return; }
-            float dt = Time.deltaTime; for (int i = 0; i < 2; i++) mild[i] = Mathf.MoveTowards(mild[i], y.IsWinter && game.Players[i].Of(Stat.Mild) > 0 ? 1 : 0, dt / 6); Heat(game); Show(y); Caps(game, y); Stoves(game, y); Fall(y, game.Clock, dt);
+            float dt = Time.deltaTime; for (int i = 0; i < game.Players.Count; i++) mild[i] = Mathf.MoveTowards(mild[i], y.IsWinter && game.Players[i].Of(Stat.Mild) > 0 ? 1 : 0, dt / 6); Heat(game); Show(y); Caps(game, y); Stoves(game, y); Fall(y, game.Clock, dt);
         }
 
         /// <summary>Snow never stays around a Hearth or beside a burning house. While a prayer keeps the winter away, the whole town is green.</summary>

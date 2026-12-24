@@ -80,12 +80,12 @@ namespace HearthAndDominion
         }
 
         // ---------- news ----------
-        object seen; Age age, theirs; Year then; float glow; int upgrades, relics; bool hungry, thirsty, cold, calm; readonly HashSet<int> known = new(), built = new();
+        object seen; Age age; int theirs; Year then; float glow; int upgrades, relics; bool hungry, thirsty, cold, calm; readonly HashSet<int> known = new(), built = new();
         /// <summary>Compares the own people with how they were a moment ago.</summary>
         void News(Game g)
         {
-            var me = g.Human; var foe = g.Players[1 - me.Index]; bool first = !ReferenceEquals(seen, g); if (first) { seen = g; known.Clear(); built.Clear(); next.Clear(); age = me.Age; theirs = foe.Age; upgrades = me.Upgrades.Count; relics = Relics(g, me); hungry = me.Hungry; thirsty = me.Thirsty; cold = me.Cold; then = g.Year; glow = 1; calm = true; look = 0; }
-            if (me.Age > age) { age = me.Age; MusicPlayer.Hush(5); Here("age" + PeopleOf(me)); Cry("age", 2.6f); } if (foe.Age > theirs) { theirs = foe.Age; Here("notice"); } if (me.Upgrades.Count > upgrades) Here("better"); upgrades = me.Upgrades.Count; int now = Relics(g, me); if (now > relics) Here("relic"); relics = now;
+            var me = g.Human; int others = 0; foreach (var p in g.Players) if (p != me) others += (int)p.Age; bool first = !ReferenceEquals(seen, g); if (first) { seen = g; known.Clear(); built.Clear(); next.Clear(); age = me.Age; theirs = others; upgrades = me.Upgrades.Count; relics = Relics(g, me); hungry = me.Hungry; thirsty = me.Thirsty; cold = me.Cold; then = g.Year; glow = 1; calm = true; look = 0; }
+            if (me.Age > age) { age = me.Age; MusicPlayer.Hush(5); Here("age" + PeopleOf(me)); Cry("age", 2.6f); } if (others > theirs) { theirs = others; Here("notice"); } if (me.Upgrades.Count > upgrades) Here("better"); upgrades = me.Upgrades.Count; int now = Relics(g, me); if (now > relics) Here("relic"); relics = now;
             if (me.Hungry && !hungry) { Here("hungry"); Cry("hunger", .8f, 25); } else if (me.Thirsty && !thirsty) { Here("hungry"); Cry("thirst", .8f, 25); } hungry = me.Hungry; thirsty = me.Thirsty;
             Turned(g.Year); float fire = me.Home ? me.Home.Life : 1; if (me.Cold && g.Year.Great && fire < glow - .04f) Here("fadingfire"); else if (me.Cold && !cold) Here("hungry"); cold = me.Cold; glow = fire;
             foreach (var e in me.Entities)
@@ -93,7 +93,7 @@ namespace HearthAndDominion
                 if (e is Building b) { if (b.Complete && built.Add(b.Id) && !first) { if (b.IsWall && b.Info.Closes) At("place", b.transform.position, .5f); else Here("built"); } }
                 else if (e is Unit u && known.Add(u.Id) && !first) { if (u.Class == UnitClass.Myth) At(RoarOf(u), u.transform.position); else { Here("ready"); if (Rarely("born", 5)) Say(u, .25f, "born"); } }
             }
-            if (Due("lookout", .9f, 1.1f)) LookOut(me, foe);
+            if (Due("lookout", .9f, 1.1f)) LookOut(g, me);
         }
         /// <summary>Every season has a sign of its own. The great winter silences the music for a while, and in the spring after a hard winter the ice breaks first.</summary>
         void Turned(Year y)
@@ -102,9 +102,9 @@ namespace HearthAndDominion
             if (y.Season != Season.Summer) Here(y.Great ? "greatwinter" : y.Season.ToString().ToLowerInvariant(), 1, breaks ? 3.4f : 0);
         }
         /// <summary>Enemies who come ashore close to the own town.</summary>
-        void LookOut(Player me, Player foe)
+        void LookOut(Game g, Player me)
         {
-            int foes = 0; foreach (var u in foe.Entities) if (u is Soldier { Present: true, Shown: true } s) { bool town = false, ship = false; foreach (var e in me.Entities) if (e is Building { Alive: true, IsWall: false } b && Game.Flat(b.transform.position, s.transform.position) < 60) { town = true; break; } if (town) foreach (var e in foe.Entities) if (e is Ship { Present: true } x && Game.Flat(x.transform.position, s.transform.position) < 60) { ship = true; break; } if (ship) foes++; }
+            int foes = 0; foreach (var foe in g.Players) if (!foe.Allied(me)) foreach (var u in foe.Entities) if (u is Soldier { Present: true, Shown: true } s) { bool town = false, ship = false; foreach (var e in me.Entities) if (e is Building { Alive: true, IsWall: false } b && Game.Flat(b.transform.position, s.transform.position) < 60) { town = true; break; } if (town) foreach (var e in foe.Entities) if (e is Ship { Present: true } x && Game.Flat(x.transform.position, s.transform.position) < 60) { ship = true; break; } if (ship) foes++; }
             if (foes == 0) calm = true; else if (foes > 2 && calm) { calm = false; Cry("landing", 0, 60); }
         }
         static int Relics(Game g, Player p) { int n = 0; foreach (var r in g.Relics) if (r.Home && r.Home.Owner == p) n++; return n; }

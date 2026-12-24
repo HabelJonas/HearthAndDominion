@@ -49,6 +49,15 @@ namespace HearthAndDominion.Tests
             Same(host, Picture(), 0); Assert.AreEqual(decor, game.World.Forest.Count, 3, "plants and stumps"); yield return null; yield return null;
         }
     
+        /// <summary>Two friends who are allies, against two computers in league.</summary>
+        [UnityTest]
+        public IEnumerator AFriendSeesFourPeoples()
+        {
+            goods = true; more = new[] { CivKind.Germans, CivKind.Greeks }; friends = 1 << 1; leagued = true; yield return Load(4, true, CivKind.Greeks, CivKind.Germans, Difficulty.Hard); game.Occupy(1, true); var her = game.Players[1]; her.KnowsMap = true; game.Computers.Add(new ComputerPlayer(game, her, Difficulty.Hard)); while (game.Clock < 60 * 12) { for (int i = 0; i < 300; i++) game.Tick(.1f); yield return null; }
+            var match = game.Save(); Tell(1); for (int round = 0; round < 6; round++) { for (int i = 0; i < 300; i++) { game.Tick(.1f); game.Echo.Step(.1f, false); } yield return null; } game.Gift(game.Players[0], her, ResourceKind.Wood); game.Players[2].Hearth.Hurt(1e9f, null); foreach (var b in game.Players[2].Buildings.Where(b => b.Info.Landmark).ToList()) b.Hurt(1e9f, null); for (int i = 0; i < 40; i++) { game.Tick(.1f); game.Echo.Step(.1f, false); } yield return null; for (int i = 0; i < 10; i++) { game.Tick(.1f); game.Echo.Step(.1f, false); } for (int i = 0; i < 4; i++) game.Echo.Flush(); Assert.IsTrue(game.Players[2].Defeated); Assert.AreEqual(0, game.Players[2].Entities.Count); var host = Picture(); var names = game.Players.Select(p => p.Defeated).ToList(); game.Fog.Fade(10); Debug.Log($"PLAYTEST four peoples: {frames.Average(f => f.Length) * 10 / 1024:0.0} KB/s, {frames.Max(f => f.Length)} bytes at most, match {match.Length / 1024} KB");
+            yield return Follow(match); foreach (var f in frames) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); Assert.IsNull(game.Replica.Trouble); Same(host, Picture(), 0); CollectionAssert.AreEqual(names, game.Players.Select(p => p.Defeated)); Assert.AreEqual(4, game.Players.Count); Assert.IsTrue(game.Human.Allied(game.Players[0]) && !game.Human.Allied(game.Players[3])); Run(1); Assert.IsTrue(game.Players[0].Home.Shown, "sees what the ally sees"); yield return null;
+        }
+
         /// <summary>Two peoples who bake, brew and weave, are happy or angry, get newcomers and lose people: the friend sees the same stores, moods and faces.</summary>
         [UnityTest]
         public IEnumerator AFriendSeesGoodsAndMood()

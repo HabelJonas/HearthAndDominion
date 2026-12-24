@@ -42,7 +42,7 @@ namespace HearthAndDominion
                 var row = new Button { focusable = false, name = "saved " + s.Name }; row.AddToClassList("save"); saveList.Add(row); row.RegisterCallback<ClickEvent>(e => { Choose(s); if (e.clickCount == 2 && !toSave) Confirm(); }); savedGames.Add((s, row));
                 var photo = Box(row, "save-photo"); if (s.Picture is { Length: > 0 }) { var t = new Texture2D(2, 2, TextureFormat.RGB24, false) { hideFlags = HideFlags.DontSave }; if (t.LoadImage(s.Picture, true)) photo.style.backgroundImage = t; photos.Add(t); }
                 var words = Box(row, "save-words"); Text(words, "title", s.Name); if (s.Problem != null) { Text(words, "why", s.Problem); continue; }
-                Text(words, "status", $"{Civilization.Of(s.Human).Name} against {Civilization.Of(s.Rival).Name}, {s.Difficulty}"); Text(words, "status", $"{Balance.AgeName(s.Age)}, {s.People} people, {Mathf.FloorToInt(s.Clock / 60)} minutes played"); Text(words, "save-date", s.When.ToString("d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture));
+                Text(words, "status", $"{(s.Peoples > 2 ? $"{Civilization.Of(s.Human).Name}, {s.Peoples} peoples" : $"{Civilization.Of(s.Human).Name} against {Civilization.Of(s.Rival).Name}")}, {s.Difficulty}"); Text(words, "status", $"{Balance.AgeName(s.Age)}, {s.People} people, {Mathf.FloorToInt(s.Clock / 60)} minutes played"); Text(words, "save-date", s.When.ToString("d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture));
             }
         }
         void Choose(SavedGame s) { chosen = s; sure = false; if (toSave) saveName.SetValueWithoutNotify(s.Name); RefreshSaves(); }
@@ -67,7 +67,7 @@ namespace HearthAndDominion
         IEnumerator Store(string name)
         {
             yield return null; if (!Game.Running || Game.IsReplica) yield break; var me = Game.Human; // by now every tree and blade of this frame is ready for the photo
-            Saves.Write(new SavedGame { Name = name, Clock = Game.Clock, Human = me.Civ.Kind, Rival = Game.Players[1].Civ.Kind, Difficulty = Game.Setup.Difficulty, Age = me.Age, People = me.People, Picture = Photo() }, Game.Save());
+            Saves.Write(new SavedGame { Name = name, Clock = Game.Clock, Human = me.Civ.Kind, Rival = Game.Players[1].Civ.Kind, Peoples = Game.Players.Count, Difficulty = Game.Setup.Difficulty, Age = me.Age, People = me.People, Picture = Photo() }, Game.Save());
         }
         /// <summary>A small picture of what the camera sees, without the HUD.</summary>
         byte[] Photo()

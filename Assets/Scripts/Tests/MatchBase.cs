@@ -18,9 +18,11 @@ namespace HearthAndDominion.Tests
         protected bool winters;
         /// <summary>The same for goods and mood.</summary>
         protected bool goods;
+        /// <summary>More peoples, and who stands where.</summary>
+        protected CivKind[] more = { }; protected int friends; protected bool leagued;
         protected static readonly CivKind[] Civs = { CivKind.Germans, CivKind.Greeks };
 
-        [SetUp] public void HoldStart() => SceneManager.sceneLoaded += Hold;
+        [SetUp] public void HoldStart() { SceneManager.sceneLoaded += Hold; more = new CivKind[0]; friends = 0; leagued = false; }
         [TearDown] public void LetGo() { SceneManager.sceneLoaded -= Hold; Time.timeScale = 1; }
         static void Hold(Scene s, LoadSceneMode m) { var g = Object.FindAnyObjectByType<Game>(); if (g) g.AutoStart = false; }
 
@@ -28,7 +30,7 @@ namespace HearthAndDominion.Tests
         protected IEnumerator Load(int seed, bool computers = false, CivKind me = CivKind.Germans, CivKind foe = CivKind.Greeks, Difficulty level = Difficulty.Normal)
         {
             yield return SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); game.AutoStart = false; Assert.IsFalse(game.Running, "the game waits for the menu");
-            game.Begin(new MatchSetup { Seed = seed, Human = me, Rival = foe, Difficulty = level, ComputerControlsHuman = computers, Winters = winters, Goods = goods }); game.enabled = false; if (!computers) game.Computers.Clear(); yield return null;
+            game.Begin(new MatchSetup { Seed = seed, Human = me, Rival = foe, Difficulty = level, ComputerControlsHuman = computers, Winters = winters, Goods = goods, More = more, Friends = friends, Leagued = leagued }); game.enabled = false; if (!computers) game.Computers.Clear(); yield return null;
         }
 
         protected bool Run(float seconds, System.Func<bool> until = null) { for (float t = 0; t < seconds; t += .1f) { game.Tick(.1f); if (until != null && until()) return true; } return until == null; }
@@ -36,10 +38,10 @@ namespace HearthAndDominion.Tests
         /// <summary>Both sides have a finished Hearth and full stores. The rival sits on another island.</summary>
         protected IEnumerator Settled(int seed, CivKind me = CivKind.Germans, CivKind foe = CivKind.Greeks, bool rich = true)
         {
-            yield return Load(seed, false, me, foe); Island taken = null; foreach (var p in game.Players)
+            yield return Load(seed, false, me, foe); var taken = new HashSet<Island>(); foreach (var p in game.Players)
             {
-                p.KnowsMap = true; var site = game.Map.Islands.Where(i => i != taken).SelectMany(i => game.Map.HearthSites(i)).Where(s => game.Map.Nav.SameRegion(p.Ship.transform.position, s.Anchorage)).OrderBy(s => Game.Flat(s.Anchorage, p.Ship.transform.position)).First();
-                taken = game.Map.IslandAt(site.Position); Assert.IsTrue(p.Ship.Found(site), "founds"); Assert.IsTrue(Run(200, () => p.Hearth && p.Hearth.Complete), p.Name + " lights a Hearth: " + p.Ship.Status); if (rich) Rich(p);
+                p.KnowsMap = true; var site = game.Map.Islands.Where(i => !taken.Contains(i)).SelectMany(i => game.Map.HearthSites(i)).Where(s => game.Map.Nav.SameRegion(p.Ship.transform.position, s.Anchorage)).OrderBy(s => Game.Flat(s.Anchorage, p.Ship.transform.position)).First();
+                taken.Add(game.Map.IslandAt(site.Position)); Assert.IsTrue(p.Ship.Found(site), "founds"); Assert.IsTrue(Run(200, () => p.Hearth && p.Hearth.Complete), p.Name + " lights a Hearth: " + p.Ship.Status); if (rich) Rich(p);
             }
         }
         protected static void Rich(Player p) { foreach (var k in Balance.Resources) p.Stock.Add(k, 20000); }
