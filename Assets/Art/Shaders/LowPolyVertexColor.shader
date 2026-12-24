@@ -1,5 +1,6 @@
 // Flat shaded, vertex coloured surface for people, buildings, ships and props.
 // Vertex colours are authored in sRGB, alpha 0 marks what takes the colour of the owner. Faces are two sided because the generated models have mixed winding.
+// People, animals, ships and machines bend: every corner hangs on the bone whose number is in UV0, and all bones are in one table (Animation/Figure.cs).
 // Buildings carry their pieces in UV0/UV1 (order, dice, centre): they are put together piece by piece (_Built 0..1) and fall apart (_Ruin, seconds since the end).
 Shader "HearthAndDominion/Low Poly Vertex Color"
 {
@@ -42,6 +43,14 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
         #include "HDCommon.hlsl"
         struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; half4 color : COLOR; float2 piece : TEXCOORD0; float2 spotXZ : TEXCOORD1; float2 spotY : TEXCOORD2; UNITY_VERTEX_INPUT_INSTANCE_ID };
         float3 Spin(float3 p, float3 axis, float a) { float s = sin(a), c = cos(a); return p * c + cross(axis, p) * s + axis * dot(axis, p) * (1 - c); }
+        TEXTURE2D_FLOAT(_HDBones);
+        // Puts a corner of a figure where its bone is now. The renderer of a figure carries the number of its first bone, everything else carries nothing. Every pass must begin with this.
+        void Bend(inout Attributes v)
+        {
+            uint mark = unity_RendererUserValue; if ((mark >> 23) != 127) return; uint at = ((mark & 0x7FFFFF) + (uint)(v.piece.x + .5)) * 3; float4 m[3]; [unroll] for (uint i = 0; i < 3; i++) m[i] = LOAD_TEXTURE2D_LOD(_HDBones, uint2((at + i) & 1023, (at + i) >> 10), 0);
+            float4 p = float4(v.positionOS.xyz, 1); float3 n = v.normalOS; v.positionOS.xyz = float3(dot(m[0], p), dot(m[1], p), dot(m[2], p)); v.normalOS = normalize(float3(dot(m[0].xyz, n), dot(m[1].xyz, n), dot(m[2].xyz, n)));
+            v.piece = v.spotXZ = v.spotY = 0; // Unity fills missing channels with the first one, so without this the number of the bone would make a wall of everybody
+        }
         // Moves the pieces of a building while it is put together or falls down. Every pass must use this.
         void Assemble(inout Attributes v)
         {
@@ -104,7 +113,7 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             }
             Varyings Vert(Attributes v)
             {
-                Varyings o = (Varyings)0; o.place = float4(v.positionOS.xyz, v.spotY.x > .02 && v.spotY.y <= 0); UNITY_SETUP_INSTANCE_ID(v); UNITY_TRANSFER_INSTANCE_ID(v, o); Assemble(v); o.positionWS = WorldPosition(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS); o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                Varyings o = (Varyings)0; UNITY_SETUP_INSTANCE_ID(v); UNITY_TRANSFER_INSTANCE_ID(v, o); Bend(v); o.place = float4(v.positionOS.xyz, v.spotY.x > .02 && v.spotY.y <= 0); Assemble(v); o.positionWS = WorldPosition(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS); o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 half3 base = SRGBToLinear(v.color.rgb), team = _TeamColor.rgb; team = lerp(team, lerp(dot(team, half3(.2126, .7152, .0722)), team, .6) * .88, o.place.w); // roofs are slate and clay with a touch of the owner's colour, flags and people wear it openly
                 o.color = lerp(base, team * saturate(base.r * 1.9), (1 - v.color.a) * _TeamAmount); return o;
             }
@@ -128,7 +137,7 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection;
-            float4 Vert(Attributes v) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(v); Assemble(v); float3 n = TransformObjectToWorldNormal(v.normalOS); n = dot(n, _LightDirection) < 0 ? -n : n; return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(WorldPosition(v.positionOS.xyz), n, _LightDirection))); }
+            float4 Vert(Attributes v) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(v); Bend(v); Assemble(v); float3 n = TransformObjectToWorldNormal(v.normalOS); n = dot(n, _LightDirection) < 0 ? -n : n; return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(WorldPosition(v.positionOS.xyz), n, _LightDirection))); }
             half4 Frag() : SV_Target { return 0; }
             ENDHLSL
         }
@@ -142,7 +151,7 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
-            float4 Vert(Attributes v) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(v); Assemble(v); return TransformWorldToHClip(WorldPosition(v.positionOS.xyz)); }
+            float4 Vert(Attributes v) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(v); Bend(v); Assemble(v); return TransformWorldToHClip(WorldPosition(v.positionOS.xyz)); }
             half4 Frag() : SV_Target { return 0; }
             ENDHLSL
         }
@@ -157,7 +166,7 @@ Shader "HearthAndDominion/Low Poly Vertex Color"
             #pragma fragment Frag
             #pragma multi_compile_instancing
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; half3 normalWS : TEXCOORD1; };
-            Varyings Vert(Attributes v) { Varyings o; UNITY_SETUP_INSTANCE_ID(v); Assemble(v); o.positionWS = WorldPosition(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS); o.normalWS = TransformObjectToWorldNormal(v.normalOS); return o; }
+            Varyings Vert(Attributes v) { Varyings o; UNITY_SETUP_INSTANCE_ID(v); Bend(v); Assemble(v); o.positionWS = WorldPosition(v.positionOS.xyz); o.positionCS = TransformWorldToHClip(o.positionWS); o.normalWS = TransformObjectToWorldNormal(v.normalOS); return o; }
             half4 Frag(Varyings i) : SV_Target { half3 n = normalize(i.normalWS); n = dot(n, GetWorldSpaceNormalizeViewDir(i.positionWS)) < 0 ? -n : n; return half4(n, 0); }
             ENDHLSL
         }

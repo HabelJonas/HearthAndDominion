@@ -56,11 +56,11 @@ namespace HearthAndDominion
     /// <summary>Deer, boars, wolves, and the horses under riders.</summary>
     public sealed class Quad
     {
-        readonly Figure f; readonly int body, neck, muzzle, tail; readonly int[] up = new int[4], low = new int[4], foot = new int[4]; readonly float leg; float phase, go, run, clock, graze, bow; readonly float own, bend; public Vector3 At { get; private set; } public Quaternion Turn { get; private set; } = Quaternion.identity;
+        readonly Figure f; readonly int body, neck, muzzle, tail; readonly int[] up = new int[4], low = new int[4], foot = new int[4], cloth = new int[4]; readonly float leg; float phase, go, run, clock, graze, bow; readonly float own, bend; public Vector3 At { get; private set; } public Quaternion Turn { get; private set; } = Quaternion.identity;
         static readonly float[] walk = { .25f, .75f, 0, .5f }, gallop = { .48f, .62f, 0, .13f };
         public Quad(Figure figure, float own)
         {
-            f = figure; this.own = own; clock = own * 30; body = f.Find("Body"); neck = f.Find("Neck"); muzzle = f.Find("Muzzle"); tail = f.Find("Tail"); string[] n = { "FL", "FR", "BL", "BR" }; for (int i = 0; i < 4; i++) { up[i] = f.Find(n[i]); low[i] = f.Find(n[i] + "2"); foot[i] = f.Find(n[i] + "3"); }
+            f = figure; this.own = own; clock = own * 30; body = f.Find("Body"); neck = f.Find("Neck"); muzzle = f.Find("Muzzle"); tail = f.Find("Tail"); string[] n = { "FL", "FR", "BL", "BR" }; for (int i = 0; i < 4; i++) { up[i] = f.Find(n[i]); low[i] = f.Find(n[i] + "2"); foot[i] = f.Find(n[i] + "3"); cloth[i] = f.Find("Cloth" + n[i]); }
             leg = f.Rest(up[0]).y - f.Rest(foot[0]).y; At = f.Rest(body); bend = f.name switch { "Boar" => 24, "Wolf" => 62, "Deer" => 98, _ => 92 };
         }
         /// <param name="calm">Nothing to fear: the head goes down to the grass now and then.</param>
@@ -78,13 +78,16 @@ namespace HearthAndDominion
                 bool front = i < 2; float t = phase - Mathf.Lerp(walk[i], gallop[i], run); t -= Mathf.Floor(t); var home = f.Rest(foot[i]); float z, y; if (t < on) { z = Mathf.Lerp(half, -half, t / on); y = Mathf.Max(0, t / on - .75f) * .2f * leg; } else { float w = (t - on) / (1 - on); z = Mathf.Lerp(-half, half, w * w * (3 - 2 * w)); y = Mathf.Sin(Mathf.Pow(w, .8f) * Mathf.PI) * leg * Mathf.Lerp(.13f, .36f, run); }
                 var goal = home + new Vector3(0, y * go, z * go + (front ? lunge * .25f * leg : 0)); if (front && rear > 0) goal += new Vector3(0, leg * (.75f + .12f * Mathf.Sin(clock * 9 + i * 2)) * rear, .25f * rear); var root = f.On(body, f.Rest(up[i])); f.Reach(up[i], low[i], foot[i], root, goal, front ? new Vector3(0, .2f, 1) : new Vector3(0, .2f, -1), true);
             }
+            if (cloth[0] >= 0) for (int i = 0; i < 4; i++) { float way = i < 2 ? 1 : -1, flap = Mathf.Sin(clock * (3 + run * 7) + i * 1.9f) * (1 + 3 * run * go), out_ = Mathf.Max(0, Ahead(i) * way * .85f, Ahead(i ^ 1) * way * .4f); if (way < 0) out_ = Mathf.Max(out_, 16 * run * go); f.Hang(cloth[i], body, Quaternion.Euler(-way * (out_ + flap), 0, 0)); }
         }
+        /// <summary>How far a leg is ahead of the body, in degrees. The great cloth of a knight's horse is pushed by it.</summary>
+        float Ahead(int i) { var d = Quaternion.Inverse(Turn) * (f.At[low[i]] - f.At[up[i]]); return Mathf.Atan2(d.z, -d.y) * Mathf.Rad2Deg; }
         /// <summary>Knees give way, then it rolls onto its side.</summary>
         public void Fall(float t, float way)
         {
             float k = Mathf.Clamp01(t / .75f), roll = k * k * 86 + (t > .75f && t < 1.05f ? -5 * Mathf.Sin((t - .75f) / .3f * Mathf.PI) : 0), wide = f.name switch { "Deer" => .27f, "Wolf" => .24f, "Boar" => .38f, _ => .4f }; var rest = f.Rest(body); At = new Vector3(rest.x + way * k * .4f, Mathf.Lerp(rest.y, wide, k * k), rest.z); Turn = Quaternion.Euler(-8 * Mathf.Sin(k * Mathf.PI), 0, -way * roll); f.Set(body, At, Turn);
             f.Hang(neck, body, Quaternion.Euler(16 * k, 0, way * 14 * k)); f.Hang(muzzle, neck, Quaternion.Euler(8 * k, 0, way * 10 * k)); f.Hang(tail, body, Quaternion.Euler(-20 * k, 0, 0));
-            for (int i = 0; i < 4; i++) { bool front = i < 2; float curl = .82f + .14f * Mathf.Sin(i * 2.1f + 1); var root = f.On(body, f.Rest(up[i])); var goal = root + Turn * new Vector3(0, -leg * Mathf.Lerp(1, curl, k), (front ? .28f : -.22f) * k * leg); goal.y = Mathf.Max(goal.y, .06f); f.Reach(up[i], low[i], foot[i], root, goal, Turn * new Vector3(0, .2f, front ? 1 : -1), true); }
+            for (int i = 0; i < 4; i++) { bool front = i < 2; float curl = .82f + .14f * Mathf.Sin(i * 2.1f + 1); var root = f.On(body, f.Rest(up[i])); var goal = root + Turn * new Vector3(0, -leg * Mathf.Lerp(1, curl, k), (front ? .28f : -.22f) * k * leg); goal.y = Mathf.Max(goal.y, .06f); f.Reach(up[i], low[i], foot[i], root, goal, Turn * new Vector3(0, .2f, front ? 1 : -1), true); if (cloth[i] >= 0) { float side = i % 2 == 0 ? 1 : -1; f.Hang(cloth[i], body, Quaternion.Euler((front ? -12 : 10) * k, 0, side == way ? way * 20 * k : 0)); } }
         }
     }
 

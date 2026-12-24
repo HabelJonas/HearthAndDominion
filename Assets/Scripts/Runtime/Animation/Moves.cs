@@ -140,8 +140,8 @@ namespace HearthAndDominion
         // ---------- faith ----------
         static readonly Pose Knees = S.Feet(-.15f, -.42f, .15f, -.42f, 70, 70).At(0, -.46f, .02f).Elbows(.8f, -.6f, -.3f);
         public static readonly Clip Pray = Loop(9, H(),
-            (0, Soft, Knees.Bend(6, 0).Look(18).R(.035f, .98f, .3f).L(-.035f, .98f, .3f)), (.4f, Soft, Knees.Bend(9, 0).Look(24).R(.035f, 1.0f, .3f).L(-.035f, 1.0f, .3f)), (.52f, Soft, Knees.At(0, -.5f, -.12f).Hips(26, 0).Bend(44, 0).Look(72).R(.16f, .12f, .72f).L(-.16f, .12f, .72f)),
-            (.68f, Soft, Knees.At(0, -.5f, -.12f).Hips(27, 0).Bend(46, 0).Look(74).R(.16f, .1f, .72f).L(-.16f, .1f, .72f)), (.82f, Soft, Knees.Bend(-6, 0).Look(-22).R(.3f, 1.3f, .4f).L(-.3f, 1.3f, .4f)), (.92f, Soft, Knees.Bend(-4, 0).Look(-14).R(.26f, 1.28f, .42f).L(-.26f, 1.28f, .42f)), (1, Soft, Knees.Bend(6, 0).Look(18).R(.035f, .98f, .3f).L(-.035f, .98f, .3f)));
+            (0, Soft, Knees.Bend(6, 0).Look(18).R(.16f, .87f, .33f).L(-.16f, .87f, .33f)), (.4f, Soft, Knees.Bend(9, 0).Look(24).R(.16f, .89f, .33f).L(-.16f, .89f, .33f)), (.52f, Soft, Knees.At(0, -.5f, -.12f).Hips(26, 0).Bend(44, 0).Look(72).R(.3f, -.08f, .74f).L(-.3f, -.08f, .74f)),
+            (.68f, Soft, Knees.At(0, -.5f, -.12f).Hips(27, 0).Bend(46, 0).Look(74).R(.3f, -.1f, .74f).L(-.3f, -.1f, .74f)), (.82f, Soft, Knees.Bend(-6, 0).Look(-22).R(.42f, 1.28f, .38f).L(-.42f, 1.28f, .38f)), (.92f, Soft, Knees.Bend(-4, 0).Look(-14).R(.36f, 1.22f, .4f).L(-.36f, 1.22f, .4f)), (1, Soft, Knees.Bend(6, 0).Look(18).R(.16f, .87f, .33f).L(-.16f, .87f, .33f)));
         static readonly Pose Priest = S.Feet(-.16f, .16f, .2f, -.1f);
         /// <summary>The staff stands firm while the left hand gives its blessing.</summary>
         public static readonly Clip Bless = Loop(2.8f, H(.5f),

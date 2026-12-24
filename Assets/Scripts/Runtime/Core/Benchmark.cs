@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    /// <summary>Started with "-benchmark": two computers play up to a big town, then the frame rate is measured at several places, and the game closes. Silent, and the settings of the player stay as they are. With "-match file" the town is kept in that file and used again by later runs, so that two versions of the game can be compared with the very same town.</summary>
+    /// <summary>Started with "-benchmark": two computers play up to a big town, then the frame rate is measured at several places, and the game closes. Silent, and the settings of the player stay as they are. With "-match file" the town is kept in that file and used again by later runs, so that two versions of the game can be compared with the very same town. "-battle" measures only the battle in it.</summary>
     public sealed class Benchmark : MonoBehaviour
     {
         public static bool On { get; private set; }
@@ -25,7 +25,7 @@ namespace HearthAndDominion
             if (same)
             {
                 Game.Pending = System.IO.File.ReadAllBytes(kept); UnityEngine.SceneManagement.SceneManager.LoadScene("Game"); yield return null; yield return null; game = Game.Current; if (!game || !game.Running) { Debug.LogError($"BENCHMARK loading failed: {Game.LoadProblem}"); Application.Quit(); yield break; }
-                rig = FindAnyObjectByType<RtsCamera>(); rig.enabled = false; yield return Town(game, rig); Debug.Log("BENCHMARK done"); Application.Quit(); yield break;
+                rig = FindAnyObjectByType<RtsCamera>(); rig.enabled = false; game.Fog.Revealed = true; yield return words.Contains("-battle") ? Battle(game, rig) : Town(game, rig); Debug.Log("BENCHMARK done"); Application.Quit(); yield break;
             }
             yield return Measure("menu", 3); game.Begin(new MatchSetup { Seed = 5, Human = CivKind.Greeks, Rival = CivKind.Germans, ComputerControlsHuman = true }); yield return null; yield return Measure("start at sea", 4);
             game.enabled = false; yield return Skip(game, 8); game.enabled = true; rig.Focus(game.Human.Home.transform.position, true); yield return Measure("small town, 8 min", 4);
@@ -39,7 +39,22 @@ namespace HearthAndDominion
             rig.Focus(home, true); yield return Measure("big town, 26 min", 5); rig.Look(20, 60); rig.Focus(home, true); yield return Measure("big town, close", 5); rig.Look(20, rig.MaxDistance); rig.Focus(home, true); yield return Measure("big town, far away", 5);
             rig.Look(20, 130); rig.Focus(home, true); foreach (var b in game.Human.Buildings.Where(b => b.Complete && !b.IsWall).OrderBy(b => Game.Flat(b.transform.position, home)).Take(20).ToList()) b.Ignite(-1); yield return Measure("20 fires", 6);
             for (int i = 0; i < 3; i++) { var watch = System.Diagnostics.Stopwatch.StartNew(); int size = game.Save().Length; Debug.Log($"BENCHMARK saving {watch.Elapsed.TotalMilliseconds:0.0} ms, {size / 1024} KB"); yield return null; }
-            rig.Look(20, 90); var wood = game.Nodes.Where(n => n.Kind == ResourceKind.Wood).OrderByDescending(n => game.Nodes.Count(o => o.Kind == ResourceKind.Wood && Game.Flat(o.Position, n.Position) < 25)).First(); rig.Focus(wood.Position, true); yield return Measure("deep forest", 5);
+            rig.Look(20, 90); var wood = game.Nodes.Where(n => n.Kind == ResourceKind.Wood).OrderByDescending(n => game.Nodes.Count(o => o.Kind == ResourceKind.Wood && Game.Flat(o.Position, n.Position) < 25)).First(); rig.Focus(wood.Position, true); yield return Measure("deep forest", 5); yield return Battle(game, rig);
+        }
+
+        /// <summary>A hundred soldiers of each people in front of the Hearth, in a fight that nobody loses: everybody is healed at once, so the measure stays the same.</summary>
+        static IEnumerator Battle(Game game, RtsCamera rig)
+        {
+            var home = game.Human.Home.transform.position; Vector3 at = home; int best = -1; for (int a = 0; a < 24; a++) { var q = home + Quaternion.Euler(0, a * 15, 0) * Vector3.forward * 26; int free = 0; for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) if (game.Map.Nav.SameRegion(home + Vector3.forward * 9, q + new Vector3(x * 5, 0, z * 5))) free++; if (free > best) { best = free; at = q; } }
+            var men = new List<Unit>(); foreach (var p in game.Players)
+            {
+                float s = p == game.Human ? -1 : 1; int row = 0; foreach (var (kind, n) in new[] { (UnitKind.Champion, 12), (UnitKind.Spearman, 36), (UnitKind.Rider, 16), (UnitKind.Archer, 24), (UnitKind.Monk, 6), (UnitKind.Beast, 6) })
+                {
+                    float gap = kind is UnitKind.Rider or UnitKind.Champion ? 3 : kind == UnitKind.Beast ? 5 : 2.1f; int wide = Mathf.RoundToInt(29 / gap); for (int i = 0; i < n; i++) { var u = game.SpawnUnit(p, kind, game.Map.OnGround(at + new Vector3((i % wide - (wide - 1) / 2f) * gap, 0, s * (7 + (row + i / wide) * 2.6f)))); if (u is Soldier f) f.AttackMove(at - Vector3.forward * s * 16); men.Add(u); } row += (n + wide - 1) / wide;
+                }
+            }
+            var healer = rig.StartCoroutine(Heal()); IEnumerator Heal() { while (true) { foreach (var u in men) if (u) u.Heal(1e6f); yield return null; } }
+            rig.Look(20, 60); rig.Focus(at, true); for (float t = 0; t < 5; t += Time.unscaledDeltaTime) yield return null; yield return Measure("battle, close", 4); rig.Look(20, 130); rig.Focus(at, true); yield return Measure("battle, 200 soldiers", 4); rig.StopCoroutine(healer); foreach (var u in men) if (u) { u.Owner.Entities.Remove(u); Destroy(u.gameObject); }
         }
 
         /// <summary>The match goes through a real file and a new scene, in a folder of its own: the saves of the player stay as they are.</summary>

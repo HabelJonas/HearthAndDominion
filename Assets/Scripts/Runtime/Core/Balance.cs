@@ -64,7 +64,7 @@ namespace HearthAndDominion
         public float Seconds, Health, Attack, Interval = 1.5f, Range = 1.8f, Speed = 6.5f, Armor, ArrowArmor, Size = 1.3f, Sight = 34, Bonus = 1, Splash, Charge = 1; public UnitClass BonusAgainst = UnitClass.Building; public Age Age; public int People = 1, Limit, Cargo, Hold;
         // looks: how many legs, how large, and what is in the hand
         public string Weapon, Missile = "Arrow"; /// <summary>So many different people do this work. The first model has the plain name, the others a number behind it.</summary>
-        public int Looks = 1; public int Legs = 2; public float Scale = 1.35f;
+        public int Looks = 1; public int Legs = 2; public float Scale = 1.5f;
         public bool Shoots => Range > 6;
     }
 

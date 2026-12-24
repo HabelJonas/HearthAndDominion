@@ -242,20 +242,20 @@ def border(g, B, c=LINEN, out=.016): # its edge, from the shoulder to below the 
     with g.part('Chest'):
         for sg in (1, -1): Q = [(.12, .012, B.sho+.075), P(.55 if sg > 0 else PI-.55, B.sho+.02), P(.0 if sg > 0 else PI, B.sho-.05), P(-.65 if sg > 0 else -PI+.65, ch), P(-PI/2, ch-.07)]; [g.beam(a, b, .014, c, 4) for a, b in zip(Q, Q[1:])]
         g.ico(.024, GOLD, (.135, -.03, B.sho+.075), (1, 1, 1), .02, 0)
-def himation(g, B, c=T1, trim=None, low=.42):
+def himation(g, B, c=T1, trim=None, low=.42, knee=False):
     """The great cloak, worn for work: over the left shoulder, below both arms, across the chest and down to the shins. From the hips down it has the folds of the tunic below it, so the two never come through each other."""
     rows, n, _ = B.skirt
     key = [(-PI, B.sho-.1), (-2.3, B.trunk[4][0]-.03), (-PI/2, B.waist+.03), (-.85, B.trunk[4][0]-.09), (-.3, B.sho-.13), (.1, B.sho-.045), (.5, B.sho+.01), (.85, B.sho-.02), (PI/2, B.sho-.14), (2.3, B.sho-.02), (2.65, B.sho+.01), (PI, B.sho-.1)]
     top = lambda t: next(lerp(p[1], q[1], (t-p[0])/(q[0]-p[0])) for p, q in zip(key, key[1:]) if t <= q[0]+1e-6); end = lambda t: low+.17*max(0, math.sin(t))+.02*math.sin(t*3); cols = []
     for i in range(n+1):
         j = (i+n//2) % n; t = -PI+2*PI*((i % n)+.5)/n; z0, z1 = top(t), end(t); fold = 1+.045*(1 if min(j, n-1-j) % 2 else -1); col = []
-        for z in (z0, lerp(z0, B.waist, .5), B.waist-.01, rows[2][0], z1+.03, z1): # it hangs freely from the waist, so a raised knee stays below it
+        for z in (z0, lerp(z0, B.waist, .5), B.waist-.01, rows[2][0], *([lerp(rows[2][0], z1+.03, .5)] if knee else []), z1+.03, z1): # it hangs freely from the waist, so a raised knee stays below it
             if z > B.hip+.02: a, b, y = B.at(z); k = min(1, (z0-z)*6); p = ((a+.03)*(1+(fold-1)*k)*math.sin(t), y-(b+.034)*(1+(fold-1)*k)*math.cos(t), z); o = 'Chest' if z > B.waist+.03 else 'Hips'
             else: p = over(B, z, .034+.03*(B.hip-z))[j]; o = drape(g, B, p)
             col.append((p, o))
         cols.append(col)
     for i in range(n):
-        for k in range(5): q = [cols[i][k], cols[i+1][k], cols[i+1][k+1], cols[i][k+1]]; g.face([p for p, _ in q], trim if k == 4 and trim else dim(c, .03+.15*(i % 2)), on=[o for _, o in q])
+        for k in range(len(cols[0])-1): q = [cols[i][k], cols[i+1][k], cols[i+1][k+1], cols[i][k+1]]; g.face([p for p, _ in q], trim if k == len(cols[0])-2 and trim else dim(c, .03+.15*(i % 2)), on=[o for _, o in q])
     for i in range(n): a, b = cols[i][0], cols[i+1][0]; skin(g, [[(p[0]*w, p[1]*w+u, p[2]+v) for w, u, v in ((1.03, 0, .016), (1.07, 0, -.012), (.98, 0, -.02))] for p in (a[0], b[0])], dim(c, .1+.12*(i % 2)), [a[1], b[1]]) # the rolled edge
     P = lambda t, z, o=.034: (lambda a, b, y: ((a+o)*math.sin(t), y-(b+o)*math.cos(t), z))(*B.at(z))
     with g.part('Chest'): g.loft([[P(.18, B.sho-.05), P(.52, B.sho+.005), P(.9, B.sho-.03)], [(.045, -.085, B.sho+.075), (.1, -.085, B.sho+.07), (.17, -.075, B.sho+.045)], [(.05, .02, B.sho+.108), (.11, .015, B.sho+.1), (.185, .01, B.sho+.075)], [(.045, .105, B.sho+.075), (.1, .105, B.sho+.07), (.17, .095, B.sho+.045)], [P(PI-.18, B.sho-.05), P(PI-.52, B.sho+.005), P(PI-.9, B.sho-.03)]], lambda i, j: dim(c, .02+.15*j), closed=False)
