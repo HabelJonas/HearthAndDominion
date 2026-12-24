@@ -136,6 +136,27 @@ namespace HearthAndDominion.Tests
             for (int i = c.Length * 4 / 5; i >= 0; i--) { int hi = Mathf.Max(c[i].r, c[i].g, c[i].b), lo = Mathf.Min(c[i].r, c[i].g, c[i].b); if (hi != c[i].b || hi < 60) continue; if (hi - lo > hi * .35f) blue++; if (hi - lo > hi * .62f) strong++; } Object.Destroy(t); Debug.Log($"PLAYTEST {name}: {strong} of {blue} blue points are strong"); Assert.Greater(blue, 5000, "somebody wears blue in " + name); return strong / (float)blue;
         }
 
+        /// <summary>Building sites that nobody works on, right after they were placed, left halfway and destroyed. No piece may hang in the air: a soldier on the bare ground of a new farm is seen as well as one beside it, and what enemies destroy falls down.</summary>
+        [UnityTest]
+        public IEnumerator Sites([Values(CivKind.Germans, CivKind.Greeks)] CivKind civ)
+        {
+            yield return Settled(4, civ, civ == CivKind.Germans ? CivKind.Greeks : CivKind.Germans); Find(); Calm(); Me.Reach(Age.Stronghold); controls.Select(); string n = "sites-" + civ.ToString().ToLowerInvariant(); var at = Field(Me, 40, 60); foreach (var t in game.Nodes.ToList()) if (Game.Flat(t.Position, at) < 64) t.Remove(); game.ClearScenery(d => Game.Flat(d.Position, at) < 64);
+            float yaw = Enumerable.Range(0, 24).Select(a => a * 15f).OrderBy(a => Enumerable.Range(-6, 12).Max(d => game.Map.HeightAt(at + Quaternion.Euler(0, a, 0) * Vector3.back * d * 8))).First(); var side = Quaternion.Euler(0, yaw, 0) * Vector3.right; var ahead = Quaternion.Euler(0, yaw, 0) * Vector3.forward; var hud = Object.FindAnyObjectByType<UnityEngine.UIElements.UIDocument>().rootVisualElement; hud.style.display = UnityEngine.UIElements.DisplayStyle.None;
+            Building Begin(BuildingKind kind, Vector3 p) { p = game.Map.OnGround(p); return (Building)typeof(Game).GetMethod("Construct", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(game, new object[] { Me, kind, p, Quaternion.Euler(0, yaw + 180, 0), Mathf.Max(2, p.y) }); }
+            IEnumerator Wait(float seconds) { game.enabled = true; Time.captureDeltaTime = .05f; for (float t = 0; t < seconds; t += .05f) yield return null; Time.captureDeltaTime = 0; }
+            var near = at - ahead * 24; var farm = Begin(BuildingKind.Farm, near - side * 9); foreach (var p in new[] { farm.transform.position, near + side * 9 }) game.SpawnUnit(Me, UnitKind.Spearman, game.Map.OnGround(p)).transform.rotation = Quaternion.Euler(0, yaw + 180, 0); yield return Wait(5); yield return Shot(n + "-1-farm", rig, near, yaw, 30);
+            var row = new[] { BuildingKind.House, BuildingKind.Barracks, BuildingKind.Temple }.Select((k, i) => Begin(k, at + side * ((i - 1) * 23) + ahead * 6)).ToList(); Assert.IsFalse(row.Any(b => b.Settled), "the first stones are on their way"); yield return Wait(5); Assert.IsTrue(row.All(b => b.Settled), "and lie in their places soon"); yield return Shot(n + "-2-fresh", rig, at + ahead * 6, yaw, 52);
+            foreach (var b in row) b.Work(b.Info.Seconds * .4f); Assert.IsFalse(row.Any(b => b.Settled)); yield return Wait(5); Assert.IsTrue(row.All(b => b.Settled)); yield return Shot(n + "-3-halfway", rig, at + ahead * 6, yaw, 52); foreach (var b in row) b.Hurt(99999, null); yield return Wait(4.3f); yield return Shot(n + "-4-destroyed", rig, at + ahead * 6, yaw, 52); hud.style.display = UnityEngine.UIElements.DisplayStyle.Flex;
+            if (string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("HD_SHOTS"))) yield break; // no pictures to look at
+            var (on, beside) = (Blue(n + "-1-farm", 0, .5f), Blue(n + "-1-farm", .5f, 1)); var (stood, fell) = (Blue(n + "-3-halfway", 0, 1), Blue(n + "-4-destroyed", 0, 1)); Debug.Log($"PLAYTEST {n}: {on} blue points on the farm, {beside} beside it, {stood} on the walls, {fell} when they were destroyed"); Assert.Greater(on, beside * .75f, "the ground of a new farm lies on the ground, and does not hide who stands there"); Assert.LessOrEqual(fell, stood * .1f, "nothing stays in the air when enemies destroy a building site");
+        }
+        /// <summary>How many strongly blue points a part of a picture has, from its left to its right side. The upper part is left out, because the sea is there.</summary>
+        static int Blue(string name, float from, float to)
+        {
+            var t = new Texture2D(2, 2); t.LoadImage(System.IO.File.ReadAllBytes(System.IO.Path.Combine(System.Environment.GetEnvironmentVariable("HD_SHOTS"), name + "-world.png"))); var c = t.GetPixels32(); int w = t.width, n = 0; Object.Destroy(t);
+            for (int i = c.Length * 4 / 5; i >= 0; i--) { float x = i % w / (float)w; int hi = Mathf.Max(c[i].r, c[i].g, c[i].b), lo = Mathf.Min(c[i].r, c[i].g, c[i].b); if (x >= from && x < to && hi == c[i].b && hi >= 60 && hi - lo > hi * .62f) n++; } return n;
+        }
+
         /// <summary>People at work in a real town: everybody close by, and a building that is half finished.</summary>
         [UnityTest]
         public IEnumerator Work([Values(CivKind.Germans, CivKind.Greeks)] CivKind civ)

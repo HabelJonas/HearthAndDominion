@@ -56,6 +56,14 @@ namespace HearthAndDominion.Tests
             var hut = Put(Me, BuildingKind.House, 26, true); hut.Hurt(hut.MaxHealth * .5f, null); float life = hut.Life; hut.Ignite(-1); Assert.IsTrue(hut.Repair(1)); Assert.AreEqual(life, hut.Life, .0001f, "no repairs while it burns"); while (hut.Burning) hut.Quench(); hut.Repair(1); Assert.Greater(hut.Life, life);
         }
 
+        /// <summary>Walls that have burned stay black, but what is built afterwards is clean.</summary>
+        [UnityTest]
+        public IEnumerator SootStaysWhereItBurned()
+        {
+            yield return Town(3); game.Fog.Revealed = true; float Soot(Building b) { var block = new MaterialPropertyBlock(); b.Model.GetComponentInChildren<Renderer>().GetPropertyBlock(block); return block.GetFloat("_Char"); }
+            var store = Put(Me, BuildingKind.Storehouse, 26, true); store.Ignite(-1); Assert.IsTrue(Run(120, () => store.Life < .6f)); yield return null; yield return null; Assert.Greater(Soot(store), .3f, "black walls"); var site = Put(Me, BuildingKind.House, 26); yield return null; yield return null; Assert.AreEqual(0, Soot(site), "a new building site is clean"); site.Work(site.Info.Seconds / 2); yield return null; Assert.AreEqual(0, Soot(site)); Assert.Greater(Soot(store), .3f);
+        }
+
         [UnityTest]
         public IEnumerator FiresJumpToNeighbours()
         {
