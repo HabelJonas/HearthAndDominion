@@ -38,7 +38,7 @@ namespace HearthAndDominion
         {
             var line = Box(game, "top-line"); Box(line, "top-left"); var top = Box(line, "panel top", true); Box(line, "top-right");
             foreach (var k in Balance.Resources) { var r = Box(top, "resource", k == ResourceKind.Faith); Picture(r, "icon-" + k.ToString().ToLowerInvariant()); var c = Box(r, ""); resources[k] = (Text(c, "amount"), Text(c, "workers")); if (k == ResourceKind.Faith) BuildFaith(r, c); }
-            var pop = Box(top, "resource people", true); popIcon = Picture(pop, "icon-germanvillager"); var pc = Box(pop, ""); population = Text(pc, "amount"); idle = Text(pc, "workers"); pop.RegisterCallback<PointerDownEvent>(_ => Controls.SelectIdleVillager()); meal = Box(top, "meal"); Picture(meal, "icon-meal"); var mc = Box(meal, "meal-info"); mealTime = Text(mc, "meal-time"); mealText = Text(mc, "workers"); mealFill = Box(Box(mc, "bar"), "fill"); BuildYear(top); BuildAge(top);
+            var pop = Box(top, "resource people", true); popIcon = Picture(pop, "icon-germanvillager"); var pc = Box(pop, ""); population = Text(pc, "amount"); idle = Text(pc, "workers"); pop.RegisterCallback<PointerDownEvent>(_ => Controls.SelectIdleVillager()); meal = Box(top, "meal"); Picture(meal, "icon-meal"); var mc = Box(meal, "meal-info"); mealTime = Text(mc, "meal-time"); mealText = Text(mc, "workers"); mealFill = Box(Box(mc, "bar"), "fill"); BuildMood(top); BuildYear(top); BuildAge(top);
             var left = Box(game, "left"); BuildDebug(left); var goals = Box(left, "panel goals", true); Text(goals, "heading", "Next step"); goalTitle = Text(goals, "goal"); goalText = Text(goals, "goal-text"); goalCount = Text(goals, "goal-count");
             selection = Box(game, "panel selection", true); portrait = Box(selection, "portrait"); var info = Box(selection, "info"); title = Text(info, "title"); status = Text(info, "status"); stats = Text(info, "stats"); mix = Box(info, "mix", true); cargo = Box(info, "cargo"); bar = Box(info, "bar"); fill = Box(bar, "fill"); var right = Box(selection, ""); tabs = Box(right, "tabs"); actionRow = Box(right, "actions", true);
             tooltip = Box(game, "panel tooltip"); tipTitle = Text(tooltip, "title"); tipText = Text(tooltip, "status"); tipCosts = Box(tooltip, "costs"); tipWhy = Text(tooltip, "why"); Show(tooltip, false);
@@ -80,10 +80,10 @@ namespace HearthAndDominion
         }
         // ---------- floating numbers ----------
         sealed class Float { public Label Label; public Vector3 At; public float Age; }
-        readonly List<Float> floating = new(); static readonly Color[] Tints = { new(1, .8f, .55f), new(1, .72f, .62f), new(.6f, .9f, 1), new(.88f, .88f, .92f), new(1, .86f, .35f), new(1, .97f, .7f) };
+        readonly List<Float> floating = new(); static readonly Color[] Tints = { new(1, .8f, .55f), new(1, .72f, .62f), new(.6f, .9f, 1), new(.88f, .88f, .92f), new(1, .86f, .35f), new(1, .97f, .7f), new(.96f, .8f, .52f), new(.93f, .72f, .36f), new(.82f, .84f, .93f) };
         void Popup(Vector3 at, string text, ResourceKind kind, bool gain)
         {
-            if (floats == null || floating.Count > 40) return; var l = Text(floats, "float", $"{text} {(kind == ResourceKind.Water ? "water" : kind.ToString().ToLowerInvariant())}"); l.style.color = Tints[(int)kind]; l.style.fontSize = gain ? 19 : 22; floating.Add(new Float { Label = l, At = at });
+            if (floats == null || floating.Count > 40) return; var l = Text(floats, "float", $"{text} {(kind == ResourceKind.Water ? "water" : Balance.NameOf(kind, Game.Human.Civ))}"); l.style.color = Tints[(int)kind]; l.style.fontSize = gain ? 19 : 22; floating.Add(new Float { Label = l, At = at });
         }
         void MoveFloats()
         {
@@ -157,7 +157,7 @@ namespace HearthAndDominion
                 bool food = me.MealsLeft(ResourceKind.Food) < 1, water = me.MealsLeft(ResourceKind.Water) < 1, heats = me.Uses(ResourceKind.Wood) && me.MealNeed(ResourceKind.Wood) > 0, wood = heats && me.MealsLeft(ResourceKind.Wood) < 1; mealTime.text = $"Next meal in {Mathf.CeilToInt(me.NextMeal)} s"; mealFill.style.width = Length.Percent(100 * (1 - me.NextMeal / Balance.MealSeconds));
                 mealText.text = food && water ? "Food and water are missing" : food ? "Not enough food" : water ? "Not enough water" : wood ? $"{me.MealNeed(ResourceKind.Wood):0} firewood missing" : heats ? $"{me.MealNeed(ResourceKind.Food):0} food, {me.MealNeed(ResourceKind.Water):0} L, {me.MealNeed(ResourceKind.Wood):0} wood" : $"uses {me.MealNeed(ResourceKind.Food):0} food, {me.MealNeed(ResourceKind.Water):0} L water"; mealText.EnableInClassList("low", food || water || wood);
             }
-            int resting = me.Villagers.Count(v => v.IsIdle && !v.IsHunter); population.text = $"{people}/{me.Housing}"; idle.text = resting > 0 ? $"{resting} idle" : "people"; idle.EnableInClassList("low", resting > 0); RefreshAge(); RefreshYear();
+            int resting = me.Villagers.Count(v => v.IsIdle && !v.IsHunter); population.text = $"{people}/{me.Housing}"; idle.text = resting > 0 ? $"{resting} idle" : "people"; idle.EnableInClassList("low", resting > 0); RefreshAge(); RefreshYear(); RefreshMood();
             if (objectives.Update(Game) && objectives.Index > 0) Toast(objectives.Current == null ? $"Your realm stands. Now put out the fires of {Rival}." : "It is done.");
             if (objectives.Current is { } g) { goalTitle.text = g.Title; goalText.text = g.Text; goalCount.text = $"{objectives.Index} of {objectives.Count} done"; } else { goalTitle.text = "Dominion"; goalText.text = $"Destroy {Rival}'s Hearth and all landmarks to win."; goalCount.text = ""; }
             RefreshSelection();
@@ -179,7 +179,7 @@ namespace HearthAndDominion
 
         void RefreshSelection()
         {
-            var c = Controls; string key; var list = c.Selection; var me = Game.Human;
+            var c = Controls; c.Tidy(); string key; var list = c.Selection; var me = Game.Human;
             if (list.Count == 0 && !c.SelectedNode) { Show(selection, false); Show(tooltip, false); shown = null; page = 0; return; }
             Show(selection, true); float progress = -1; string icon, name, text, numbers = ""; bool mine = list.Count > 0 && list[0].Owner == me, many = list.Count > 1;
             if (c.SelectedNode) { var n = c.SelectedNode; icon = "icon-" + n.Kind.ToString().ToLowerInvariant(); name = n.Title; text = n.Growth < 1 ? $"A sapling, {n.Growth * 100:0}% grown" : $"{Mathf.CeilToInt(n.Amount)} {Balance.NameOf(n.Kind)} left"; key = "node"; }
@@ -192,7 +192,7 @@ namespace HearthAndDominion
                 case Soldier s: icon = IconOf(s.Kind, s.Owner); name = s.Title; text = (mine ? s.Status + (s.ShieldWall > 0 ? $", shield wall +{s.ShieldWall}" : "") + "\n" : "") + s.Info.Description; numbers = StatsOf(s); key = "soldier" + mine; break;
                 case Animal a: icon = "icon-" + a.Info.Model.ToLowerInvariant(); name = a.Title; text = a.Animal_ switch { AnimalKind.Deer => $"Runs away. {a.Meat:0} food", AnimalKind.Boar => $"Defends itself. {a.Meat:0} food", _ => "Attacks people who come close" }; numbers = StatsOf(a); key = "animal"; break;
                 case Building b:
-                    icon = IconOf(b.Kind, b.Owner); name = b.Title; text = b.Info.Description; numbers = StatsOf(b); key = b.Kind.ToString() + mine + b.Complete + me.Age + me.Upgrades.Count + (b.Making != null) + (b.Queued > 0) + (me.Home == b) + (b.Info.Prayers ? me.Pleas : 0) + (mine && b.Info.Merchants ? string.Join(",", Balance.Trades.Select((_, i) => me.PriceOf(i))) : "");
+                    icon = IconOf(b.Kind, b.Owner); name = b.Title; text = b.Owner.Civ.TextOf(b.Kind); numbers = StatsOf(b); key = b.Kind.ToString() + mine + b.Complete + me.Age + me.Upgrades.Count + (b.Making != null) + (b.Queued > 0) + (me.Home == b) + (b.Info.Prayers ? me.Pleas : 0) + (mine && b.Info.Merchants ? string.Join(",", Balance.Trades.Select((_, i) => me.PriceOf(i))) : "");
                     if (!b.Complete) { progress = b.Progress; text = b.Kind == BuildingKind.Hearth ? "Your crew is building" : b.Builders > 0 ? $"Under construction, {b.Builders} at work" : "Needs a villager to build it"; }
                     else if (b.Burning) { int n = b.Helpers.Count; text = !mine ? "On fire!" : $"On fire! {b.Fire} bucket{(b.Fire == 1 ? "" : "s")} of water still needed, {(n == 0 ? "nobody helps yet" : n == 1 ? "1 person helps" : $"{n} people help")}"; }
                     else if (!mine) { }
@@ -200,7 +200,7 @@ namespace HearthAndDominion
                     else if (b.Queued > 0) { progress = b.TrainProgress; text = b.HousingFull ? "Build a house to make room" : $"{me.Info(b.Queue[0]).Name} in training, {b.Queued} in queue"; }
                     else if (b.Making is { } u) { progress = b.MakeProgress; text = $"Working on {Balance.Upgrades[u].Name}"; }
                     else if (b.Info.Prayers) text = $"{Praying(b)}{(b.Relics.Count > 0 ? $", {b.Relics.Count} relic{(b.Relics.Count == 1 ? "" : "s")}" : "")}: {b.FaithRate * 60:0} faith a minute. {(b.Praying == 0 ? "Right click it with villagers or monks, and they pray" : me.Patrons > 0 ? me.Civ.Patrons[me.Patrons - 1].Name + " is with you" : "More prayers bring help from heaven")}"; else if (b.Kind == BuildingKind.ForesterLodge) text = $"{b.TreesAround} trees around. New ones are planted and grow by themselves";
-                    else if (b.Info.Walk > 0) text = $"{b.Guards.Count(g => g.Here() && g.OnTop)}/{b.Posts} archers on top. Select archers and right click the wall to send them up"; else if (b.Kind == BuildingKind.Well) text = $"{b.Source.Workers}/{b.Source.Slots} villagers draw water here and put out fires up to {Game.WellArea(me):0} m away.{WaterHere(b.Yield)}"; else if (b.Source) text = $"{b.Source.Workers}/{b.Source.Slots} villagers working here"; else if (b.Kind == BuildingKind.Hearth) text = b.FlagText is { } goal ? $"New villagers {goal}" : "Right click a resource, a building site or a temple: new villagers go there"; else if (b.Trains.Any()) text = b.FlagText is { } goal ? $"New troops {goal}" : "Right click to set where new troops gather"; break;
+                    else if (b.Info.Walk > 0) text = $"{b.Guards.Count(g => g.Here() && g.OnTop)}/{b.Posts} archers on top. Select archers and right click the wall to send them up"; else if (b.Kind == BuildingKind.Well) text = $"{b.Source.Workers}/{b.Source.Slots} villagers draw water here and put out fires up to {Game.WellArea(me):0} m away.{WaterHere(b.Yield)}"; else if (b.Info.Serves > 0) text = TavernText(b); else if (b.Source && b.Source.Makes) text = ShopText(b); else if (b.Source) text = $"{b.Source.Workers}/{b.Source.Slots} villagers working here"; else if (b.Kind == BuildingKind.Hearth) text = b.FlagText is { } goal ? $"New villagers {goal}" : "Right click a resource, a building site or a temple: new villagers go there"; else if (b.Trains.Any()) text = b.FlagText is { } goal ? $"New troops {goal}" : "Right click to set where new troops gather"; break;
                 default: return;
             }
             if (mine && !many && list[0] is Unit { Errands: { Count: > 0 } later }) text += $"\nThen: {string.Join(", ", later.Take(3).Select(e => e.Text))}{(later.Count > 3 ? $" and {later.Count - 3} more" : "")}";

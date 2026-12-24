@@ -43,14 +43,14 @@ namespace HearthAndDominion
         static readonly float[][] Shares = { new[] { .43f, .32f, .12f, .13f, 0 }, new[] { .34f, .31f, .09f, .12f, .14f }, new[] { .29f, .32f, .09f, .13f, .17f }, new[] { .25f, .33f, .09f, .13f, .20f }, new[] { .25f, .35f, .10f, .08f, .22f } };
         BuildingKind? NextLandmark => Me.NextAge == Me.Age ? null : Me.LandmarksFor(Me.NextAge).ElementAt((game.Seed + Me.Index + (int)Me.Age) % 2);
         float Goal(ResourceKind k) { var c = NextLandmark is { } l && !Me.LandmarkInWork ? Balance.Buildings[l].Cost : new Cost(250, 250, 0, 120, 200); return Mathf.Max(60, c[k]) * .8f + 60 + Store(k) + (k == ResourceKind.Stone && Fortifies ? 240 : 0); }
-        float Wanted(ResourceKind k, int hands) { float full = Me.Stock[k] / Goal(k); return hands * Shares[(int)Me.Age][(int)k] * (full > 4 ? .02f : full > 2.5f ? .15f : full > 1.4f ? .5f : full < .3f ? 1.7f : full < .7f ? 1.25f : 1) + (Me.Uses(k) && Me.MealsLeft(k) < 4 ? 2 : 0); }
+        float Wanted(ResourceKind k, int hands) { if (k >= ResourceKind.Bread) return Crafters(k); float full = Me.Stock[k] / Goal(k); return (hands - crafts) * Shares[(int)Me.Age][(int)k] * (full > 4 ? .02f : full > 2.5f ? .15f : full > 1.4f ? .5f : full < .3f ? 1.7f : full < .7f ? 1.25f : 1) + (Me.Uses(k) && Me.MealsLeft(k) < 4 ? 2 : 0); }
 
         ResourceNode Job(ResourceKind k) => game.FindNode(Me, k, Me.Home.Doorstep, 130) ?? game.FindNode(Me, k, Me.Home.Doorstep, 260);
-        ResourceNode NextJob(int hands) { foreach (var k in Balance.Gathered.OrderByDescending(k => Wanted(k, hands) - Me.Gatherers(k))) { var n = Job(k); if (n) return n; } return null; }
+        ResourceNode NextJob(int hands) { foreach (var k in Jobs.OrderByDescending(k => Wanted(k, hands) - Me.Gatherers(k))) { if (k >= ResourceKind.Bread && Wanted(k, hands) - Me.Gatherers(k) < .4f) continue; var n = Job(k); if (n) return n; } return null; }
 
         void Assign()
         {
-            var workers = Me.Villagers.Where(v => !v.IsHunter && v.Present).ToList(); int hands = workers.Count, building = workers.Count(v => v.Task == VillagerTask.Building), masons = workers.Count(v => v.Site && v.Site.IsWall); if (!workers.Exists(v => v.IsIdle) && rebalance > 0) return;
+            var workers = Me.Villagers.Where(v => !v.IsHunter && v.Present).ToList(); int hands = workers.Count, building = workers.Count(v => v.Task == VillagerTask.Building), masons = workers.Count(v => v.Site && v.Site.IsWall); if (!workers.Exists(v => v.IsIdle) && rebalance > 0) return; Plan();
             foreach (var v in workers)
             {
                 if (!v.IsIdle) continue; if (!AtHome(v.transform.position)) { if (game.Map.Nav.Frozen && !Cracks && game.SameLand(v.transform.position, Me.Home.Doorstep)) v.MoveTo(Me.Home.Doorstep); continue; }
@@ -58,7 +58,7 @@ namespace HearthAndDominion
                 var node = NextJob(hands); if (node) v.Gather(node);
             }
             if (rebalance > 0) return; rebalance = 5; Watch(); // now and then one villager moves to where hands are missing
-            var low = Balance.Gathered.OrderByDescending(k => Wanted(k, hands) - Me.Gatherers(k)).First(k => !Year.IsWinter || k == ResourceKind.Gold || Job(k)); var high = Balance.Gathered.OrderBy(k => Wanted(k, hands) - Me.Gatherers(k)).First(); if (Wanted(low, hands) - Me.Gatherers(low) > .8f && Me.Gatherers(high) - Wanted(high, hands) > .8f) { var mover = workers.FirstOrDefault(v => v.GatheringKind == high && v.Task == VillagerTask.Gathering && v.Carrying < 1 && Spare(v)); var target = Job(low); if (mover && target) mover.Gather(target); }
+            var low = Jobs.OrderByDescending(k => Wanted(k, hands) - Me.Gatherers(k)).First(k => k < ResourceKind.Bread && !Year.IsWinter || k == ResourceKind.Gold || Job(k)); var high = Jobs.OrderBy(k => Wanted(k, hands) - Me.Gatherers(k)).First(); float room = low >= ResourceKind.Bread ? .4f : .8f; if (Wanted(low, hands) - Me.Gatherers(low) > room && Me.Gatherers(high) - Wanted(high, hands) > room) { var mover = workers.FirstOrDefault(v => v.GatheringKind == high && v.Task == VillagerTask.Gathering && v.Carrying < 1 && Spare(v)); var target = Job(low); if (mover && target) mover.Gather(target); }
             var hurt = Me.Buildings.FirstOrDefault(b => b.Complete && !b.Burning && !b.Fades && !b.CutOff && b.Life < .7f && game.Clock - b.HurtAt > 12 && b.Builders < 2); if (hurt) workers.OrderBy(v => hurt.Foot.Distance(v.transform.position)).FirstOrDefault(v => v.Task == VillagerTask.Gathering)?.Build(hurt);
             var mark = Me.LandmarkInWork; if (mark && !mark.CutOff && mark.Builders < Mathf.Min(6, hands / 4)) workers.Where(v => v.Task == VillagerTask.Gathering && v.Carrying < 2).OrderBy(v => mark.Foot.Distance(v.transform.position)).FirstOrDefault()?.Build(mark);
         }
@@ -95,7 +95,7 @@ namespace HearthAndDominion
             if (Dig()) return;
             int coming = Me.Buildings.Count(b => !b.Complete && b.Info.Housing > 0) * 5; if (soon >= Me.Housing + coming - (Me.Age == Age.Landfall ? 1 : 4) && Me.Housing + coming < Balance.MaxPeople) { Place(BuildingKind.House, 24, 90, false); return; }
             if (NextLandmark is { } l && MayAdvance && game.WhyNot(Me, l) == null && Me.Stock.Has(Balance.Buildings[l].Cost)) { if (Place(l, 34, Me.Buildings.Count(b => !b.IsWall) > 25 ? 230 : 130, false)) return; }
-            foreach (var (kind, count, near, far) in Wishes(people)) if (Count(kind) < count) { if (Place(kind, near, far, kind != BuildingKind.Temple || !Godless)) return; if (!Me.Stock.Has(Balance.Buildings[kind].Cost) && random.Next(2) == 0) return; }
+            foreach (var (kind, count, near, far) in Wishes(people)) if (Count(kind) < count) { if (kind == BuildingKind.Tavern ? PlaceTavern() : Place(kind, near, far, kind != BuildingKind.Temple || !Godless)) return; if (!Me.Stock.Has(Balance.Buildings[kind].Cost) && random.Next(2) == 0) return; }
             if (Towers()) return; if (people > 8 && random.Next(3) == 0) Store();
         }
 
@@ -103,9 +103,9 @@ namespace HearthAndDominion
         {
             if (people >= 6) yield return (BuildingKind.FisherHut, people > 30 ? game.Setup.Winters ? 3 : 2 : 1, 24, 100); if (people >= 7) yield return (BuildingKind.HunterLodge, 1, 24, 70); if (people >= 9) yield return (BuildingKind.Workshop, 1, 22, 65); if (Me.Age == Age.Landfall) yield break;
             if (Me.Age >= Age.Stronghold) yield return (BuildingKind.Temple, 1, 26, 90); // first of all, while there is room for it: prayers help with everything else
-            if (Sows) yield return (BuildingKind.Farm, Mathf.Clamp(people / 9, 1, 7), 24, 100); yield return (BuildingKind.Barracks, 1, 26, 75); yield return (BuildingKind.ArcheryRange, 1, 26, 80); if (Sails) yield return (BuildingKind.Dock, 1, 26, 130); yield return (BuildingKind.ForesterLodge, 1 + (int)Me.Age / 2, 26, 80); yield return (BuildingKind.Smithy, 1, 26, 80); yield return (BuildingKind.Lookout, 1, 30, 60);
-            if (Me.Age == Age.Settlement) yield break; yield return (BuildingKind.Stable, 1, 28, 90); yield return (BuildingKind.Lookout, 2, 30, 70); if (level != Difficulty.Peaceful) yield return (BuildingKind.SiegeWorkshop, 1, 30, 100); if (Me.Age == Age.Stronghold) yield break; if (level != Difficulty.Easy) yield return (BuildingKind.Castle, 1, 40, 130);
-            yield return (BuildingKind.Barracks, 2, 28, 110); yield return (BuildingKind.ArcheryRange, 2, 28, 110); yield return (BuildingKind.Stable, 2, 28, 110);
+            if (Sows) yield return (BuildingKind.Farm, Mathf.Clamp(people / 9, 1, 7), 24, 100); if (game.Setup.Goods && people >= 15) yield return (BuildingKind.Bakery, 1, 22, 70); yield return (BuildingKind.Barracks, 1, 26, 75); yield return (BuildingKind.ArcheryRange, 1, 26, 80); if (Sails) yield return (BuildingKind.Dock, 1, 26, 130); yield return (BuildingKind.ForesterLodge, 1 + (int)Me.Age / 2, 26, 80); yield return (BuildingKind.Smithy, 1, 26, 80); yield return (BuildingKind.Lookout, 1, 30, 60);
+            if (Me.Age == Age.Settlement) yield break; if (game.Setup.Goods) { yield return (BuildingKind.Tavern, Taverns, 20, 70); yield return (BuildingKind.Brewery, 1, 24, 80); if (Me.Age >= Age.Kingdom) yield return (BuildingKind.Weaver, 1, 24, 90); } yield return (BuildingKind.Stable, 1, 28, 90); yield return (BuildingKind.Lookout, 2, 30, 70); if (level != Difficulty.Peaceful) yield return (BuildingKind.SiegeWorkshop, 1, 30, 100); if (Me.Age == Age.Stronghold) yield break; if (level != Difficulty.Easy) yield return (BuildingKind.Castle, 1, 40, 130);
+            if (game.Setup.Goods && people > 70) { yield return (BuildingKind.Brewery, 2, 24, 100); yield return (BuildingKind.Bakery, 2, 24, 100); yield return (BuildingKind.Weaver, 2, 24, 110); } yield return (BuildingKind.Barracks, 2, 28, 110); yield return (BuildingKind.ArcheryRange, 2, 28, 110); yield return (BuildingKind.Stable, 2, 28, 110);
         }
 
         /// <summary>A storehouse where villagers walk too far.</summary>
@@ -139,7 +139,7 @@ namespace HearthAndDominion
         Vector3 Muster() { var h = Me.Home; game.Map.Nav.NearestOn(h.Doorstep + (h.Doorstep - h.transform.position).normalized * 14, h.Doorstep, 40, out var p); return game.Map.OnGround(p); }
 
         // ---------- improvements ----------
-        static readonly Upgrade[] Favourites = { Upgrade.Axes, Upgrade.Picks, Upgrade.Boots, Upgrade.HuntingBows, Upgrade.DeepShaft, Upgrade.Baskets, Upgrade.FamilyRooms, Upgrade.Plough, Upgrade.Nets, Upgrade.Blades1, Upgrade.Armor1, Upgrade.TownWatch, Upgrade.GreatFire, Upgrade.TiledStoves, Upgrade.Blades2, Upgrade.Armor2, Upgrade.Devotion, Upgrade.Fletching, Upgrade.ShieldWall, Upgrade.Handcarts, Upgrade.SteelTools, Upgrade.CropRotation, Upgrade.Cellars, Upgrade.Cisterns, Upgrade.FireBrigade, Upgrade.Breeding, Upgrade.Blades3, Upgrade.Armor3, Upgrade.Drill, Upgrade.FireArrows, Upgrade.Stirrups, Upgrade.StrongHulls, Upgrade.BigSails, Upgrade.Masonry, Upgrade.SiegeCraft, Upgrade.ThickWalls, Upgrade.Winches, Upgrade.Battlements, Upgrade.Herbs, Upgrade.Nursery, Upgrade.ArrowSlits, Upgrade.GameKeeping, Upgrade.Sermons, Upgrade.Spyglass };
+        static readonly Upgrade[] Favourites = { Upgrade.Axes, Upgrade.Picks, Upgrade.Boots, Upgrade.HuntingBows, Upgrade.DeepShaft, Upgrade.Baskets, Upgrade.FamilyRooms, Upgrade.Plough, Upgrade.Nets, Upgrade.Blades1, Upgrade.Armor1, Upgrade.TownWatch, Upgrade.GreatFire, Upgrade.TiledStoves, Upgrade.Minstrels, Upgrade.StoneOvens, Upgrade.Blades2, Upgrade.Armor2, Upgrade.Devotion, Upgrade.Fletching, Upgrade.ShieldWall, Upgrade.Handcarts, Upgrade.SteelTools, Upgrade.CropRotation, Upgrade.BroadLooms, Upgrade.GreatVats, Upgrade.Cellars, Upgrade.Cisterns, Upgrade.FireBrigade, Upgrade.Breeding, Upgrade.Blades3, Upgrade.Armor3, Upgrade.Drill, Upgrade.FireArrows, Upgrade.Stirrups, Upgrade.StrongHulls, Upgrade.BigSails, Upgrade.Masonry, Upgrade.SiegeCraft, Upgrade.ThickWalls, Upgrade.Winches, Upgrade.Battlements, Upgrade.Herbs, Upgrade.Nursery, Upgrade.ArrowSlits, Upgrade.GameKeeping, Upgrade.Sermons, Upgrade.Spyglass };
         void Research()
         {
             if (Me.Buildings.Count(b => b.Making != null) >= 1 + (int)Me.Age) return;

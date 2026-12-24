@@ -25,6 +25,8 @@ namespace HearthAndDominion
         public int Workers { get { int n = 0; foreach (var w in workers) if (w) n++; return n; } }
         /// <summary>Everyone who has a place here, also while they carry a load home.</summary>
         public System.Collections.Generic.IEnumerable<Villager> Crew { get { foreach (var w in workers) if (w) yield return w; } }
+        /// <summary>A workshop: things are made here, and something from the store is needed for it.</summary>
+        public bool Makes => Kind >= ResourceKind.Bread;
         public bool HasRoom => Amount > 0 && Growth >= 1 && !Rests && Workers < Slots;
         Villager[] workers; float[] angles; [Unsaved] Vector3[] spots; Game game; Transform model; Renderer body; [Unsaved] float full, size = 1, shake, turn, high = 3, fall = -1; [Unsaved] Stat? bonus; [Unsaved] int trunk = -1, planted = -1; [Unsaved] bool rock, shown = true; bool felled; [Unsaved] string look; Vector3 fallAxis; Transform stem;
         [field: Unsaved] public Vector3 Position { get; private set; }
@@ -89,6 +91,7 @@ namespace HearthAndDominion
         }
         /// <summary>The felled tree is cut up where it lies.</summary>
         public bool Felled => felled;
+        public Vector3 PlaceAt(int i) => spots[i];
         public int PlaceOf(Villager v) => System.Array.IndexOf(workers, v);
         public void Leave(Villager v) { if (Owner && Owner.Field) Owner.Field.Leave(v); for (int i = 0; i < workers.Length; i++) if (workers[i] == v) workers[i] = null; }
         public Vector3? SpotOf(Villager v) { if (spots != null) for (int i = 0; i < workers.Length; i++) if (workers[i] == v) return spots[i]; return null; }

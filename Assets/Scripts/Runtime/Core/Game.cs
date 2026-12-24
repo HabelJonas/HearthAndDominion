@@ -238,7 +238,7 @@ namespace HearthAndDominion
         /// <summary>Rules that do not depend on the place. Null when the building is allowed.</summary>
         public string WhyNot(Player player, BuildingKind kind)
         {
-            var info = Balance.Buildings[kind]; if (!player.Home || !player.Home.Complete) return "Found your Hearth first";
+            var info = Balance.Buildings[kind]; if (!player.Home || !player.Home.Complete) return "Found your Hearth first"; if (!Offers(kind)) return "There are no goods in this match";
             if (!info.Landmark) return info.Age > player.Age ? $"Needs the {Balance.AgeName(info.Age)}" : null;
             if (Array.IndexOf(player.Civ.Landmarks, kind) < 0) return "Belongs to another people"; if (info.Age != player.Age + 1) return info.Age <= player.Age ? "You already reached this age" : $"Reach the {Balance.AgeName(info.Age - 1)} first";
             if (player.LandmarkInWork) return "Another landmark is being built"; if (player.People < info.People) return $"Needs {info.People} people, you have {player.People}"; return null;

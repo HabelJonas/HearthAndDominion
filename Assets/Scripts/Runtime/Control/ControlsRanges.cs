@@ -8,7 +8,7 @@ namespace HearthAndDominion
     public sealed partial class Controls
     {
         // ---------- how far everything reaches ----------
-        static Color Tone(Zone z) => z switch { Zone.Arrows => new(.90f, .47f, .24f), Zone.Weapon => new(.93f, .33f, .18f), Zone.Healing => new(.72f, .88f, .62f), Zone.Repairs => new(.80f, .77f, .70f), Zone.Trees => new(.60f, .80f, .34f), Zone.Water => new(.42f, .70f, .84f), Zone.Hunting => new(.86f, .69f, .40f), _ => new(.92f, .90f, .78f) };
+        static Color Tone(Zone z) => z switch { Zone.Arrows => new(.90f, .47f, .24f), Zone.Weapon => new(.93f, .33f, .18f), Zone.Healing => new(.72f, .88f, .62f), Zone.Repairs => new(.80f, .77f, .70f), Zone.Trees => new(.60f, .80f, .34f), Zone.Water => new(.42f, .70f, .84f), Zone.Hunting => new(.86f, .69f, .40f), Zone.Tavern => new(.88f, .64f, .30f), _ => new(.92f, .90f, .78f) };
         readonly Dictionary<(Zone, bool), Material> tones = new(); readonly List<RangeRing> reach = new(); readonly List<Area> areas = new(), planned = new(); readonly List<(Zone zone, Vector3 at, float far, bool strong)> shown = new(); Entity pointed; float pointedAt; readonly List<(Zone zone, Reach of, bool hole, bool strong, bool joins)> edges = new(); readonly List<Building> bright = new(); readonly List<Reach>[] faint = System.Array.ConvertAll((Zone[])System.Enum.GetValues(typeof(Zone)), _ => new List<Reach>()); readonly int[] crowd = new int[System.Enum.GetValues(typeof(Zone)).Length];
         /// <summary>Every circle that is drawn right now.</summary>
         public IReadOnlyList<(Zone zone, Vector3 at, float far, bool strong)> Ranges => shown;

@@ -13,10 +13,12 @@ namespace HearthAndDominion
         void Group(string name, string style = "", bool tiny = false) { groupName = name; groupStyle = style; small = tiny; group = null; }
 
         /// <summary>The buildings a villager can put up, always in the same order, so that every one keeps its place and its key through all ages.</summary>
-        static IEnumerable<BuildingKind> OnPage(int page) => page switch { 0 => Balance.BuildMenu.Where(k => !Balance.Military(k) && k != BuildingKind.Lookout), 1 => Balance.BuildMenu.Where(Balance.Military), _ => Balance.WallMenu.Prepend(BuildingKind.Lookout) };
-        static readonly string[] pageNames = { "Village", "Army", "Defence", "Next age" };
+        static IEnumerable<BuildingKind> OnPage(int page) => page switch { 0 => Balance.BuildMenu.Where(k => !Balance.Military(k) && !Balance.ForGoods(k) && k != BuildingKind.Lookout), Crafts => Balance.BuildMenu.Where(Balance.ForGoods), 2 => Balance.BuildMenu.Where(Balance.Military), _ => Balance.WallMenu.Prepend(BuildingKind.Lookout) };
+        const int Crafts = 1, NextPage = 4; static readonly string[] pageNames = { "Village", "Goods", "Army", "Defence", "Next age" };
+        /// <summary>No goods in matches without them, and nothing to choose after the last age.</summary>
+        bool HasPage(int i) => i == Crafts ? Game.Setup.Goods : i != NextPage || Game.Human.NextAge != Game.Human.Age;
         /// <summary>The next page of the build menu, key Tab.</summary>
-        public void TurnPage() { if (!Builds) return; Turn((page + 1) % (Game.Human.NextAge == Game.Human.Age ? 3 : 4)); }
+        public void TurnPage() { if (!Builds) return; int to = page; do to = (to + 1) % pageNames.Length; while (!HasPage(to)); Turn(to); }
         void Turn(int to) { page = to; BuildActions(true); Sounds.Here("click"); }
         bool Builds => Controls.SelectedVillagers.Any(v => !v.IsHunter) && Controls.Selection.All(e => e is Villager);
 
@@ -54,14 +56,14 @@ namespace HearthAndDominion
 
         void ForBuilders(Player me, Controls c)
         {
-            bool last = me.NextAge == me.Age; if (last && page == 3) page = 0; bool Ready(BuildingKind k) => Game.WhyNot(me, k) == null && me.Stock.Has(Balance.Buildings[k].Cost);
-            for (int i = 0; i < (last ? 3 : 4); i++)
+            if (!HasPage(page)) page = 0; bool Ready(BuildingKind k) => Game.WhyNot(me, k) == null && me.Stock.Has(Balance.Buildings[k].Cost);
+            for (int i = 0; i < pageNames.Length; i++)
             {
-                int to = i; var need = i == 3 ? me.Age : OnPage(i).Min(k => Balance.Buildings[k].Age); var tab = Add(tabs, "tab", new Button(() => Turn(to)) { text = need > me.Age ? $"{pageNames[i]}  <color=#c98a5e><size=75%>{Balance.Roman(need)}</size></color>" : pageNames[i], focusable = false, name = "page " + pageNames[i] }); tab.EnableInClassList("on", page == i); tab.EnableInClassList("early", need > me.Age);
-                if (i == 3 && me.LandmarksFor(me.NextAge).Any(Ready)) tab.AddToClassList("ready");
+                if (!HasPage(i)) continue; int to = i; var need = i == NextPage ? me.Age : OnPage(i).Min(k => Balance.Buildings[k].Age); var tab = Add(tabs, "tab", new Button(() => Turn(to)) { text = need > me.Age ? $"{pageNames[i]}  <color=#c98a5e><size=75%>{Balance.Roman(need)}</size></color>" : pageNames[i], focusable = false, name = "page " + pageNames[i] }); tab.EnableInClassList("on", page == i); tab.EnableInClassList("early", need > me.Age);
+                if (i == NextPage && me.LandmarksFor(me.NextAge).Any(Ready)) tab.AddToClassList("ready");
             }
             Text(tabs, "tab-hint", "Tab key: next page"); Group("");
-            if (page < 3) foreach (var kind in OnPage(page)) { var i = Balance.Buildings[kind]; var k = kind; Action(me.Civ.NameOf(k), i.Description, IconOf(k, me), i.Cost, () => Game.WhyNot(me, k), () => c.StartPlacing(k), "", i.Age > me.Age ? i.Age : null); }
+            if (page != NextPage) foreach (var kind in OnPage(page)) { var i = Balance.Buildings[kind]; var k = kind; Action(me.Civ.NameOf(k), me.Civ.TextOf(k), IconOf(k, me), i.Cost, () => Game.WhyNot(me, k), () => c.StartPlacing(k), "", i.Age > me.Age ? i.Age : null); }
             else foreach (var kind in me.LandmarksFor(me.NextAge)) { var i = Balance.Buildings[kind]; var k = kind; Action(i.Name, $"Landmark: brings you to the {Balance.AgeName(i.Age)}. {i.Description} You can build only one landmark for each age.", IconOf(k, me), i.Cost, () => Game.WhyNot(me, k), () => c.StartPlacing(k), "landmark", null, () => me.LandmarkInWork is { } work ? work.Kind == k ? "In work" : "Not now" : me.People < i.People ? $"{i.People} people" : null, false, null, i.Description); }
         }
 

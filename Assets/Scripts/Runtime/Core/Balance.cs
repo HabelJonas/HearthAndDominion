@@ -4,13 +4,15 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    public enum ResourceKind { Wood, Food, Water, Stone, Gold, Faith }
+    /// <summary>Bread, drink and cloth are goods: they are made in a workshop, and nothing is paid with them. People simply feel better with them.</summary>
+    public enum ResourceKind { Wood, Food, Water, Stone, Gold, Faith, Bread, Drink, Cloth }
     public enum Age { Landfall, Settlement, Stronghold, Kingdom, Dominion }
     public enum BuildingKind
     {
         Hearth, House, Well, Storehouse, FisherHut, ForesterLodge, HunterLodge, Workshop, Lookout, Farm, Barracks, ArcheryRange, Dock, Smithy, Stable, Temple,
         Palatinate, Corvey, Marksburg, Kontor, Armoury, CologneCathedral, AachenCathedral, SwanCastle, Agora, Delphi, LionGate, Pharos, Theatre, Parthenon, Colossus, ZeusOlympia,
-        Palisade, PalisadeGate, Wall, Gate, ArrowTower, BallistaTower, CatapultTower, FireTower, SiegeWorkshop, Castle
+        Palisade, PalisadeGate, Wall, Gate, ArrowTower, BallistaTower, CatapultTower, FireTower, SiegeWorkshop, Castle,
+        Bakery, Brewery, Weaver, Tavern
     }
     public enum UnitKind { Villager, Hunter, Monk, Spearman, Archer, Rider, Champion, Beast, Transport, Warship, Hearthbearer, Ram, Ballista, Catapult, SiegeTower }
     public enum UnitClass { Civilian, Infantry, Ranged, Cavalry, Myth, Ship, Building, Animal, Siege }
@@ -20,25 +22,27 @@ namespace HearthAndDominion
     {
         Boots, TownWatch, GreatFire, FamilyRooms, Cellars, DeepShaft, Cisterns, Baskets, Handcarts, Nets, Nursery, HuntingBows, GameKeeping, Axes, Picks, Masonry, SteelTools, Spyglass, ArrowSlits, Plough, CropRotation,
         ShieldWall, Drill, Fletching, FireArrows, Breeding, Stirrups, Blades1, Blades2, Blades3, Armor1, Armor2, Armor3, Devotion, Herbs, Sermons, StrongHulls, BigSails,
-        ThickWalls, Battlements, SiegeCraft, Winches, FireBrigade, TiledStoves
+        ThickWalls, Battlements, SiegeCraft, Winches, FireBrigade, TiledStoves,
+        StoneOvens, GreatVats, BroadLooms, Minstrels
     }
     public enum Blessing { Harvest, Healing, Wrath, Gift, Thunder, Storm, MartinsSummer, Persephone }
 
-    /// <summary>What improvements, landmarks and civilizations change. Most of them multiply, those from InfantryArmor to WallRange add up, and so do Mending, the health that everyone regains in a second, and Mild, which keeps the winter away.</summary>
+    /// <summary>What improvements, landmarks and civilizations change. Most of them multiply, those from InfantryArmor to WallRange add up, and so do Mending, the health that everyone regains in a second, Mild, which keeps the winter away, TavernArea and Cheer, which lifts the mood.</summary>
     public enum Stat
     {
         Work, Wood, Stone, Food, Water, Farm, Fish, Hunt, Carry, Walk, Build, Training, Recruiting, SoldierCost, ResearchCost, ShipSpeed, ShipCost, ShipHealth, InfantryHealth, RiderHealth, RiderSpeed, SoldierHealth, Attack, BuildingHealth, LookoutSight, MealFood, MealWater, Faith, Healing, Converting, Planting, Breeding, ArcherSiege,
         InfantryArmor, Armor, ArcherRange, ArcherAttack, HuntRange, HouseRoom, HearthArrows, LookoutArrows, WellArea, WallRange,
         WallHealth, SiegePower, TowerSpeed, Kindling, FireRuns,
-        Mending, MealWood, Mild
+        Mending, MealWood, Mild,
+        Baking, Brewing, Weaving, TavernArea, Cheer
     }
-    public readonly struct Perk { public readonly Stat Stat; public readonly float Value; public Perk(Stat stat, float value) { Stat = stat; Value = value; } public static bool Adds(Stat s) => s is >= Stat.InfantryArmor and <= Stat.WallRange or Stat.Mending or Stat.Mild; }
+    public readonly struct Perk { public readonly Stat Stat; public readonly float Value; public Perk(Stat stat, float value) { Stat = stat; Value = value; } public static bool Adds(Stat s) => s is >= Stat.InfantryArmor and <= Stat.WallRange or Stat.Mending or Stat.Mild or Stat.TavernArea or Stat.Cheer; }
 
     public readonly struct Cost
     {
         public readonly float Wood, Food, Water, Stone, Gold, Faith;
         public Cost(float wood = 0, float food = 0, float water = 0, float stone = 0, float gold = 0, float faith = 0) { Wood = wood; Food = food; Water = water; Stone = stone; Gold = gold; Faith = faith; }
-        public float this[ResourceKind k] => k switch { ResourceKind.Wood => Wood, ResourceKind.Food => Food, ResourceKind.Water => Water, ResourceKind.Stone => Stone, ResourceKind.Gold => Gold, _ => Faith };
+        public float this[ResourceKind k] => k switch { ResourceKind.Wood => Wood, ResourceKind.Food => Food, ResourceKind.Water => Water, ResourceKind.Stone => Stone, ResourceKind.Gold => Gold, ResourceKind.Faith => Faith, _ => 0 };
         public static Cost operator *(Cost c, float f) => new(Mathf.Round(c.Wood * f), Mathf.Round(c.Food * f), Mathf.Round(c.Water * f), Mathf.Round(c.Stone * f), Mathf.Round(c.Gold * f), c.Faith);
     }
 
@@ -46,7 +50,8 @@ namespace HearthAndDominion
     {
         public string Name, Description, Model; public Cost Cost; public float Seconds, Radius, Sight = 32, Health = 600, FootBack; public Vector2 Foot; public int Housing, People, Arrows; public Age Age;
         public ResourceKind[] Stores = System.Array.Empty<ResourceKind>(); public UnitKind[] Trains = System.Array.Empty<UnitKind>(); public Perk[] Perks = System.Array.Empty<Perk>();
-        public bool Landmark, Prayers, Merchants; public float HealRadius, FaithPerSecond, GoldPerSecond, Armor = Balance.BuildingArmor, ArrowArmor = Balance.BuildingArrowArmor;
+        public bool Landmark, Prayers, Merchants; /// <summary>What is made here, and how far around it brings drinks to the houses.</summary>
+        public ResourceKind? Makes; public float Serves; public float HealRadius, FaithPerSecond, GoldPerSecond, Armor = Balance.BuildingArmor, ArrowArmor = Balance.BuildingArrowArmor;
         /// <summary>Walk: how high people stand on top, 0 when nobody can. Arm: the weapon on the platform of a tower.</summary>
         public WallPart Part; public float Walk; public TowerArm Arm; public bool Stone;
         /// <summary>Pieces and gates close the way, towers alone do not.</summary>
@@ -82,7 +87,9 @@ namespace HearthAndDominion
     {
         public static readonly ResourceKind[] Resources = { ResourceKind.Wood, ResourceKind.Food, ResourceKind.Water, ResourceKind.Stone, ResourceKind.Gold, ResourceKind.Faith };
         public static readonly ResourceKind[] Gathered = { ResourceKind.Wood, ResourceKind.Food, ResourceKind.Water, ResourceKind.Stone, ResourceKind.Gold };
-        static readonly ResourceKind[] Everything = Gathered, FoodOnly = { ResourceKind.Food }, WoodOnly = { ResourceKind.Wood };
+        /// <summary>Made in workshops, one more with each of the middle ages.</summary>
+        public static readonly ResourceKind[] Goods = { ResourceKind.Bread, ResourceKind.Drink, ResourceKind.Cloth };
+        static readonly ResourceKind[] Everything = Gathered.Concat(Goods).ToArray(), DrinkOnly = { ResourceKind.Drink }, FoodOnly = { ResourceKind.Food }, WoodOnly = { ResourceKind.Wood };
         public static readonly Cost ShipSupplies = new(320, 260, 240, 120, 40);
 
         public const float ShipSight = 105, ShipScale = .6f, FoundingRange = 40, PathSpeed = 1.15f;
@@ -98,6 +105,26 @@ namespace HearthAndDominion
         public static float GatherRate(ResourceKind k) => k switch { ResourceKind.Wood => .9f, ResourceKind.Food => .85f, ResourceKind.Water => 2.5f, ResourceKind.Gold => .65f, _ => .75f };
         public const float FarmRate = .8f, FishRate = .8f, MeatRate = 1.7f;
         public const float HerdSeconds = 50, DeerMeat = 90, BoarMeat = 170, WolfMeat = 40;
+
+        // goods: what one person takes at every meal, what one worker makes in a second, and what it is made from. A workshop always leaves enough in the store for the next two meals
+        public static float PerMeal(ResourceKind good) => good switch { ResourceKind.Bread or ResourceKind.Drink => .5f, _ => .2f };
+        public static float MakingRate(ResourceKind good) => good switch { ResourceKind.Bread => .55f, ResourceKind.Drink => .42f, _ => .22f };
+        public static (ResourceKind Kind, float Each)? MadeFrom(ResourceKind good) => good switch { ResourceKind.Bread => (ResourceKind.Food, .5f), ResourceKind.Drink => (ResourceKind.Water, 2), _ => null };
+        public const float WorkshopLeaves = 2, TavernRange = 45, WarmClothes = .3f; // clothes for everyone save so much of the firewood
+        /// <summary>The age that brings a good. One age later people are used to it, and miss it when there is none.</summary>
+        public static Age AgeOf(ResourceKind good) => good switch { ResourceKind.Bread => Age.Settlement, ResourceKind.Drink => Age.Stronghold, _ => Age.Kingdom };
+        // mood, from 0 to 100: where it stands when nothing is good or bad, what a good adds and what it costs when people miss it, and how fast it moves in a second
+        public const float PlainMood = 55, GoodCheers = 13, GoodMissed = 8, PatronCheers = 3, LandmarkCheers = 2, NeedHurts = 20, NoBedHurts = 10, MoodMoves = .5f;
+        /// <summary>A small town is a happy one: from this many people on, every eight more cost one point.</summary>
+        public const int SmallTown = 20; public const float Crowd = 8;
+        /// <summary>What the dead and lost houses cost, at most, and how many seconds it takes to get over one point of it.</summary>
+        public const float DeathHurts = 1.2f, RuinHurts = 2, MostGrief = 12, GriefSeconds = 10;
+        /// <summary>From Fine to Good everyone works as usual. At 100 it goes a good deal faster, at 0 a good deal slower. From Joy on newcomers arrive, below Anger people leave.</summary>
+        public const float Fine = 40, Good = 65, Joy = 70, Anger = 20, BestWork = 1.15f, WorstWork = .75f, StaySeconds = 35; public const int Settlers = 50, Loyal = 6;
+        public static float WorkIn(float mood) => mood < Fine ? Mathf.Lerp(WorstWork, 1, mood / Fine) : Mathf.Lerp(1, BestWork, (mood - Good) / (100 - Good));
+        /// <summary>Seconds until the next newcomer arrives.</summary>
+        public static float NextSettler(float mood) => Mathf.Lerp(45, 25, (mood - Joy) / (100 - Joy));
+        public static float WinterMood(int winter) => winter switch { 1 => 4, 2 => 8, _ => 12 };
 
         // religion
         /// <summary>Faith in a second from one monk, and from one villager.</summary>
@@ -134,6 +161,9 @@ namespace HearthAndDominion
 
         public static string Unit(ResourceKind k) => k == ResourceKind.Water ? " L" : "";
         public static string NameOf(ResourceKind k) => k == ResourceKind.Water ? "litres of water" : k.ToString().ToLowerInvariant();
+        /// <summary>Germans drink ale, Greeks drink wine.</summary>
+        public static string NameOf(ResourceKind k, Civilization civ) => k == ResourceKind.Drink ? civ.Drink : NameOf(k);
+        public static string IconOf(ResourceKind k, Civilization civ) => "icon-" + (k == ResourceKind.Drink ? civ.Drink : k.ToString().ToLowerInvariant());
         public static string AgeName(Age a) => a + " Age";
         public static string Roman(Age a) => (int)a switch { 0 => "I", 1 => "II", 2 => "III", 3 => "IV", _ => "V" };
 
@@ -163,6 +193,12 @@ namespace HearthAndDominion
             [BuildingKind.Smithy] = new() { Name = "Smithy", Description = "Forges better weapons and armor for all troops.", Cost = new(110, stone: 60), Seconds = 24, Radius = 6.5f, Foot = new(5, 4.2f), Age = Age.Settlement, Health = 1000 },
             [BuildingKind.Stable] = new() { Name = "Stable", Description = "Trains fast riders, who run down archers.", Cost = new(150, stone: 50), Seconds = 30, Radius = 8.5f, Foot = new(7, 5.5f), Age = Age.Stronghold, Health = 1200, Trains = new[] { UnitKind.Rider } },
             [BuildingKind.Temple] = new() { Name = "Temple", Description = "People pray here for faith, which pays for blessings, and while enough of them pray, heaven helps everyone. Trains monks. Relics kept here bring faith and gold.", Cost = new(140, stone: 120, gold: 30), Seconds = 34, Radius = 8.5f, Foot = new(5.5f, 7), Age = Age.Stronghold, Health = 1400, Prayers = true, HealRadius = 16, Trains = new[] { UnitKind.Monk } },
+
+            // goods for a happy town
+            [BuildingKind.Bakery] = new() { Name = "Bakery", Description = "Up to 3 villagers turn food into twice as much bread. People with bread on the table are in a better mood.", Cost = new(90, stone: 40), Seconds = 20, Radius = 7, Foot = new(4.4f, 3.1f), FootBack = 2.4f, Age = Age.Settlement, Health = 750, Makes = ResourceKind.Bread },
+            [BuildingKind.Brewery] = new() { Name = "Brewery", Description = "Up to 3 villagers brew ale from water and the hops of the garden. It lifts the mood of all who live close to a tavern.", Cost = new(120, stone: 60), Seconds = 24, Radius = 8, Foot = new(5.2f, 3.4f), FootBack = 2.9f, Age = Age.Stronghold, Health = 900, Makes = ResourceKind.Drink },
+            [BuildingKind.Weaver] = new() { Name = "Weaver", Description = "Up to 3 villagers shear the sheep and weave their wool into cloth. Warm clothes lift the mood, make winters easier to bear and save firewood.", Cost = new(140, stone: 50, gold: 40), Seconds = 26, Radius = 8, Foot = new(5, 3.3f), FootBack = 2.9f, Age = Age.Kingdom, Health = 850, Makes = ResourceKind.Cloth },
+            [BuildingKind.Tavern] = new() { Name = "Tavern", Description = "Serves ale to everyone who lives in the houses around it. Without a tavern nobody gets any.", Cost = new(130, stone: 50, gold: 30), Seconds = 26, Radius = 7.5f, Foot = new(5, 4), FootBack = 1.6f, Age = Age.Stronghold, Health = 950, Serves = TavernRange, Stores = DrinkOnly },
 
             // walls, gates, towers and what breaks them
             [BuildingKind.Palisade] = new() { Name = "Palisade", Description = "A fence of sharpened logs. Cheap and quick to build, but it does not hold out long.", Cost = new(8), Seconds = 3.5f, Radius = 3, Foot = new(3, .75f), Sight = 16, Health = 420, Age = Age.Settlement, Part = WallPart.Piece, Armor = 3, ArrowArmor = 14 },
@@ -196,7 +232,9 @@ namespace HearthAndDominion
             [BuildingKind.ZeusOlympia] = Mark("Throne of Zeus", "Zeus himself watches: a stream of faith, and all troops have 25% more health.", Age.Dominion, new Perk(Stat.SoldierHealth, 1.25f)).With(b => { b.Prayers = true; b.FaithPerSecond = 1; b.HealRadius = 40; b.Foot = new(10, 11); }),
         };
         static Balance() { foreach (var (kind, b) in Buildings) b.Model ??= kind.ToString(); }
-        public static readonly BuildingKind[] BuildMenu = { BuildingKind.House, BuildingKind.Well, BuildingKind.Storehouse, BuildingKind.FisherHut, BuildingKind.ForesterLodge, BuildingKind.HunterLodge, BuildingKind.Workshop, BuildingKind.Lookout, BuildingKind.Farm, BuildingKind.Barracks, BuildingKind.ArcheryRange, BuildingKind.Dock, BuildingKind.Smithy, BuildingKind.Stable, BuildingKind.Temple, BuildingKind.SiegeWorkshop, BuildingKind.Castle };
+        public static readonly BuildingKind[] BuildMenu = { BuildingKind.House, BuildingKind.Well, BuildingKind.Storehouse, BuildingKind.FisherHut, BuildingKind.ForesterLodge, BuildingKind.HunterLodge, BuildingKind.Workshop, BuildingKind.Lookout, BuildingKind.Farm, BuildingKind.Barracks, BuildingKind.ArcheryRange, BuildingKind.Dock, BuildingKind.Smithy, BuildingKind.Stable, BuildingKind.Temple, BuildingKind.SiegeWorkshop, BuildingKind.Castle, BuildingKind.Bakery, BuildingKind.Brewery, BuildingKind.Tavern, BuildingKind.Weaver };
+        /// <summary>Those that make or serve goods.</summary>
+        public static bool ForGoods(BuildingKind k) => k is BuildingKind.Bakery or BuildingKind.Brewery or BuildingKind.Weaver or BuildingKind.Tavern;
         /// <summary>What a town is defended with.</summary>
         public static readonly BuildingKind[] WallMenu = { BuildingKind.Palisade, BuildingKind.PalisadeGate, BuildingKind.Wall, BuildingKind.Gate, BuildingKind.ArrowTower, BuildingKind.BallistaTower, BuildingKind.CatapultTower, BuildingKind.FireTower };
         public static bool Military(BuildingKind k) => k is BuildingKind.Barracks or BuildingKind.ArcheryRange or BuildingKind.Stable or BuildingKind.Smithy or BuildingKind.SiegeWorkshop or BuildingKind.Castle;
@@ -251,6 +289,10 @@ namespace HearthAndDominion
             [Upgrade.Battlements] = Better(BuildingKind.Castle, Age.Kingdom, "High Battlements", "Archers on walls shoot another 5 m further.", "battlements", new(120, stone: 220), new Perk(Stat.WallRange, 5)),
             [Upgrade.Winches] = Better(BuildingKind.SiegeWorkshop, Age.Stronghold, "Iron Winches", "The weapons on your towers shoot 30% faster.", "winches", new(140, stone: 60, gold: 80), new Perk(Stat.TowerSpeed, 1.3f)),
             [Upgrade.SiegeCraft] = Better(BuildingKind.SiegeWorkshop, Age.Kingdom, "Siege Craft", "Siege weapons hit 30% harder.", "siegecraft", new(260, gold: 180), new Perk(Stat.SiegePower, 1.3f)),
+            [Upgrade.StoneOvens] = Better(BuildingKind.Bakery, Age.Stronghold, "Stone Ovens", "Bread is baked 40% faster.", "ovens", new(80, stone: 120), new Perk(Stat.Baking, 1.4f)),
+            [Upgrade.GreatVats] = Better(BuildingKind.Brewery, Age.Kingdom, "Great Vats", "Drinks are made 40% faster.", "vats", new(200, stone: 60, gold: 40), new Perk(Stat.Brewing, 1.4f)),
+            [Upgrade.BroadLooms] = Better(BuildingKind.Weaver, Age.Kingdom, "Broad Looms", "Cloth is woven 40% faster.", "looms", new(180, gold: 80), new Perk(Stat.Weaving, 1.4f)),
+            [Upgrade.Minstrels] = Better(BuildingKind.Tavern, Age.Stronghold, "Minstrels", "Music lifts the mood of everyone by 5, and taverns serve houses 15 m further away.", "minstrels", new(60, 100, gold: 80), new Perk(Stat.Cheer, 5), new Perk(Stat.TavernArea, 15)),
         };
         public static IEnumerable<Upgrade> UpgradesAt(BuildingKind k) => Upgrades.Where(u => u.Value.At == k).Select(u => u.Key);
 
@@ -275,15 +317,16 @@ namespace HearthAndDominion
 
     public sealed class Stockpile
     {
-        readonly float[] amounts = new float[6];
-        public float this[ResourceKind k] => amounts[(int)k];
-        public Stockpile(Cost start) { foreach (var k in Balance.Resources) amounts[(int)k] = start[k]; }
-        public bool Has(Cost c) { foreach (var k in Balance.Resources) if (amounts[(int)k] < c[k] - .001f) return false; return true; }
-        public bool Pay(Cost c) { if (!Has(c)) return false; foreach (var k in Balance.Resources) amounts[(int)k] -= c[k]; return true; }
-        public void Add(ResourceKind k, float amount) => amounts[(int)k] += amount;
-        public void Set(ResourceKind k, float amount) => amounts[(int)k] = amount;
-        public void Refund(Cost c) { foreach (var k in Balance.Resources) amounts[(int)k] += c[k]; }
+        readonly float[] amounts = new float[6], goods = new float[3]; // apart, because games from before there were goods bring only the first
+        ref float At(ResourceKind k) { if (k >= ResourceKind.Bread) return ref goods[k - ResourceKind.Bread]; return ref amounts[(int)k]; }
+        public float this[ResourceKind k] => At(k);
+        public Stockpile(Cost start) { foreach (var k in Balance.Resources) At(k) = start[k]; }
+        public bool Has(Cost c) { foreach (var k in Balance.Resources) if (At(k) < c[k] - .001f) return false; return true; }
+        public bool Pay(Cost c) { if (!Has(c)) return false; foreach (var k in Balance.Resources) At(k) -= c[k]; return true; }
+        public void Add(ResourceKind k, float amount) => At(k) += amount;
+        public void Set(ResourceKind k, float amount) => At(k) = amount;
+        public void Refund(Cost c) { foreach (var k in Balance.Resources) At(k) += c[k]; }
         /// <summary>Takes what is there and reports whether it was enough.</summary>
-        public bool Consume(ResourceKind k, float amount) { bool enough = amounts[(int)k] >= amount; amounts[(int)k] = Mathf.Max(0, amounts[(int)k] - amount); return enough; }
+        public bool Consume(ResourceKind k, float amount) { ref float has = ref At(k); bool enough = has >= amount; has = Mathf.Max(0, has - amount); return enough; }
     }
 }

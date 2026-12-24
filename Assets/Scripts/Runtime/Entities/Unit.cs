@@ -32,7 +32,9 @@ namespace HearthAndDominion
         /// <summary>What comes after the work at hand, in this order.</summary>
         public readonly List<Errand> Errands = new();
         /// <summary>Starts an order now, or puts it at the end of the queue.</summary>
-        public bool Give(Errand e, bool later) { e.Waited = later; if (later) { Errands.Add(e); return true; } Forget(); return e.Start(this, Game); }
+        /// <summary>Goes away for good and does not listen any more.</summary>
+        public virtual bool IsLeaving => false;
+        public bool Give(Errand e, bool later) { if (IsLeaving) return false; e.Waited = later; if (later) { Errands.Add(e); return true; } Forget(); return e.Start(this, Game); }
         public void Forget() => Errands.Clear();
         /// <summary>Where this unit will stand after its last order.</summary>
         public Vector3 PlanEnd => Errands.Count > 0 ? Errands[^1].At : IsMoving ? Destination : transform.position;

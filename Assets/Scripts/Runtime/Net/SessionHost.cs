@@ -42,7 +42,7 @@ namespace HearthAndDominion
             Versus = versus ?? Versus; HostCiv = mine ?? HostCiv; FriendCiv = theirs ?? FriendCiv; Difficulty = level ?? Difficulty; Winters = winters ?? Winters; TellLobby();
         }
         /// <summary>The setup of a new match, as agreed in the lobby.</summary>
-        public MatchSetup Setup() => new() { Seed = MatchSetup.Next.Seed, Human = HostCiv, Rival = FriendCiv, Difficulty = Difficulty, Versus = Versus, Winters = Winters };
+        public MatchSetup Setup() => new() { Seed = MatchSetup.Next.Seed, Human = HostCiv, Rival = FriendCiv, Difficulty = Difficulty, Versus = Versus, Winters = Winters, Goods = MatchSetup.Next.Goods };
         void TellLobby() { if (!FriendHere) return; var w = Say('L'); w.Text(MyName); w.Bool(Versus); w.Byte((int)HostCiv); w.Byte((int)FriendCiv); w.Byte((int)Difficulty); w.Bool(Winters); w.Bool(Running); Send(w); }
         void PutUpSign() { string now = MyName + "|" + (FriendHere ? "full" : Running ? "a match is running" : "in the lobby"); if (now == sign || !Near) return; sign = now; port.Announce(MyName, now.Substring(now.IndexOf('|') + 1), Build); }
 

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    public enum VillagerTask { Idle, Moving, Gathering, Building, Hunting, Fighting, Fleeing, Dousing, Praying }
+    public enum VillagerTask { Idle, Moving, Gathering, Building, Hunting, Fighting, Fleeing, Dousing, Praying, Leaving }
 
     /// <summary>Gathers, builds and repairs. A hunter is a villager with a bow who only goes after game.</summary>
     public sealed partial class Villager : Unit
@@ -35,7 +35,7 @@ namespace HearthAndDominion
         /// <summary>The place at work is free again.</summary>
         public override void Fall() { base.Fall(); Drop(); }
         protected override void DropOrders() { Drop(); resume = null; resumeKind = null; unfinished = null; Task = VillagerTask.Idle; }
-        public void Stop() { DropOrders(); Halt(); guards = true; }
+        public void Stop() { if (IsLeaving) return; DropOrders(); Halt(); guards = true; }
         public void MoveTo(Vector3 goal) { DropOrders(); guards = true; Task = Route(goal) ? VillagerTask.Moving : VillagerTask.Idle; }
         protected override void Ashore(Vector3 goal) { Task = VillagerTask.Moving; lastSpot = goal; guards = false; }
 
@@ -47,6 +47,13 @@ namespace HearthAndDominion
             if (!Game.Year.IsWinter) Plot = null; Task = VillagerTask.Gathering; Take(target); kind = target.Kind;
             if (Carrying > 0 && (CarryKind != kind || Carrying >= Capacity(kind))) Deliver(); else WalkToNode(); return true;
         }
+
+        // ---------- good bye ----------
+        /// <summary>Has had enough of this people, and is on the way to the beach.</summary>
+        public override bool IsLeaving => Task == VillagerTask.Leaving;
+        public bool Depart(Vector3 beach) { if (Aboard || Bound || IsLeaving) return false; Forget(); DropOrders(); Carrying = 0; if (!Route(beach)) return false; Task = VillagerTask.Leaving; return true; }
+        /// <summary>Turns around when things have got better in the meantime.</summary>
+        void TickLeaving(float dt) { if (Owner.Spirits > Balance.Anger + 12) { MoveTo(Owner.Home ? Owner.Home.Doorstep : transform.position); Game.Notify(Owner, "A villager has turned back and stays with you."); return; } if (Advance(dt)) Game.Lost(this); }
 
         void Take(ResourceNode n) { node = n; lastSpot = n.transform.position; if (n.Owner && n.Owner.Field) Plot = n.Owner; }
         /// <summary>The field can be worked again: back to it, as soon as everything else is done.</summary>
@@ -128,7 +135,7 @@ namespace HearthAndDominion
         // ---------- danger ----------
         protected override void OnHurt(Entity by)
         {
-            if (!by.Here() || Task is VillagerTask.Fighting or VillagerTask.Fleeing or VillagerTask.Moving || IsBoarding || Summoned) return;
+            if (!by.Here() || IsLeaving || Task is VillagerTask.Fighting or VillagerTask.Fleeing or VillagerTask.Moving || IsBoarding || Summoned) return;
             if (by is Animal || (IsHunter && by is Unit)) { if (Task != VillagerTask.Hunting || by is Animal { Dangerous: true }) Fight(by); return; }
             if (Bound) return; var home = Owner.Home; if (!home || home.Foot.Distance(transform.position) < 14) return; var work = Site; Keep(); unfinished = work; Task = VillagerTask.Fleeing; seek = 9; RouteTo(home);
         }
@@ -189,6 +196,7 @@ namespace HearthAndDominion
                 case VillagerTask.Fighting: if (!Engage(foe, dt, !OnTop) || (foe is Animal && Game.Flat(foe.transform.position, transform.position) > 30)) { if (IsHunter && foe is Animal { Carcass: { } meat } && meat && Gather(meat)) break; Resume(); } break;
                 case VillagerTask.Dousing: if (!TickBucket(dt)) AfterFire(); break;
                 case VillagerTask.Praying: TickPrayer(dt); break;
+                case VillagerTask.Leaving: TickLeaving(dt); break;
                 case VillagerTask.Fleeing: Advance(dt); if ((seek -= dt) < 0) Resume(); break;
             }
         }
@@ -239,17 +247,17 @@ namespace HearthAndDominion
                 var p = transform.position; var spot = WorkPoint; p.y = spot.y = 0; if ((spot - p).sqrMagnitude > .01f) { Face(spot); p = Vector3.MoveTowards(p, spot, Speed * dt); p.y = Game.FloorAt(p); transform.position = p; return; }
                 step = Step.Working;
             }
-            swinging = true; if (node.Owner && node.Owner.Field) Till(node.Owner.Field, dt); else Face(node.Owner ? node.Owner.WorkView(transform.position, lean) : node.transform.position); Carrying += node.Take(Mathf.Min(node.Rate * Owner.ToolRate(kind) * node.Bonus(Owner) * dt, Capacity(kind) - Carrying));
+            swinging = true; if (node.Owner && node.Owner.Field) Till(node.Owner.Field, dt); else Face(node.Owner ? node.Owner.WorkView(transform.position, lean) : node.transform.position); float made = Mathf.Min(node.Rate * Owner.ToolRate(kind) * node.Bonus(Owner) * dt, Capacity(kind) - Carrying); if (node.Makes) { made = Owner.Supply(kind, made); swinging = made > 0; } Carrying += node.Take(made);
             if (Carrying >= Capacity(kind) - .001f) { swinging = false; Deliver(); } else if (!node || node.Amount <= 0) NextNode();
         }
 
         // ---------- looks ----------
-        static readonly string[] Loads = { "LoadWood", "LoadFood", "LoadWater", "LoadStone", "LoadGold", null }; Act doing; [Unsaved] string bag;
-        Act Doing => IsPraying ? Act.Pray : !swinging || IsMoving ? Act.None : Task == VillagerTask.Building ? Act.Hammer : !node ? Act.None : node.Owner ? node.Owner.Kind switch { BuildingKind.Well => Act.Haul, BuildingKind.Farm => mows ? Act.Scythe : Act.Hoe, _ => Act.Fish } : node.IsCarcass ? Act.Butcher : node.Kind switch { ResourceKind.Wood => node.Felled ? Act.Split : Act.Chop, ResourceKind.Food => Act.Berries, _ => Act.Mine };
+        static readonly string[] Loads = { "LoadWood", "LoadFood", "LoadWater", "LoadStone", "LoadGold", null, "LoadBread", "LoadAle", "LoadCloth" }; Act doing; [Unsaved] string bag;
+        Act Doing => IsPraying ? Act.Pray : !swinging || IsMoving ? Act.None : Task == VillagerTask.Building ? Act.Hammer : !node ? Act.None : node.Owner ? node.Owner.Kind switch { BuildingKind.Well => Act.Haul, BuildingKind.Farm => mows ? Act.Scythe : Act.Hoe, BuildingKind.Bakery => node.PlaceOf(this) == 0 ? Act.Bake : Act.Knead, BuildingKind.Brewery => node.PlaceOf(this) == 0 && Owner.Civ.Kind == CivKind.Greeks ? Act.Tread : Act.Stir, BuildingKind.Weaver => node.PlaceOf(this) == 2 ? Act.Shear : Act.Weave, _ => Act.Fish } : node.IsCarcass ? Act.Butcher : node.Kind switch { ResourceKind.Wood => node.Felled ? Act.Split : Act.Chop, ResourceKind.Food => Act.Berries, _ => Act.Mine };
         protected override void Describe(ref Mood m)
         {
-            doing = Doing; m.Calm = false; m.Load = Carrying > 2 && !swinging && Task != VillagerTask.Fighting && doing != Act.Pray ? Loads[(int)CarryKind] : null; if (bag != null && m.Load == null && !swinging) Sounds.Stored(bag, transform.position); bag = m.Load; if (doing == Act.Pray) { m.Act = doing; if ((spark -= m.Dt) < 0) { spark = 2.2f + lean; Game.Effects.Rise(transform.position + Vector3.up * 1.2f, new Color(1, .86f, .5f), 1); } } else if (doing != Act.None) { m.Act = doing; m.Rate = Mathf.Sqrt(Owner.WorkRate); } else if (m.Act != Act.None && !IsHunter) m.Act = Task == VillagerTask.Hunting ? Act.Throw : Act.Fight;
-            m.Tool = doing switch { Act.Hammer => "ToolHammer", Act.Chop or Act.Split => "ToolAxe", Act.Mine => "ToolPick", Act.Berries => "ToolBasket", Act.Hoe => "ToolHoe", Act.Scythe => "ToolScythe", Act.Fish => "ToolRod", Act.Butcher => "ToolKnife", _ => null };
+            doing = Doing; m.Calm = false; m.Load = Carrying > 2 && !swinging && !(node && node.Makes && step == Step.Working) && Task != VillagerTask.Fighting && doing != Act.Pray ? CarryKind == ResourceKind.Drink && Owner.Civ.Kind == CivKind.Greeks ? "LoadWine" : Loads[(int)CarryKind] : null; if (bag != null && m.Load == null && !swinging) Sounds.Stored(bag, transform.position); bag = m.Load; if (doing == Act.Pray) { m.Act = doing; if ((spark -= m.Dt) < 0) { spark = 2.2f + lean; Game.Effects.Rise(transform.position + Vector3.up * 1.2f, new Color(1, .86f, .5f), 1); } } else if (doing != Act.None) { m.Act = doing; m.Rate = Mathf.Sqrt(Owner.WorkRate); } else if (m.Act != Act.None && !IsHunter) m.Act = Task == VillagerTask.Hunting ? Act.Throw : Act.Fight;
+            m.Tool = doing switch { Act.Hammer => "ToolHammer", Act.Chop or Act.Split => "ToolAxe", Act.Mine => "ToolPick", Act.Berries => "ToolBasket", Act.Hoe => "ToolHoe", Act.Scythe => "ToolScythe", Act.Fish => "ToolRod", Act.Butcher => "ToolKnife", Act.Bake => "ToolPeel", Act.Stir => "ToolPaddle", Act.Shear => "ToolShears", _ => null };
             if (!IsHunter && Task is VillagerTask.Fighting or VillagerTask.Hunting) m.Weapon = Task == VillagerTask.Hunting ? "Spear" : "ToolAxe"; m.Angry = Task is VillagerTask.Fighting or VillagerTask.Hunting; if (doing is Act.Haul or Act.Fish) m.Focus = Focus;
         }
         /// <summary>The pulley of the well, or the place in the water where the float lies.</summary>
@@ -260,14 +268,14 @@ namespace HearthAndDominion
             if (Dousing) { Splash(); return; } if (!Shown) return; Sounds.Work(doing, node, site, transform.position); var fx = Game.Effects; Vector3 At(float ahead, float up) => transform.position + transform.forward * ahead + Vector3.up * up; switch (doing)
             {
                 case Act.Hammer: fx.Burst(At(1.1f, 1.7f), new Color(.86f, .7f, .46f), 2, 2.4f); break; case Act.Hoe: fx.Burst(At(1.5f, .4f), new Color(.42f, .28f, .17f), 4, 2.2f); break; case Act.Scythe: fx.Burst(At(1.4f, .7f), new Color(.93f, .77f, .33f), 6, 3); break;
-                case Act.Fish: fx.Burst(Focus, new Color(.86f, .95f, 1), 9, 3.4f); break; case Act.Haul: fx.Burst(node.Owner.Pulley + Vector3.down * 1.2f, new Color(.6f, .88f, .98f), 1, 1.2f); break; case Act.Mine: node.Hit(transform.position); fx.Sparks(At(1.45f, 1.25f), 5); break; case Act.Butcher or Act.None: break; default: if (node) node.Hit(transform.position); break;
+                case Act.Fish: fx.Burst(Focus, new Color(.86f, .95f, 1), 9, 3.4f); break; case Act.Haul: fx.Burst(node.Owner.Pulley + Vector3.down * 1.2f, new Color(.6f, .88f, .98f), 1, 1.2f); break; case Act.Mine: node.Hit(transform.position); fx.Sparks(At(1.45f, 1.25f), 5); break; case Act.Butcher or Act.None: break; case Act.Knead: fx.Burst(At(.8f, 1.5f), new Color(.93f, .89f, .8f), 3, 1.2f); break; case Act.Stir: fx.Burst(At(1.1f, 1.7f), new Color(.88f, .8f, .62f), 2, 1.1f); break; case Act.Tread: fx.Burst(At(.1f, .9f), new Color(.45f, .12f, .24f), 4, 2); break; case Act.Shear: fx.Burst(At(.9f, 1), new Color(.94f, .92f, .86f), 3, 1.2f); break; case Act.Bake or Act.Weave: break; default: if (node) node.Hit(transform.position); break;
             }
         }
 
         public string Status => IsBoarding ? "Going on board" : Aboard ? "On board" : Task switch
         {
-            VillagerTask.Idle => Bound ? OnTop ? "On the wall" : "Climbing the wall" : IsHunter && !guards ? "Looking for game" : "Idle", VillagerTask.Moving => "Walking", VillagerTask.Building => site ? $"{(site.Complete ? "Repairing" : "Building")}: {site.Title}" : "Building", VillagerTask.Hunting => prey ? $"Hunting a {prey.Title.ToLowerInvariant()}" : "Hunting", VillagerTask.Fighting => "Fighting", VillagerTask.Fleeing => "Running for safety", VillagerTask.Dousing => BucketStatus, VillagerTask.Praying => IsPraying ? "Praying" : "On the way to pray",
-            _ => step == Step.ToStore ? $"Carrying {Mathf.RoundToInt(Carrying)} {Balance.NameOf(CarryKind)}" : step == Step.ToNode ? "Walking to work" : node ? node.Verb : "Working"
+            VillagerTask.Idle => Bound ? OnTop ? "On the wall" : "Climbing the wall" : IsHunter && !guards ? "Looking for game" : "Idle", VillagerTask.Moving => "Walking", VillagerTask.Building => site ? $"{(site.Complete ? "Repairing" : "Building")}: {site.Title}" : "Building", VillagerTask.Hunting => prey ? $"Hunting a {prey.Title.ToLowerInvariant()}" : "Hunting", VillagerTask.Fighting => "Fighting", VillagerTask.Fleeing => "Running for safety", VillagerTask.Dousing => BucketStatus, VillagerTask.Praying => IsPraying ? "Praying" : "On the way to pray", VillagerTask.Leaving => "Has had enough and is leaving",
+            _ => step == Step.ToStore ? $"Carrying {Mathf.RoundToInt(Carrying)} {Balance.NameOf(CarryKind, Owner.Civ)}" : step == Step.ToNode ? "Walking to work" : node ? node.Makes && !Owner.Supplies(kind) ? $"Waiting: not enough {(kind == ResourceKind.Bread ? "food" : "water")} in store" : node.Verb : "Working"
         };
     }
 }

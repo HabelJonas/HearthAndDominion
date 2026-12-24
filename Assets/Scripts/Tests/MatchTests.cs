@@ -41,7 +41,7 @@ namespace HearthAndDominion.Tests
         [UnityTest]
         public IEnumerator FiveAgesWithEveryLandmark([Values(CivKind.Germans, CivKind.Greeks)] CivKind civ, [Values(0, 1)] int choice)
         {
-            yield return Settled(4 + choice, civ, civ); Calm(); Assert.IsNotNull(game.WhyNot(Me, Me.LandmarksFor(Age.Settlement).First()), "a landmark needs people"); while (Me.VillagerCount < 44) Make<Villager>(Me, UnitKind.Villager, Me.Home.Doorstep); Run(1); var skins = new HashSet<string>();
+            goods = true; yield return Settled(4 + choice, civ, civ); Calm(); Assert.IsNotNull(game.WhyNot(Me, Me.LandmarksFor(Age.Settlement).First()), "a landmark needs people"); while (Me.VillagerCount < 44) Make<Villager>(Me, UnitKind.Villager, Me.Home.Doorstep); Run(1); var skins = new HashSet<string>();
             foreach (var age in new[] { Age.Settlement, Age.Stronghold, Age.Kingdom, Age.Dominion })
             {
                 Assert.AreEqual(age, Me.NextAge); skins.Add(Building.ModelOf(BuildingKind.Hearth, Me.Civ, Me.Age)); var two = Me.LandmarksFor(age).ToList(); Assert.AreEqual(2, two.Count, "two landmarks for " + age); if (age < Age.Dominion) Assert.IsNotNull(game.WhyNot(Me, Me.LandmarksFor(age + 1).First()), "one age after the other");
@@ -54,7 +54,7 @@ namespace HearthAndDominion.Tests
         [UnityTest]
         public IEnumerator EveryBuildingEveryImprovementEveryUnit([Values(CivKind.Germans, CivKind.Greeks)] CivKind civ)
         {
-            yield return Settled(6, civ, civ); Calm(); Me.Reach(Age.Dominion); foreach (var k in Balance.BuildMenu) { var b = Put(Me, k, 26); b.Work(500); Assert.IsTrue(b.Complete); Assert.IsNotNull(b.Visual.GetComponentInChildren<MeshRenderer>(), "looks like something: " + k); }
+            goods = true; yield return Settled(6, civ, civ); Calm(); Me.Reach(Age.Dominion); foreach (var k in Balance.BuildMenu) { var b = Put(Me, k, 26); b.Work(500); Assert.IsTrue(b.Complete); Assert.IsNotNull(b.Visual.GetComponentInChildren<MeshRenderer>(), "looks like something: " + k); }
             for (int i = 0; i < 8; i++) Put(Me, BuildingKind.House, 30, true); foreach (var kind in Balance.BuildMenu) Assert.IsTrue(Balance.UpgradesAt(kind).Any(), "every building has improvements: " + kind); Assert.IsTrue(Balance.UpgradesAt(BuildingKind.Hearth).Any());
             float Sum() => System.Enum.GetValues(typeof(Stat)).Cast<Stat>().Sum(s => Me.Of(s));
             foreach (var u in Balance.Upgrades.Keys.Where(game.Offers).OrderBy(u => Balance.Upgrades[u].Age).ThenBy(u => u).ToList())

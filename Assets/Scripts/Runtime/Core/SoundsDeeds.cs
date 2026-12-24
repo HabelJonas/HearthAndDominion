@@ -8,7 +8,7 @@ namespace HearthAndDominion
         /// <summary>The tool of a villager strikes.</summary>
         public static void Work(Act act, ResourceNode node, Building site, Vector3 at)
         {
-            string name = act switch { Act.Hammer => site && site.OfStone && Random.value < .6f ? "chisel" : "hammer", Act.Hoe => "hoe", Act.Scythe => "scythe", Act.Fish => "cast", Act.Haul => "bucket", Act.Butcher => "cut", Act.Berries => "berries", Act.Mine => node && node.Kind == ResourceKind.Gold ? "gold" : "pick", Act.Chop or Act.Split => "chop", _ => null }; if (name != null) At(name, at);
+            string name = act switch { Act.Hammer => site && site.OfStone && Random.value < .6f ? "chisel" : "hammer", Act.Hoe => "hoe", Act.Scythe => "scythe", Act.Fish => "cast", Act.Haul => "bucket", Act.Butcher => "cut", Act.Berries => "berries", Act.Mine => node && node.Kind == ResourceKind.Gold ? "gold" : "pick", Act.Chop or Act.Split => "chop", Act.Bake => "bake", Act.Knead => "knead", Act.Stir => "stir", Act.Tread => "tread", Act.Weave => "weave", Act.Shear => "shear", _ => null }; if (name != null) At(name, at);
         }
         /// <summary>A load is put down at the store. The bundles have the names of their models: LoadWood, LoadFood ...</summary>
         public static void Stored(string load, Vector3 at, float wait = 0) => At("store" + load[4..].ToLowerInvariant(), at, 1, wait);
@@ -48,6 +48,8 @@ namespace HearthAndDominion
                 default: if (mine) Here(kind.ToString().ToLowerInvariant()); else Here("notice"); break;
             }
         }
+        /// <summary>The mood of the own people has changed: a merry round of the tavern, or a sigh.</summary>
+        public static void Mood(int level, bool worse) { if (!current) return; if (level > 0) Here("merry"); else if (worse) Here("sullen"); }
         /// <summary>A patron has heard the prayers: the bells of the church, or a lyre.</summary>
         public static void Patron(Player by) { if (current && by == Game.Current.Human) Here("patron" + PeopleOf(by)); }
         /// <summary>Danger: the horn or the salpinx of the own people, and the crier. Wild animals only growl, and for a fire the bell rings.</summary>
