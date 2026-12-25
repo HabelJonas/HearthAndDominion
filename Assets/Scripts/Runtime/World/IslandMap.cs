@@ -5,6 +5,11 @@ namespace HearthAndDominion
 {
     public enum Biome { Temperate, Mediterranean, Highland, Tropical }
 
+    /// <summary>How wide the world is. Medium comes first, because every match from before there was a choice has it.</summary>
+    public enum MapSize { Medium, Small, Large }
+    /// <summary>How many islands it has.</summary>
+    public enum Isles { Some, Few, Many }
+
     public sealed class Island
     {
         public Vector2 Center;
@@ -42,9 +47,13 @@ namespace HearthAndDominion
     /// <summary>Heights, islands, start positions and resource placement. Pure data; the sea is at height 0.</summary>
     public sealed class IslandMap
     {
-        public const float Size = 1500, Half = Size / 2, Step = 2.5f;
+        public const float Step = 2.5f;
+        /// <summary>How wide the world is, in metres. There is only one at a time: the one that was made last.</summary>
+        public static float Size = 1500, Half = 750; public static int Resolution = 601; readonly float half; readonly int wide; // every world knows its own size, even when another one has been made since
+        public static float WidthOf(MapSize size) => size switch { MapSize.Small => 1100, MapSize.Large => 1900, _ => 1500 };
+        /// <summary>Always at least four, so that everybody finds a home.</summary>
+        public static int CountOf(MapSize size, Isles isles) => size switch { MapSize.Small => isles switch { Isles.Few => 4, Isles.Many => 6, _ => 5 }, MapSize.Large => isles switch { Isles.Few => 7, Isles.Many => 13, _ => 10 }, _ => isles switch { Isles.Few => 5, Isles.Many => 9, _ => 7 } };
         public const float HearthLevel = 2f, MinHearthDistance = 110;
-        public static readonly int Resolution = Mathf.RoundToInt(Size / Step) + 1;
 
         public readonly int Seed;
         public readonly List<Island> Islands = new(); public readonly List<Bridge> Bridges = new();
@@ -61,9 +70,10 @@ namespace HearthAndDominion
         public readonly Color32[] Cover;
         public NavGrid Nav { get; }
 
-        public IslandMap(int seed, int peoples = 2)
+        public IslandMap(MatchSetup setup) : this(setup.Seed, setup.Peoples, setup.Size, setup.Isles) { }
+        public IslandMap(int seed, int peoples = 2, MapSize size = MapSize.Medium, Isles isles = Isles.Some)
         {
-            Seed = seed; Starts = new Vector3[peoples];
+            Size = WidthOf(size); Half = half = Size / 2; Resolution = wide = Mathf.RoundToInt(Size / Step) + 1; FogOfWar.N = (int)(Size / FogOfWar.Cell); Wanted = CountOf(size, isles); Seed = seed; Starts = new Vector3[peoples];
             var random = new System.Random(seed);
             PlaceIslands(random); PlaceBridges(new System.Random(seed * 31 + 7));
             Heights = new float[Resolution * Resolution];
@@ -78,11 +88,14 @@ namespace HearthAndDominion
 
         static float Range(System.Random r, float a, float b) => a + (float)r.NextDouble() * (b - a);
 
+        /// <summary>How many islands there should be.</summary>
+        public readonly int Wanted;
+        /// <summary>The fewer islands share the sea, the bigger they are. Where none fits any more, smaller ones do.</summary>
         void PlaceIslands(System.Random r)
         {
-            for (int attempt = 0; attempt < 4000 && Islands.Count < 7; attempt++)
+            float wide = Mathf.Clamp(Size / 1500 * Mathf.Sqrt(7f / Wanted), .78f, 1.2f); bool usual = Size == 1500 && Wanted == 7; if (usual) wide = 1; for (int attempt = 0; attempt < (usual ? 4000 : 9000) && Islands.Count < Wanted; attempt++)
             {
-                float radius = Range(r, 140, 195) - attempt * .009f, edge = Half - radius - 50;
+                float radius = Mathf.Max(92, Range(r, 140, 195) * wide - attempt * .009f), edge = Half - radius - 50;
                 var c = new Vector2(Range(r, -edge, edge), Range(r, -edge, edge));
                 bool free = true;
                 foreach (var o in Islands) free &= Vector2.Distance(c, o.Center) > radius + o.Radius + 74;
@@ -184,7 +197,7 @@ namespace HearthAndDominion
             float stony = Mathf.Max(Mathf.SmoothStep(0, 1, (slope - .3f) / .35f), Mathf.SmoothStep(0, 1, (Noise.Fbm(x / 24, z / 24, 3, i.Seed + 52) - .3f) / .12f) * .8f); stony = Mathf.Max(stony, Mathf.SmoothStep(0, 1, (h - 22) / 14)); dry *= 1 - wet; if (h > 15) wet = i.Biome == Biome.Highland ? Mathf.SmoothStep(0, 1, (h + 9 * Noise.Fbm(x / 19, z / 19, 3, i.Seed + 53) - 27) / 9) : 0; // up there the marsh becomes snow
             return new Color32((byte)(forest * 255), (byte)(dry * 255), (byte)(wet * 255), (byte)(stony * 255));
         }
-        public Color32 CoverAt(Vector3 p) => Cover[Mathf.Clamp(Mathf.RoundToInt((p.z + Half) / Step), 0, Resolution - 1) * Resolution + Mathf.Clamp(Mathf.RoundToInt((p.x + Half) / Step), 0, Resolution - 1)];
+        public Color32 CoverAt(Vector3 p) => Cover[Mathf.Clamp(Mathf.RoundToInt((p.z + half) / Step), 0, wide - 1) * wide + Mathf.Clamp(Mathf.RoundToInt((p.x + half) / Step), 0, wide - 1)];
 
         /// <summary>How much water a well gives here: more close to lakes and marshes, less on dry meadows and heath.</summary>
         public float WellAt(Vector3 p)
@@ -195,9 +208,9 @@ namespace HearthAndDominion
 
         public float HeightAt(float x, float z)
         {
-            float gx = Mathf.Clamp((x + Half) / Step, 0, Resolution - 1.001f), gz = Mathf.Clamp((z + Half) / Step, 0, Resolution - 1.001f);
-            int ix = (int)gx, iz = (int)gz; float fx = gx - ix, fz = gz - iz; int i = iz * Resolution + ix;
-            return Mathf.Lerp(Mathf.Lerp(Heights[i], Heights[i + 1], fx), Mathf.Lerp(Heights[i + Resolution], Heights[i + Resolution + 1], fx), fz);
+            float gx = Mathf.Clamp((x + half) / Step, 0, wide - 1.001f), gz = Mathf.Clamp((z + half) / Step, 0, wide - 1.001f);
+            int ix = (int)gx, iz = (int)gz; float fx = gx - ix, fz = gz - iz; int i = iz * wide + ix;
+            return Mathf.Lerp(Mathf.Lerp(Heights[i], Heights[i + 1], fx), Mathf.Lerp(Heights[i + wide], Heights[i + wide + 1], fx), fz);
         }
         public float HeightAt(Vector3 p) => HeightAt(p.x, p.z);
         public Vector3 OnGround(Vector3 p) { p.y = HeightAt(p.x, p.z); return p; }
@@ -407,7 +420,7 @@ namespace HearthAndDominion
                 Vector3 a = Water(), b = Water(); float d = Vector3.Distance(a, b);
                 if (!Nav.Connected(a, b, true) || a == Vector3.zero || b == Vector3.zero) continue;
                 if (d > best) { best = d; Starts[0] = a; Starts[1] = b; }
-                if (d > 780 && i > 6) break;
+                if (d > Size * .52f && i > 6) break;
             }
             for (int s = 2; s < Starts.Length; s++) // everybody else begins as far away from the others as possible
             {

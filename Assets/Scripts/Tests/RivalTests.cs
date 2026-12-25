@@ -18,7 +18,7 @@ namespace HearthAndDominion.Tests
         [Test]
         public void EveryoneStartsFarApart([Values(1, 2, 3, 4, 5, 6, 7, 8)] int seed)
         {
-            var two = new IslandMap(seed); var four = new IslandMap(seed, 4); Assert.AreEqual(two.Starts[0], four.Starts[0]); Assert.AreEqual(two.Starts[1], four.Starts[1], "the old maps stay as they are"); Assert.AreEqual(two.HeightAt(new Vector3(120, 0, -240)), four.HeightAt(new Vector3(120, 0, -240)));
+            Leave(); var two = new IslandMap(seed); var four = new IslandMap(seed, 4); Assert.AreEqual(two.Starts[0], four.Starts[0]); Assert.AreEqual(two.Starts[1], four.Starts[1], "the old maps stay as they are"); Assert.AreEqual(two.HeightAt(new Vector3(120, 0, -240)), four.HeightAt(new Vector3(120, 0, -240)));
             for (int i = 0; i < 4; i++) { Assert.Less(four.HeightAt(four.Starts[i]), 0, "at sea"); Assert.IsTrue(four.Nav.Connected(four.Starts[i], four.Starts[0], true)); for (int k = 0; k < i; k++) Assert.Greater(Vector3.Distance(four.Starts[i], four.Starts[k]), 300, $"{k} and {i}"); }
             Assert.GreaterOrEqual(four.Islands.Count(i => four.HearthSites(i).Count > 0), 4, "an island for everybody");
         }
@@ -76,6 +76,15 @@ namespace HearthAndDominion.Tests
             void Obey(Player from, int to, ResourceKind k) { var w = new Wire(); w.Byte(15); w.Byte(to); w.Byte((int)k); game.Orders.Obey(from, new Wire(w.ToArray())); } float gold = Third.Stock[ResourceKind.Gold]; Obey(Third, 0, ResourceKind.Gold); Assert.AreEqual(100, Me.Stock[ResourceKind.Gold], .01f); Obey(Third, 1, ResourceKind.Gold); Obey(Third, 9, ResourceKind.Gold); Assert.AreEqual(gold - 100, Third.Stock[ResourceKind.Gold], .01f); game.Message -= news.Add;
             // the list on the left
             var root = Object.FindAnyObjectByType<UIDocument>().rootVisualElement; Object.FindAnyObjectByType<Hud>().Refresh(); yield return null; var lines = root.Query(className: "people-line").ToList(); Assert.AreEqual(4, lines.Count); Assert.AreEqual(4, lines[2].Query<Button>().ToList().Count(b => b.worldBound.width > 0), "gifts for the ally"); Assert.AreEqual(0, lines[1].Query<Button>().ToList().Count); Assert.IsTrue(lines[2].Query<Label>().ToList().Exists(l => l.text.StartsWith("Ally")));
+        }
+
+        /// <summary>Everybody's people, stores and troops are written down, and what was written is still there after loading.</summary>
+        [UnityTest]
+        public IEnumerator TheMatchIsWrittenDown()
+        {
+            yield return Friends(5); var before = Me.Past.Folk.Count; Assert.Greater(before, 0); for (int i = 0; i < 6; i++) Make<Soldier>(Me, UnitKind.Spearman, Me.Home.Doorstep); Run(Chronicle.Every * 2 + 1); var past = Me.Past; Assert.That(past.Folk.Count, Is.InRange(before + 2, before + 3)); Assert.AreEqual(past.Folk.Count, past.Stores.Count); Assert.AreEqual(past.Folk.Count, past.Troops.Count); Assert.AreEqual(6, past.Troops[^1]); Assert.AreEqual(Me.People, past.Folk[^1]); Assert.Greater(past.Stores[^1], 0); Assert.AreEqual(6, past.At(past.Troops, game.Clock), .01f);
+            Me.Reach(Age.Dominion); Run(2); Assert.AreEqual((int)Me.Age + 1, past.Ages.Count); Assert.AreEqual(game.Clock, past.Ages[^1], 2.1f); int entries = Fourth.Past.Folk.Count; Fourth.Hearth.Hurt(1e9f, null); Run(3); Assert.IsTrue(Fourth.Defeated); Assert.AreEqual(game.Clock, Fourth.Past.Fell, 3); Assert.AreEqual(0, Fourth.Past.Folk[^1]); Run(40); Assert.AreEqual(0, Fourth.Past.At(Fourth.Past.Folk, game.Clock)); Assert.LessOrEqual(Fourth.Past.Folk.Count, entries + 2);
+            var folk = past.Folk.ToList(); var data = game.Save(); yield return SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); game.enabled = false; game.Resume(data); yield return null; CollectionAssert.AreEqual(folk, Me.Past.Folk); Run(20); Assert.Greater(Me.Past.Folk.Count, folk.Count);
         }
 
         /// <summary>A match from before there could be more than two peoples does not know anything about others.</summary>

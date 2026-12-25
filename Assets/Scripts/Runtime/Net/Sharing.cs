@@ -8,7 +8,7 @@ namespace HearthAndDominion
     /// <summary>Places, people and things in a message. Reading checks everything, so a broken message can do no harm.</summary>
     static class Shared
     {
-        const float Fine = 65535 / IslandMap.Size;
+        static float Fine => 65535 / IslandMap.Size;
         public static int Grid(float v) => Mathf.Clamp(Mathf.RoundToInt((v + IslandMap.Half) * Fine), 0, 65535);
         public static float Place(int v) => v / Fine - IslandMap.Half;
         /// <summary>A place on the map, about two centimetres exact. The height is not part of it.</summary>

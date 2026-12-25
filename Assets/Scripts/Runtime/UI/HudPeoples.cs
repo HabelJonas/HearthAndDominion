@@ -32,6 +32,17 @@ namespace HearthAndDominion
                 bool taken = i < n.Peoples, person = i == 0 || i == 1 && n.Versus; Show(row.Box, taken || host && i == n.Peoples); row.Name.text = taken ? nameOf(i) : "One more people"; row.Name.EnableInClassList("open", !taken); Mark(row.Civs, taken ? (int)n.CivOf(i) : Civilization.All.Length, free(i)); Show(row.Sides, taken && i != seat && !person); if (taken && i != seat) Mark(row.Sides, n.Allied(seat, i) ? 1 : 0, host);
             }
         }
+        /// <summary>How big the world is and how many islands it has. The numbers belong to the size.</summary>
+        (VisualElement sizes, VisualElement isles) BuildWorld(VisualElement line, Action<Action<MatchSetup>> choose)
+        {
+            VisualElement Part(string heading) { var b = Box(line, "choice"); Text(b, "heading", heading); return Box(b, "options"); }
+            var sizes = Part("Size of the world"); foreach (var size in Sizes) Press(sizes, "option", size.ToString(), () => choose(n => n.Size = size)); var isles = Part("Islands"); foreach (var many in Crowds) Press(isles, "option", "", () => choose(n => n.Isles = many)).name = "isles " + many; return (sizes, isles);
+        }
+        static readonly MapSize[] Sizes = { MapSize.Small, MapSize.Medium, MapSize.Large }; static readonly Isles[] Crowds = { Isles.Few, Isles.Some, Isles.Many };
+        static void RefreshWorld((VisualElement sizes, VisualElement isles) world, MatchSetup n, bool host)
+        {
+            Mark(world.sizes, Array.IndexOf(Sizes, n.Size), host); Mark(world.isles, Array.IndexOf(Crowds, n.Isles), host); for (int i = 0; i < Crowds.Length; i++) ((Button)world.isles[i]).text = IslandMap.CountOf(n.Size, Crowds[i]).ToString();
+        }
         /// <summary>Before the match nobody knows yet what the others are called.</summary>
         static string Numbered(MatchSetup n, int i) => n.Peoples == 2 ? "The rival" : new[] { "First", "Second", "Third", "Fourth" }[i] + " people";
 

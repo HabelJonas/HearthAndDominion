@@ -176,6 +176,26 @@ namespace HearthAndDominion
             return part;
         }
 
+        /// <summary>The buildings around a yard that somebody of this side cannot leave. Null when this is open land and no yard.</summary>
+        public List<Footprint> Fence(Vector3 p, int side)
+        {
+            const int most = 4000; For(side); int s = land.Index(p); flood.Clear(); open.Clear(); open.Enqueue(s); flood.Add(s); var found = new List<Footprint>(); while (open.Count > 0)
+            {
+                if (flood.Count > most) return null; int i = open.Dequeue(), x = i % land.N, z = i / land.N; for (int k = 0; k < 4; k++)
+                {
+                    int nx = x + Steps[k].x, nz = z + Steps[k].z; if (nx < 0 || nz < 0 || nx >= land.N || nz >= land.N) continue; int j = nz * land.N + nx; if (!land.Ground[j] || flood.Contains(j)) continue; Vector3 a = land.Center(i), b = land.Center(j);
+                    if (land.Open(j) && !(near[i] != null && near[j] != null && Walls(a, b, land, null))) { flood.Add(j); open.Enqueue(j); continue; } if (near[j] != null) foreach (var f in near[j]) if (Bars(f) && !found.Contains(f) && (f.Contains(b, Shoulder + .05f) || f.Hinders(a, b, Shoulder * .8f))) found.Add(f);
+                }
+            }
+            return found;
+        }
+
+        /// <summary>The closest place outside of the yard around p from which there is a way to the goal.</summary>
+        public bool Beyond(Vector3 p, Vector3 goal, int side, out Vector3 result)
+        {
+            result = p; if (Fence(p, side) == null) return false; var yard = new HashSet<int>(flood); int hit = NearestCell(p, land, 60, 0, i => !yard.Contains(i) && FindPath(land.Center(i), goal, false, raid, null, .8f, side) && Arrives); if (hit < 0) return false; result = land.Center(hit); return true;
+        }
+
         // ---------- the closest open place ----------
         public bool Nearest(Vector3 p, bool ship, float radius, out Vector3 result, int side = Nobody) { For(side); return Nearest(p, On(ship), radius, 0, out result); }
         /// <summary>The closest walkable point that belongs to the same land as another point.</summary>

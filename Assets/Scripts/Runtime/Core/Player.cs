@@ -22,6 +22,8 @@ namespace HearthAndDominion
         public bool Hungry, Thirsty, Cold, Founded, Defeated; public int Defeats, Losses, Blessings; public float Handicap = 1;
         /// <summary>How often this people has asked for mild days. The heavens want twice as much faith every time, so nobody can pray away the great winter.</summary>
         public int Pleas;
+        /// <summary>How this people did so far.</summary>
+        public readonly Chronicle Past = new();
         readonly float[] prices = { 1, 1, 1, 1 };
         public float PriceOf(int trade) => Mathf.Round(Balance.Trades[trade].Gold * prices[trade]);
         public Cost TradeCost(int trade) { var t = Balance.Trades[trade]; return !t.Sell ? new Cost(gold: PriceOf(trade)) : t.Kind == ResourceKind.Food ? new Cost(food: t.Amount) : new Cost(water: t.Amount); }
@@ -40,6 +42,8 @@ namespace HearthAndDominion
         public IEnumerable<Villager> Villagers => Entities.OfType<Villager>().Where(v => v.Alive);
         public IEnumerable<Building> Buildings => Entities.OfType<Building>().Where(b => b.Alive);
         public IEnumerable<Soldier> Soldiers => Entities.OfType<Soldier>().Where(s => s.Alive);
+        /// <summary>Everybody who fights on land.</summary>
+        public int Troops { get { int n = 0; foreach (var e in Entities) if (e is Soldier { Alive: true }) n++; return n; } }
         public IEnumerable<Monk> Monks => Entities.OfType<Monk>().Where(m => m.Alive);
         public IEnumerable<Ship> Ships => Entities.OfType<Ship>().Where(s => s.Alive);
         public int VillagerCount { get { int n = 0; foreach (var e in Entities) if (e is Villager { Alive: true }) n++; return n; } }

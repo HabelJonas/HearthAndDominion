@@ -23,6 +23,8 @@ namespace HearthAndDominion.Tests
         protected static readonly CivKind[] Civs = { CivKind.Germans, CivKind.Greeks };
 
         [SetUp] public void HoldStart() { SceneManager.sceneLoaded += Hold; more = new CivKind[0]; friends = 0; leagued = false; }
+        /// <summary>For tests that only make worlds: nothing of the match before may go on in them.</summary>
+        internal static void Leave() { var s = SceneManager.GetSceneByName("Game"); if (s.isLoaded) foreach (var o in s.GetRootGameObjects()) o.SetActive(false); }
         [TearDown] public void LetGo() { SceneManager.sceneLoaded -= Hold; Time.timeScale = 1; }
         static void Hold(Scene s, LoadSceneMode m) { var g = Object.FindAnyObjectByType<Game>(); if (g) g.AutoStart = false; }
 

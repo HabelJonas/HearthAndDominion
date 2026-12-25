@@ -116,7 +116,7 @@ namespace HearthAndDominion
         /// <summary>What needs no rules goes on by itself: growing, flying arrows, worn paths and the fog.</summary>
         internal void Follow(float clock, Dictionary<Ship, (float pull, float swing)> ships)
         {
-            float dt = Mathf.Max(0, clock - followed); followed = clock; if (dt > 1) dt = 1; Clock = Mathf.Max(Clock, clock); Turn(); if (dt > 0) { GrowTrees(dt); TickShots(dt); }
+            float dt = Mathf.Max(0, clock - followed); followed = clock; if (dt > 1) dt = 1; Clock = Mathf.Max(Clock, clock); Turn(); Record(); if (dt > 0) { GrowTrees(dt); TickShots(dt); }
             foreach (var p in Players) { p.Follow(dt); foreach (var e in p.Entities) if (e is Ship s) { (s.Pull, s.Swing) = ships.TryGetValue(s, out var way) ? way : default; s.Follow(dt); } else if (e is Unit u) u.Follow(dt); else if (e is Building { Complete: true } b && b.Field) b.TickField(dt); }
             foreach (var r in Relics) if (r.Carrier) r.transform.position = r.Carrier.transform.position; if ((fogTimer += dt) > .2f) { fogTimer = 0; UpdateFog(); }
         }

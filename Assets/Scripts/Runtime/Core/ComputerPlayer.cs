@@ -27,7 +27,7 @@ namespace HearthAndDominion
         {
             if ((timer += dt) < .5f) return; float t = timer; timer = 0; retry -= t; rebalance -= t; plan -= t; war -= t; scout -= t;
             if (!Me.Home) { Settle(); return; } if (!Me.Home.Complete) return;
-            Extinguish(); Assign(); if (plan <= 0) { plan = 1; Grow(); Build(); Fortify(); Research(); Recruit(); Arm(); Worship(); Trade(); } Sea(); if (war <= 0) { war = 1; War(); Garrison(); }
+            Extinguish(); Assign(); if (plan <= 0) { plan = 1; Grow(); Build(); Rescue(); Fortify(); Research(); Recruit(); Arm(); Worship(); Trade(); } Sea(); if (war <= 0) { war = 1; War(); Garrison(); }
         }
 
         // ---------- a home ----------
@@ -131,7 +131,7 @@ namespace HearthAndDominion
             closed = 0; searched ??= new(); int failed = searched.GetValueOrDefault(kind); far = Mathf.Max(far, Mathf.Min(far * (1 + failed * .04f), 240)); int tries = info.Landmark ? 200 : info.Radius > 9 ? 90 : 26; for (int i = 0; i < tries && closed < 4; i++)
             {
                 float a = Range(0, Mathf.PI * 2), d = Mathf.Lerp(near, far, Mathf.Pow((float)random.NextDouble(), 1.4f)); var p = game.Map.OnGround(Me.Home.transform.position + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d);
-                var turn = Look(p); if (Balance.AtShore(kind) && !game.Map.FindShoreSite(p, 22, out p, out turn) || i < tries * .7f && !Balance.AtShore(kind) && !Within(p)) continue; if (TryPut(kind, p, turn)) { searched.Remove(kind); return true; }
+                var turn = Look(p); if (Balance.AtShore(kind) && !game.Map.FindShoreSite(p, 22, out p, out turn) || i < tries * .7f && !Balance.AtShore(kind) && !Within(p) || IsHole(p, info.Radius + 6)) continue; if (TryPut(kind, p, turn)) { searched.Remove(kind); return true; }
             }
             searched[kind] = failed + 1; return false;
         }
