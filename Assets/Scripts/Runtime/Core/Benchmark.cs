@@ -27,7 +27,7 @@ namespace HearthAndDominion
                 Game.Pending = System.IO.File.ReadAllBytes(kept); UnityEngine.SceneManagement.SceneManager.LoadScene("Game"); yield return null; yield return null; game = Game.Current; if (!game || !game.Running) { Debug.LogError($"BENCHMARK loading failed: {Game.LoadProblem}"); Application.Quit(); yield break; }
                 rig = FindAnyObjectByType<RtsCamera>(); rig.enabled = false; game.Fog.Revealed = true; if (winter > 0) { game.Setup.Winters = true; game.TurnTo(Year.Begins(winter) + 90); foreach (var p in game.Players) p.Stock.Add(ResourceKind.Wood, 1e5f); } yield return words.Contains("-battle") ? Battle(game, rig) : Town(game, rig); Debug.Log("BENCHMARK done"); Application.Quit(); yield break;
             }
-            yield return Measure("menu", 3); game.Begin(new MatchSetup { Seed = 5, Human = CivKind.Greeks, Rival = CivKind.Germans, ComputerControlsHuman = true }); yield return null; yield return Measure("start at sea", 4);
+            yield return Measure("menu", 3); var setup = new MatchSetup { Seed = 5, Human = CivKind.Greeks, Rival = CivKind.Germans, ComputerControlsHuman = true }; if (words.Contains("-four")) { setup.Put(2, CivKind.Germans); setup.Put(3, CivKind.Greeks); setup.Goods = true; } game.Begin(setup); yield return null; yield return Measure("start at sea", 4);
             game.enabled = false; yield return Skip(game, 8); game.enabled = true; rig.Focus(game.Human.Home.transform.position, true); yield return Measure("small town, 8 min", 4);
             game.enabled = false; yield return Skip(game, 26); game.enabled = true; if (kept != null) System.IO.File.WriteAllBytes(kept, game.Save());
             yield return Town(game, rig); yield return LoadAgain(game); Debug.Log("BENCHMARK done"); Application.Quit();
@@ -46,7 +46,7 @@ namespace HearthAndDominion
         static IEnumerator Battle(Game game, RtsCamera rig)
         {
             var home = game.Human.Home.transform.position; Vector3 at = home; int best = -1; for (int a = 0; a < 24; a++) { var q = home + Quaternion.Euler(0, a * 15, 0) * Vector3.forward * 26; int free = 0; for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) if (game.Map.Nav.SameRegion(home + Vector3.forward * 9, q + new Vector3(x * 5, 0, z * 5))) free++; if (free > best) { best = free; at = q; } }
-            var men = new List<Unit>(); foreach (var p in game.Players)
+            var men = new List<Unit>(); foreach (var p in game.Players.Take(2))
             {
                 float s = p == game.Human ? -1 : 1; int row = 0; foreach (var (kind, n) in new[] { (UnitKind.Champion, 12), (UnitKind.Spearman, 36), (UnitKind.Rider, 16), (UnitKind.Archer, 24), (UnitKind.Monk, 6), (UnitKind.Beast, 6) })
                 {

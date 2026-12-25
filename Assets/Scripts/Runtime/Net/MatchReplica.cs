@@ -67,7 +67,7 @@ namespace HearthAndDominion
             for (int n = r.Number(100000, "states"); n > 0; n--) { var e = r.Who<Entity>(game); int size = r.Number(4096, "state"), end = r.At + size; if (size > r.Left) throw new InvalidDataException("state too short"); if (e) { e.Read(r); if (r.At != end) throw new InvalidDataException($"{e.GetType().Name} has the wrong length"); } r.At = end; }
             int rest = r.At; r.At = moves; for (int n = r.Number(100000, "moves"); n > 0; n--) { var (u, at, turn) = Move(r); if (u.Here()) u.Stand(at, turn); } r.At = rest;
             for (int n = r.Number(100000, "sources"); n > 0; n--) { var s = game.FindSource(r.Number(int.MaxValue, "source")); float much = r.Number(int.MaxValue, "amount") / 2f; if (s) s.Told(much); }
-            for (int i = 0; i < 2; i++) if (r.Bool()) game.Players[i].Read(r); for (int n = r.Number(game.Relics.Count, "relics"); n > 0; n--) game.Relics[r.Number(game.Relics.Count - 1, "relic")].Read(r, game);
+            foreach (var p in game.Players) if (r.Bool()) p.Read(r); for (int n = r.Number(game.Relics.Count, "relics"); n > 0; n--) game.Relics[r.Number(game.Relics.Count - 1, "relic")].Read(r, game);
             if (r.Bool() && r.Int() is var sum && sum != game.Sum()) throw new InvalidDataException($"other people or things than at the host: {game.Census()}"); if (r.Left > 0) throw new InvalidDataException("something is left over");
         }
         void SkipEvents(Wire r) { while (Event(r, false)) { } }
@@ -75,7 +75,7 @@ namespace HearthAndDominion
         /// <summary>Reads one event, and lets it happen when it is time. False at the end of the list.</summary>
         bool Event(Wire r, bool now)
         {
-            var what = r.Pick<Told>(); var g = game; int Id() => r.Number(int.MaxValue, "id"); Player Side() => g.Players[r.Byte() & 1]; switch (what)
+            var what = r.Pick<Told>(); var g = game; int Id() => r.Number(int.MaxValue, "id"); Player Side() { int i = r.Byte(); return i < g.Players.Count ? g.Players[i] : throw new InvalidDataException("no such people"); } switch (what)
             {
                 case Told.Nothing: return false;
                 case Told.Unit: { int id = Id(); var side = Side(); var kind = r.Pick<UnitKind>(); int look = r.Byte(); var at = r.Spot(); if (now) g.Enter(id, side, kind, Civilization.All[look % Civilization.All.Length], at); break; }
@@ -140,6 +140,6 @@ namespace HearthAndDominion
 
         /// <summary>One number for who and what is there. Both sides compare it now and then.</summary>
         internal int Sum() { int n = 17; unchecked { foreach (var p in Sides) foreach (var e in p.Entities) n += (e.Id * 31 + p.Index + 1) * 7919; foreach (var s in Nodes) if (!s.Owner) n += s.Id * 104729; foreach (var f in Flotsam) n += f.Id * 1299709; } return n; }
-        internal string Census() => $"{Players[0].Entities.Count}, {Players[1].Entities.Count} and {Wild.Entities.Count} living, {Nodes.Count} sources, {Flotsam.Count} crates";
+        internal string Census() => $"{string.Join(", ", Players.ConvertAll(p => p.Entities.Count))} and {Wild.Entities.Count} living, {Nodes.Count} sources, {Flotsam.Count} crates";
     }
 }

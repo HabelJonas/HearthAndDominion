@@ -20,7 +20,7 @@ namespace HearthAndDominion
         void Divide()
         {
             if (Info.Part != WallPart.Gate) { blocks = new[] { Foot }; return; } float s = Length / (Info.Foot.x * 2), door = Doorway * s, tower = (Foot.X - door) / 2;
-            blocks = new[] { new Footprint(Foot, -door - tower, tower, Foot.Z, Foot.Side), new Footprint(Foot, 0, door, Foot.Z, Foot.Side) { Shuts = 7 & ~(1 << Owner.Index) }, new Footprint(Foot, door + tower, tower, Foot.Z, Foot.Side) };
+            blocks = new[] { new Footprint(Foot, -door - tower, tower, Foot.Z, Foot.Side), new Footprint(Foot, 0, door, Foot.Z, Foot.Side) { Shuts = NavGrid.All & ~Game.Map.Nav.FriendsOf(Owner.Index) }, new Footprint(Foot, door + tower, tower, Foot.Z, Foot.Side) };
         }
         const float Doorway = 2.8f;
         /// <summary>Everyone has to walk around it from now on, or no longer.</summary>
@@ -38,12 +38,12 @@ namespace HearthAndDominion
             if (!left || Mathf.Abs(open - opened) < .001f) return; opened = open; float s = Length / (Info.Foot.x * 2), k = Mathf.SmoothStep(0, 1, open); if (Portcullis) { left.localPosition = new Vector3(0, 4.72f + 4 * k, 0); left.localScale = new Vector3(s, 1, 1); return; }
             float hinge = (Kind == BuildingKind.Gate || Owner.Civ.Kind == CivKind.Greeks ? 2.8f : 2.85f) * s, z = Kind == BuildingKind.Gate ? -.6f : 0; left.localPosition = new Vector3(-hinge, 0, z); right.localPosition = new Vector3(hinge, 0, z); left.localRotation = Quaternion.Euler(0, 100 * k, 0); right.localRotation = Quaternion.Euler(0, 180 - 100 * k, 0); left.localScale = right.localScale = new Vector3(s, 1, 1);
         }
-        /// <summary>The gate opens as soon as someone of its own people comes close. Both sides of a shared match see that by themselves.</summary>
+        /// <summary>The gate opens as soon as someone of its own people or of their allies comes close. Both sides of a shared match see that by themselves.</summary>
         void Move(float dt)
         {
             if (left)
             {
-                if ((watchAt -= dt) < 0) { watchAt = .2f; float before = wanted; wanted = 0; if (Complete) foreach (var e in Owner.Entities) if (e is Unit { Present: true, OnTop: false } u && u is not Ship && Foot.Distance(u.transform.position) < 5.5f) { wanted = 1; break; } if (wanted != before) Sounds.At(wanted > 0 ? "gateopen" : "gateclose", transform.position, Kind == BuildingKind.Gate ? 1 : .7f); }
+                if ((watchAt -= dt) < 0) { watchAt = .2f; float before = wanted; wanted = 0; if (Complete) foreach (var p in Game.Players) if (p.Allied(Owner)) foreach (var e in p.Entities) if (e is Unit { Present: true, OnTop: false } u && u is not Ship && Foot.Distance(u.transform.position) < 5.5f) { wanted = 1; break; } if (wanted != before) Sounds.At(wanted > 0 ? "gateopen" : "gateclose", transform.position, Kind == BuildingKind.Gate ? 1 : .7f); }
                 open = Mathf.MoveTowards(open, wanted, dt * (wanted > open ? 1.7f : .9f)); Swing();
             }
             if (arm) Follow(dt);

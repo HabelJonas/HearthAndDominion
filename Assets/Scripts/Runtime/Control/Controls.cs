@@ -20,13 +20,13 @@ namespace HearthAndDominion
         public string HoverText { get; private set; }
         public Aim Aiming { get; private set; } Blessing aimed; GameObject aimRing; readonly Entity[][] groups = new Entity[9][]; float lastClick; Entity lastClicked;
 
-        Camera view; Vector2 pressedAt; bool pressed; GameObject ghost; Material good, bad, ring, enemyRing, nodeRing; Vector3 ghostPoint; float ghostTurn; bool ghostValid; HearthSite ghostSite; bool shoreFound; Vector3 shore; Quaternion shoreTurn; Vector3 lastSearch = Vector3.one * 9999; int cleared; float nextSearch, hoverTimer, markerAge = 9;
+        Camera view; Vector2 pressedAt; bool pressed; GameObject ghost; Material good, bad, ring, allyRing, enemyRing, nodeRing; Vector3 ghostPoint; float ghostTurn; bool ghostValid; HearthSite ghostSite; bool shoreFound; Vector3 shore; Quaternion shoreTurn; Vector3 lastSearch = Vector3.one * 9999; int cleared; float nextSearch, hoverTimer, markerAge = 9;
         readonly List<(GameObject go, Transform target)> rings = new(); GameObject marker;
 
         void Start()
         {
             view = Rig.GetComponent<Camera>(); Material Tint(Color c) { var m = new Material(Game.Assets.Overlay); m.SetColor("_Color", c); return m; }
-            good = Tint(new Color(.46f, .88f, .44f, .5f)); bad = Tint(new Color(.95f, .22f, .16f, .5f)); ring = Tint(new Color(.93f, .84f, .62f, .85f)); enemyRing = Tint(new Color(.92f, .24f, .16f, .85f)); wet = Tint(new Color(.16f, .58f, 1, .4f)); dry = Tint(new Color(1, .55f, .12f, .36f)); nodeRing = Tint(new Color(.66f, .84f, .86f, .8f));
+            good = Tint(new Color(.46f, .88f, .44f, .5f)); bad = Tint(new Color(.95f, .22f, .16f, .5f)); ring = Tint(new Color(.93f, .84f, .62f, .85f)); enemyRing = Tint(new Color(.92f, .24f, .16f, .85f)); allyRing = Tint(new Color(.50f, .80f, .56f, .85f)); wet = Tint(new Color(.16f, .58f, 1, .4f)); dry = Tint(new Color(1, .55f, .12f, .36f)); nodeRing = Tint(new Color(.66f, .84f, .86f, .8f));
             marker = Disc("Order Marker", 1.2f, .45f, ring); marker.SetActive(false);
             Game.Noting += Note; if (Game.Running) Begin(); else Game.Started += Begin;
         }
@@ -54,7 +54,7 @@ namespace HearthAndDominion
         void RefreshRings()
         {
             foreach (var r in rings) if (r.go) Destroy(r.go); rings.Clear();
-            foreach (var e in Selection) rings.Add((Disc("Selection", e.Size + .3f, Mathf.Clamp(e.Size * .07f, .25f, .7f), e.Owner == Game.Human ? ring : enemyRing), e.transform));
+            foreach (var e in Selection) rings.Add((Disc("Selection", e.Size + .3f, Mathf.Clamp(e.Size * .07f, .25f, .7f), e.Owner == Game.Human ? ring : e.Owner.Allied(Game.Human) ? allyRing : enemyRing), e.transform));
             if (SelectedNode) rings.Add((Disc("Selection", SelectedNode.Radius + 1f, .3f, nodeRing), SelectedNode.transform));
         }
 
@@ -80,7 +80,7 @@ namespace HearthAndDominion
             if (m.rightButton.wasPressedThisFrame) { StopAiming(); return; } if (!m.leftButton.wasPressedThisFrame || !hit) return; p.y = 0;
             switch (Aiming)
             {
-                case Aim.AttackMove: Pick(mouse, out var e, out _, true); if (e && e.Owner != Game.Human) Command(e, null, p, false, queue); else { March(Own<Fighter>().Cast<Unit>().ToList(), p, true, queue); ShowMarker(p); } break;
+                case Aim.AttackMove: Pick(mouse, out var e, out _, true); if (e && !e.Owner.Allied(Game.Human)) Command(e, null, p, false, queue); else { March(Own<Fighter>().Cast<Unit>().ToList(), p, true, queue); ShowMarker(p); } break;
                 case Aim.Land: LandTroops(Own<Ship>(), p, queue); break;
                 case Aim.Blessing: if (!Game.Fog.IsExplored(p)) { Hud.Refuse("Choose a place you have seen."); return; } if (Game.Orders.Cast(aimed, p)) Hud.Toast($"{Balance.Blessings[aimed].Name}!"); else if (Game.WhyNot(Game.Human, aimed) is { } why) Hud.Refuse(why + "."); else return; break;
             }
@@ -213,7 +213,7 @@ namespace HearthAndDominion
         /// <summary>Everything a right click can mean, depending on who is selected and what lies under the pointer. A queued order starts when everything before it is done.</summary>
         public void Command(Entity entity, ResourceNode node, Vector3? ground, bool fight = false, bool queue = false)
         {
-            var me = Game.Human; var land = Own<Unit>().Where(u => u is not Ship).ToList(); var ships = Own<Ship>().ToList(); var building = entity as Building; bool enemy = entity && entity.Owner != me && !entity.Owner.IsWild; if (!node && building && building.Owner == me && building.Source) node = building.Source;
+            var me = Game.Human; var land = Own<Unit>().Where(u => u is not Ship).ToList(); var ships = Own<Ship>().ToList(); var building = entity as Building; bool enemy = entity && !entity.Owner.Allied(me) && !entity.Owner.IsWild; if (!node && building && building.Owner == me && building.Source) node = building.Source;
             if (land.Count == 0 && ships.Count == 0) { SetRally(entity, node, ground); return; }
             if (land.Count > 0 && entity is Ship boat && boat.Owner == me)
             {
@@ -375,7 +375,7 @@ namespace HearthAndDominion
             if (n) return n.Endless ? $"{n.Title}, {n.Workers}/{n.Slots} working" : $"{n.Title}, {(n.Growth < 1 ? "still growing" : Mathf.CeilToInt(n.Amount) + " " + Balance.NameOf(n.Kind))}";
             if (!e && GroundPoint(mouse, out var g)) foreach (var f in Game.Flotsam) if (f.Shown && Game.Flat(f.transform.position, g) < 6) return $"{f.Amount} {Balance.NameOf(f.Kind)} {(Game.Map.Nav.IsIce(f.transform.position) ? "in the ice. Whoever gets there first can take it home" : "adrift. Sail there to take it on board")}";
             if (!e && GroundPoint(mouse, out var h)) foreach (var r in Game.Relics) if (!r.Carrier && !r.Home && Game.Fog.IsExplored(r.transform.position) && Game.Flat(r.transform.position, h) < 5) return "A relic of old times. A monk can carry it to a temple";
-            return e ? e.Owner.IsWild ? $"{e.Title}{(e is Animal { Animal_: AnimalKind.Wolf } ? ", dangerous" : "")}" : e.Owner == Game.Human ? e.Title : $"{e.Owner.Name}: {e.Title}" : null;
+            return e ? e.Owner.IsWild ? $"{e.Title}{(e is Animal { Animal_: AnimalKind.Wolf } ? ", dangerous" : "")}" : e.Owner == Game.Human ? e.Title : $"{e.Owner.Name}{(e.Owner.Allied(Game.Human) ? ", your ally" : "")}: {e.Title}" : null;
         }
 
         // ---------- the queue on the ground ----------

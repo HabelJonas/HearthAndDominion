@@ -11,7 +11,7 @@ namespace HearthAndDominion
     /// <summary>What the list of saved games shows. It stands at the front of the file, so the list does not have to read whole matches.</summary>
     public sealed class SavedGame
     {
-        public string Name; public long Ticks; public float Clock; public CivKind Human, Rival; public Difficulty Difficulty; public Age Age; public int People; public byte[] Picture;
+        public string Name; public long Ticks; public float Clock; public CivKind Human, Rival; public Difficulty Difficulty; public Age Age; public int People, Peoples; public byte[] Picture;
         [Unsaved] public string Path;
         /// <summary>Why this file cannot be loaded, or null.</summary>
         [Unsaved] public string Problem;

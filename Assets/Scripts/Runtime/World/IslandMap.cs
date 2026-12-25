@@ -51,7 +51,7 @@ namespace HearthAndDominion
         public readonly List<NodeSpawn> Nodes = new();
         public readonly List<HerdSpawn> Herds = new();
         public readonly List<Vector3> Relics = new(); public readonly List<DecorSpawn> Decor = new();
-        public readonly Vector3[] Starts = new Vector3[2];
+        public readonly Vector3[] Starts;
         public readonly float[] Heights;
         /// <summary>Every place that was levelled for a building, in this order. With the seed this gives the same land again.</summary>
         public readonly List<(Vector3 center, float radius, float height)> Works = new();
@@ -61,9 +61,9 @@ namespace HearthAndDominion
         public readonly Color32[] Cover;
         public NavGrid Nav { get; }
 
-        public IslandMap(int seed)
+        public IslandMap(int seed, int peoples = 2)
         {
-            Seed = seed;
+            Seed = seed; Starts = new Vector3[peoples];
             var random = new System.Random(seed);
             PlaceIslands(random); PlaceBridges(new System.Random(seed * 31 + 7));
             Heights = new float[Resolution * Resolution];
@@ -408,6 +408,10 @@ namespace HearthAndDominion
                 if (!Nav.Connected(a, b, true) || a == Vector3.zero || b == Vector3.zero) continue;
                 if (d > best) { best = d; Starts[0] = a; Starts[1] = b; }
                 if (d > 780 && i > 6) break;
+            }
+            for (int s = 2; s < Starts.Length; s++) // everybody else begins as far away from the others as possible
+            {
+                best = -1; Starts[s] = Starts[s - 2]; for (int i = 0; i < 160; i++) { var c = Water(); if (c == Vector3.zero || !Nav.Connected(c, Starts[0], true)) continue; float near = float.MaxValue; for (int k = 0; k < s; k++) near = Mathf.Min(near, Vector3.Distance(c, Starts[k])); if (near > best) { best = near; Starts[s] = c; } }
             }
         }
 

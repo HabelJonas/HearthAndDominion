@@ -8,7 +8,7 @@ namespace HearthAndDominion
     /// <summary>A people with its own look, troops, landmarks and blessings. A new civilization is a new entry here plus its models.</summary>
     public sealed class Civilization
     {
-        public CivKind Kind; public string Name, Prefix, Motto, Drink; public string[] Strengths; public Perk[] Perks; public BuildingKind[] Landmarks; public Blessing[] Blessings; public PatronInfo[] Patrons; public Dictionary<UnitKind, UnitInfo> Units; public Dictionary<BuildingKind, string> Names = new(), Texts = new();
+        public CivKind Kind; public string Name, Prefix, Motto, Drink; public string[] Strengths, Leaders; public Perk[] Perks; public BuildingKind[] Landmarks; public Blessing[] Blessings; public PatronInfo[] Patrons; public Dictionary<UnitKind, UnitInfo> Units; public Dictionary<BuildingKind, string> Names = new(), Texts = new();
         public UnitInfo this[UnitKind k] => Units[k];
         /// <summary>Champions join where they belong: knights on foot in the barracks, riders in the stable. Beasts answer to the temple.</summary>
         public IEnumerable<UnitKind> TrainsAt(BuildingKind k)
@@ -36,7 +36,7 @@ namespace HearthAndDominion
 
         public static readonly Civilization Germans = Finish(new()
         {
-            Kind = CivKind.Germans, Name = "Germans", Prefix = "German", Motto = "Iron, stone and faith", Drink = "ale",
+            Kind = CivKind.Germans, Name = "Germans", Prefix = "German", Motto = "Iron, stone and faith", Drink = "ale", Leaders = new[] { "Count Ulrich", "Duchess Adelheid", "Duke Konrad", "Lady Irmgard" },
             Strengths = new[] { "Foot soldiers get 1 more armor", "Stone and gold are mined 20% faster", "Buildings hold out 15% longer", "Order Knights and the Lindworm" },
             Perks = new[] { new Perk(Stat.InfantryArmor, 1), new Perk(Stat.Stone, 1.2f), new Perk(Stat.BuildingHealth, 1.15f) },
             Landmarks = new[] { BuildingKind.Palatinate, BuildingKind.Corvey, BuildingKind.Marksburg, BuildingKind.Kontor, BuildingKind.Armoury, BuildingKind.CologneCathedral, BuildingKind.AachenCathedral, BuildingKind.SwanCastle },
@@ -60,7 +60,7 @@ namespace HearthAndDominion
 
         public static readonly Civilization Greeks = Finish(new()
         {
-            Kind = CivKind.Greeks, Name = "Greeks", Prefix = "Greek", Motto = "Sea, marble and gods", Drink = "wine",
+            Kind = CivKind.Greeks, Name = "Greeks", Prefix = "Greek", Motto = "Sea, marble and gods", Drink = "wine", Leaders = new[] { "Archon Leon", "Queen Thaleia", "King Nikias", "Lady Melitta" },
             Strengths = new[] { "Ships cost 20% less and sail 15% faster", "Villagers build 30% faster", "30% more faith", "Companion Cavalry and the Minotaur" },
             Perks = new[] { new Perk(Stat.ShipCost, .8f), new Perk(Stat.ShipSpeed, 1.15f), new Perk(Stat.Build, 1.3f), new Perk(Stat.Faith, 1.3f) },
             Landmarks = new[] { BuildingKind.Agora, BuildingKind.Delphi, BuildingKind.LionGate, BuildingKind.Pharos, BuildingKind.Theatre, BuildingKind.Parthenon, BuildingKind.Colossus, BuildingKind.ZeusOlympia },

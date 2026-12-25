@@ -154,11 +154,26 @@
 .card-row .icon { width: 62px; height: 62px; margin-right: 10px; }
 .strength { font-size: 16px; margin-top: 3px; }
 .chosen { border-color: var(--gold); background-color: rgba(176, 140, 84, 0.2); }
-.choices { flex-direction: row; }
-.choice { margin-right: 44px; }
+.choices { flex-direction: row; flex-wrap: wrap; }
+.choice { margin-right: 44px; flex-shrink: 0; }
 .options { flex-direction: row; }
 .option { margin: 0 8px 0 0; padding: 9px 18px; font-size: 17px; color: var(--cream); background-color: rgba(255, 255, 255, 0.07); border-width: 2px; border-color: rgba(255, 255, 255, 0.14); border-radius: 2px; }
 .option:hover { background-color: rgba(176, 140, 84, 0.25); }
+.row-of-people { flex-direction: row; align-items: center; height: 45px; }
+.people-color { width: 17px; height: 17px; margin-right: 11px; border-width: 1px; border-color: rgba(0, 0, 0, 0.6); border-radius: 2px; flex-shrink: 0; }
+.people-name { width: 176px; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.people-name.open { color: var(--muted); }
+.people-civs { width: 330px; }
+.peoples { position: absolute; top: 108px; right: 12px; width: 318px; }
+.people-line { flex-direction: row; align-items: center; min-height: 40px; margin-top: 3px; }
+.people-words { flex-grow: 1; flex-shrink: 1; overflow: hidden; }
+.people-who { font-size: 16px; }
+.people-age { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.people-line.fallen { opacity: 0.42; }
+.gifts { flex-direction: row; flex-shrink: 0; }
+.gift { width: 29px; height: 29px; margin: 0 0 0 3px; padding: 2px; background-color: rgba(255, 255, 255, 0.07); border-width: 1px; border-color: rgba(255, 255, 255, 0.16); border-radius: 2px; }
+.gift:hover { background-color: rgba(176, 140, 84, 0.32); }
+.gift .icon { width: 23px; height: 23px; margin: 0; }
 .option.chosen { border-color: var(--gold); background-color: rgba(176, 140, 84, 0.24); }
 .buttons { flex-direction: row; margin-top: 18px; }
 .big { margin: 8px 12px 0 0; padding: 11px 34px 12px 34px; font-size: 24px; color: var(--cream); background-color: #5b2119; border-width: 1px; border-color: #96703f; border-radius: 2px; -unity-font-definition: resource("Fonts/HudTitle"); }

@@ -77,7 +77,7 @@ namespace HearthAndDominion
 
         /// <summary>A hunter on a wall stays there and does not run after game.</summary>
         public bool Guard(Building wall) { if (!Man(wall)) return false; guards = true; return true; }
-        public void Fight(Entity e) { if (!e.Here()) return; Keep(); foe = e; Task = VillagerTask.Fighting; }
+        public void Fight(Entity e) { if (!e.Here() || e.Owner.Allied(Owner)) return; Keep(); foe = e; Task = VillagerTask.Fighting; }
 
         /// <summary>Builds or repairs. The way leads to the closest side, and several builders spread out along the walls.</summary>
         public void Build(Building target)

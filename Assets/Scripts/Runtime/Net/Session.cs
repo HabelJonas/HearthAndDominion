@@ -37,9 +37,10 @@ namespace HearthAndDominion
         NetPort port; NetLink link; Meeting meeting; RouterDoor router; readonly Queue<byte[]> later = new(); Task<byte[]> packing; Game game; byte[] token = Array.Empty<byte>(); int match;
 
         // ---------- what both have agreed on ----------
-        /// <summary>Against each other, or together against the computer.</summary>
-        public bool Versus { get; private set; }
-        public CivKind HostCiv { get; private set; } = CivKind.Germans; public CivKind FriendCiv { get; private set; } = CivKind.Greeks; public Difficulty Difficulty { get; private set; } = Difficulty.Normal; public bool Winters { get; private set; } = true;
+        public MatchSetup Plan { get; private set; } = new() { Winters = true, Goods = true };
+        /// <summary>The friend leads a people of their own, on the same side or on another one. Otherwise both lead the first people together.</summary>
+        public bool Versus { get => Plan.Versus; private set => Plan.Versus = value; }
+        public CivKind HostCiv => Plan.Human; public CivKind FriendCiv => Plan.Rival; public Difficulty Difficulty => Plan.Difficulty; public bool Winters => Plan.Winters;
         /// <summary>Is a match running at the host?</summary>
         public bool Running { get; private set; }
 
@@ -94,7 +95,7 @@ namespace HearthAndDominion
 
         // ---------- names ----------
         /// <summary>Called when a match stands but does not run yet: from the start everybody has the right name.</summary>
-        public void Introduce(Game g) { bool two = g.Setup.Versus; g.Players[0].Person = two ? IsHost ? MyName : FriendName : null; g.Players[1].Person = two ? IsHost ? FriendName == "" ? "Your friend" : FriendName : MyName : null; for (int i = 0; i < 2; i++) g.Players[i].Name = i == g.Seat ? "You" : g.Players[i].Person ?? "Rival"; }
+        public void Introduce(Game g) { foreach (var p in g.Players) { p.Person = !g.Setup.Versus || p.Index > 1 ? null : (p.Index == 0) == IsHost ? MyName : FriendName == "" ? "Your friend" : FriendName; p.Name = p.Index == g.Seat ? "You" : p.Person ?? g.NameFor(p.Index); } }
 
         /// <summary>What the person at this screen should know or decide right now, over the running match. Null when all is well.</summary>
         public Notice Notice { get; private set; }

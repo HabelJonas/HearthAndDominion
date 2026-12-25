@@ -19,7 +19,7 @@ namespace HearthAndDominion.Tests
         {
             yield return SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); game.enabled = false; var watch = Stopwatch.StartNew(); game.Resume(data); Debug.Log($"PLAYTEST resumed in {watch.ElapsedMilliseconds} ms"); Assert.IsTrue(game.Running);
         }
-        byte[] Save(string what) { game.Fog.Recalculate(Me); var watch = Stopwatch.StartNew(); var data = game.Save(); Debug.Log($"PLAYTEST saved {what} in {watch.ElapsedMilliseconds} ms, {data.Length / 1024} KB, {game.Nodes.Count} sources, {game.Players.Sum(p => p.Entities.Count)} people and buildings"); return data; }
+        byte[] Save(string what) { game.Fog.Recalculate(Me, game.Players); var watch = Stopwatch.StartNew(); var data = game.Save(); Debug.Log($"PLAYTEST saved {what} in {watch.ElapsedMilliseconds} ms, {data.Length / 1024} KB, {game.Nodes.Count} sources, {game.Players.Sum(p => p.Entities.Count)} people and buildings"); return data; }
         Dictionary<int, (Vector3 at, Quaternion turn, bool shown)> Places() => game.Players.Append(game.Wild).SelectMany(p => p.Entities).ToDictionary(e => e.Id, e => (e.transform.localPosition, e.transform.localRotation, e.Shown)); // those on board have a seat on the rocking deck
         void SamePlaces(Dictionary<int, (Vector3 at, Quaternion turn, bool shown)> before)
         {

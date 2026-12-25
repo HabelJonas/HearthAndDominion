@@ -137,7 +137,7 @@ namespace HearthAndDominion
         }
         public Entity TowerTarget(Building tower, TowerArm a)
         {
-            Entity best = null; float bd = a.Range; foreach (var side in Sides) if (side != tower.Owner) foreach (var e in side.Entities) if (e is Unit { Present: true } u && (u is not Animal wild || wild.Dangerous)) { float d = Flat(u.transform.position, tower.transform.position); if (d > a.Range || d < a.Near) continue; d += (u.IsSoldier || u.Class is UnitClass.Siege or UnitClass.Ship ? 0 : 14) - (u.Class == a.BonusAgainst ? 18 : 0); if (d < bd) { bd = d; best = u; } } return best;
+            Entity best = null; float bd = a.Range; foreach (var side in Sides) if (!side.Allied(tower.Owner)) foreach (var e in side.Entities) if (e is Unit { Present: true } u && (u is not Animal wild || wild.Dangerous)) { float d = Flat(u.transform.position, tower.transform.position); if (d > a.Range || d < a.Near) continue; d += (u.IsSoldier || u.Class is UnitClass.Siege or UnitClass.Ship ? 0 : 14) - (u.Class == a.BonusAgainst ? 18 : 0); if (d < bd) { bd = d; best = u; } } return best;
         }
     }
 }

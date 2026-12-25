@@ -50,7 +50,7 @@ namespace HearthAndDominion.Tests
 
         protected VisualElement Root => Object.FindAnyObjectByType<UIDocument>().rootVisualElement;
         protected Vector2 Middle(VisualElement e) { var p = e.worldBound.center; var s = Root.panel.visualTree.worldBound.size; return new Vector2(p.x / s.x * Screen.width, (1 - p.y / s.y) * Screen.height); }
-        protected Button Find(string text) => Root.Query<Button>().Where(b => b.text == text && b.worldBound.width > 0).First();
+        protected Button Find(string text) => Root.Query<Button>().Where(b => b.text == text && b.worldBound.width > 0).ToList().OrderBy(b => b.enabledInHierarchy && b.pickingMode == PickingMode.Position ? 0 : 1).FirstOrDefault();
 
         protected IEnumerator Until(System.Func<bool> done, string what) { for (float t = 0; t < 40; t += Time.unscaledDeltaTime) { yield return null; if (done()) yield break; } Assert.Fail("nothing happened: " + what); }
         /// <summary>Waits for the scene of the loaded match.</summary>

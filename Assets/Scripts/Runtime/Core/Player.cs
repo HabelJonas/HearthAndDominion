@@ -9,8 +9,10 @@ namespace HearthAndDominion
         [Unsaved] public readonly int Index; [Unsaved] public string Name; [Unsaved] public readonly Color Color; [Unsaved] public bool IsHuman; [Unsaved] public readonly Civilization Civ;
         /// <summary>The name of the person who leads this people, when two people play.</summary>
         [Unsaved] public string Person;
-        /// <summary>For sentences to the other side: "Your rival has ...", or the name of a friend.</summary>
-        public string Called => Person ?? "Your rival";
+        /// <summary>For sentences to the other side: "Your rival has ...", or the name of a friend, or of whoever leads one of several peoples.</summary>
+        public string Called => Person ?? (game.Players.Count > 2 ? Name : "Your rival");
+        /// <summary>Peoples on the same side do not fight each other, see what the others see and win together. Everybody is their own ally.</summary>
+        public bool Allied(Player o) => o == this || Civ != null && o?.Civ != null && game.Setup.Allied(Index, o.Index);
         /// <summary>The owner of all animals has no people of its own.</summary>
         public bool IsWild => Civ == null;
         public readonly Stockpile Stock = new(Balance.ShipSupplies);

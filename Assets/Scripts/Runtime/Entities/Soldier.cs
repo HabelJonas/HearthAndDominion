@@ -27,7 +27,7 @@ namespace HearthAndDominion
         public bool Passes;
         public virtual void MoveTo(Vector3 p) { DropOrders(); Holds = false; if (Route(p)) { order = Order.March; goal = p; } post = p; }
         public virtual void AttackMove(Vector3 p) { if (!Armed) { MoveTo(p); return; } DropOrders(); Holds = false; order = Order.AttackMove; goal = post = p; closest = float.MaxValue; tries = 0; Route(p); }
-        public virtual void Assault(Entity e) { if (!Armed || !e.Here()) return; DropOrders(); order = Order.Attack; target = foe = e; }
+        public virtual void Assault(Entity e) { if (!Armed || !e.Here() || e.Owner.Allied(Owner)) return; DropOrders(); order = Order.Attack; target = foe = e; }
         public virtual void Stop() { DropOrders(); Halt(); post = transform.position; }
         public void Hold() { Stop(); Holds = true; }
         /// <summary>Helps to put out a fire and goes back to the old place afterwards, also to the top of a wall.</summary>
@@ -44,12 +44,12 @@ namespace HearthAndDominion
 
         public override void Tick(float dt)
         {
-            Cool(dt); walled -= dt; if (TickBoarding(dt) || TickWall(dt)) return; if (!foe.Here()) foe = null; look -= dt; if (Errands.Count > 0 && Done && NextErrand()) return;
+            Cool(dt); walled -= dt; if (TickBoarding(dt) || TickWall(dt)) return; if (!foe.Here() || foe.Owner.Allied(Owner)) foe = null; look -= dt; if (Errands.Count > 0 && Done && NextErrand()) return;
             switch (order)
             {
                 case Order.March: if (Advance(dt) || Crowded(dt)) { Halt(); order = Order.None; post = transform.position; Pace = null; } return;
                 case Order.Douse: if (!TickBucket(dt)) AfterFire(); return;
-                case Order.Attack: if (target.Here()) { if (breach.Here() && target.Distance(transform.position) > Reach) { if (BreakIn(target.transform.position, FootOf(target), dt)) return; } if (Engage(target, dt)) return; if (Shut) { walled = 6; if (BreakIn(target.transform.position, FootOf(target), dt)) return; } } order = Order.None; target = foe = null; post = transform.position; Halt(); return;
+                case Order.Attack: if (target.Here() && !target.Owner.Allied(Owner)) { if (breach.Here() && target.Distance(transform.position) > Reach) { if (BreakIn(target.transform.position, FootOf(target), dt)) return; } if (Engage(target, dt)) return; if (Shut) { walled = 6; if (BreakIn(target.transform.position, FootOf(target), dt)) return; } } order = Order.None; target = foe = null; post = transform.position; Halt(); return;
             }
             bool stays = Holds || OnTop || Rooted; if (Armed && look <= 0) { look = .4f; if (!foe || foe is Building || (!IsStriking && foe.Distance(transform.position) > Reach)) foe = Game.NearestFoe(this, stays || walled > 0 ? Reach : Mathf.Max(Reach + 4, Balance.AggroRange), order == Order.AttackMove && !Passes) ?? foe; }
             if (foe)

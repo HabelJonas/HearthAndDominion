@@ -29,10 +29,11 @@ namespace HearthAndDominion
         public bool CellVisible(int i) => Revealed || visible[i] != 0;
         public bool CellExplored(int i) => Revealed || explored[i] != 0;
 
-        public void Recalculate(Player player)
+        /// <summary>Allies tell each other everything they see.</summary>
+        public void Recalculate(Player player, System.Collections.Generic.List<Player> all)
         {
             System.Array.Clear(visible, 0, visible.Length);
-            foreach (var e in player.Entities) if (e) Stamp(e.transform.position, e.Sight);
+            foreach (var p in all) if (p.Allied(player)) foreach (var e in p.Entities) if (e) Stamp(e.transform.position, e.Sight);
         }
 
         void Stamp(Vector3 p, float radius)

@@ -16,12 +16,12 @@ namespace HearthAndDominion
         public const float Beat = 1 / 14f; const int Slices = 4, SumEvery = 70;
         sealed class Track { public byte[] Last = Array.Empty<byte>(); public int Length = -1, X = -1, Z, Turn, Seen; }
         readonly Game game; readonly Player viewer; readonly Action<Wire> send; readonly Wire events = new(4096), frame = new(16384), draft = new(1024), list = new(8192); readonly Dictionary<int, Track> tracks = new(); readonly List<int> old = new();
-        readonly Track[] sides = { new(), new() }; readonly Track[] relics; float wait; int number; bool still;
+        readonly Track[] sides, relics; float wait; int number; bool still;
         /// <summary>Messages and bytes sent so far.</summary>
         public int Frames { get; private set; } public long Sent { get; private set; }
 
         /// <summary>Starts right after the match was saved for the friend: from here on only changes are told.</summary>
-        public MatchEcho(Game game, int seat, Action<Wire> send) { this.game = game; this.send = send; viewer = game.Players[seat]; relics = new Track[game.Relics.Count]; for (int i = 0; i < relics.Length; i++) relics[i] = new Track(); foreach (var n in game.Nodes) n.Sent = n.Rounded; }
+        public MatchEcho(Game game, int seat, Action<Wire> send) { this.game = game; this.send = send; viewer = game.Players[seat]; sides = new Track[game.Players.Count]; for (int i = 0; i < sides.Length; i++) sides[i] = new Track(); relics = new Track[game.Relics.Count]; for (int i = 0; i < relics.Length; i++) relics[i] = new Track(); foreach (var n in game.Nodes) n.Sent = n.Rounded; }
 
         // ---------- what happens ----------
         Wire On(Told what) { events.Byte((int)what); return events; }
@@ -63,19 +63,19 @@ namespace HearthAndDominion
         bool Write(bool paused)
         {
             number++; bool news = events.At > 0; frame.Clear(); frame.Byte('F'); frame.Float(game.Clock); frame.Bool(paused); frame.Raw(events.Data, 0, events.At); frame.Byte(0); events.Clear();
-            list.Clear(); int moves = 0; for (int s = 0; s < 3; s++) foreach (var e in Side(s).Entities) if (e is Unit { Present: true } u)
+            list.Clear(); int moves = 0; for (int s = 0; s <= sides.Length; s++) foreach (var e in Side(s).Entities) if (e is Unit { Present: true } u)
             {
                 var t = Of(u); var p = u.transform.position; int x = Shared.Grid(p.x), z = Shared.Grid(p.z), turn = Mathf.RoundToInt(u.transform.eulerAngles.y * (65536 / 360f)) & 65535; if (x == t.X && z == t.Z && Mathf.Abs(turn - t.Turn) < 40) continue; t.X = x; t.Z = z; t.Turn = turn; moves++; list.Number(u.Id); list.Short(x); list.Short(z); list.Short(turn);
             }
-            Put(moves); list.Clear(); int states = 0; for (int s = 0; s < 3; s++) foreach (var e in Side(s).Entities)
+            Put(moves); list.Clear(); int states = 0; for (int s = 0; s <= sides.Length; s++) foreach (var e in Side(s).Entities)
             {
                 if (!e || e is Building && (e.Id + number) % Slices != 0) continue; var t = Of(e); bool again = (e.Id + number) % 200 == 0; draft.Clear(); e.Write(draft, viewer); if (!Changed(t, again)) continue; states++; list.Number(e.Id); list.Number(draft.At); list.Raw(draft.Data, 0, draft.At);
             }
             Put(states); list.Clear(); int changed = 0; for (int i = number % Slices; i < game.Nodes.Count; i += Slices) { var n = game.Nodes[i]; if (n.Owner || n.Rounded == n.Sent) continue; n.Sent = n.Rounded; changed++; list.Number(n.Id); list.Number(n.Sent); } Put(changed);
-            for (int s = 0; s < 2; s++) { draft.Clear(); game.Players[s].Write(draft); bool say = Changed(sides[s], number % 200 == s); frame.Bool(say); if (say) frame.Raw(draft.Data, 0, draft.At); states += say ? 1 : 0; }
+            for (int s = 0; s < sides.Length; s++) { draft.Clear(); game.Players[s].Write(draft); bool say = Changed(sides[s], number % 200 == s); frame.Bool(say); if (say) frame.Raw(draft.Data, 0, draft.At); states += say ? 1 : 0; }
             list.Clear(); int holy = 0; for (int i = 0; i < relics.Length; i++) { draft.Clear(); game.Relics[i].Write(draft); if (!Changed(relics[i], false)) continue; holy++; list.Number(i); list.Raw(draft.Data, 0, draft.At); } Put(holy);
             bool sum = number % SumEvery == 0; frame.Bool(sum); if (sum) { frame.Int(game.Sum()); old.Clear(); foreach (var (id, t) in tracks) if (t.Seen < number - 400) old.Add(id); foreach (int id in old) tracks.Remove(id); } return news || moves + states + changed + holy > 0;
-            Player Side(int s) => s < 2 ? game.Players[s] : game.Wild;
+            Player Side(int s) => s < sides.Length ? game.Players[s] : game.Wild;
             void Put(int n) { frame.Number(n); frame.Raw(list.Data, 0, list.At); }
         }
         Track Of(Entity e) { if (!tracks.TryGetValue(e.Id, out var t)) tracks[e.Id] = t = new Track(); t.Seen = number; return t; }

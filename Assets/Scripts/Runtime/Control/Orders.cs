@@ -11,7 +11,7 @@ namespace HearthAndDominion
     /// </summary>
     public sealed class Orders
     {
-        enum Order : byte { Give, Stop, Hold, Approach, Unload, Found, Place, Train, Make, Cancel, Trade, Cast, Rally, Wall, Raze }
+        enum Order : byte { Give, Stop, Hold, Approach, Unload, Found, Place, Train, Make, Cancel, Trade, Cast, Rally, Wall, Raze, Gift }
         const int Most = 200; readonly Game game; public Orders(Game game) => this.game = game;
         bool Far => game.IsReplica; Player Me => game.Human;
         Wire Start(Order what) { var w = new Wire(64); w.Byte('O'); w.Byte(game.Replica.Number & 255); w.Byte((int)what); return w; }
@@ -42,6 +42,7 @@ namespace HearthAndDominion
         public void Make(Building b, Upgrade u) { if (!Far) b.Make(u); else At(Order.Make, b, w => w.Byte((int)u)); }
         public void Cancel(Building b) { if (!Far) b.Cancel(); else At(Order.Cancel, b); }
         public void Rally(Building b, ResourceNode node, Vector3? at, Building to = null) { if (!Far) b.PlantFlag(node, at, to); else At(Order.Rally, b, w => { w.Source(node); w.Who(to); w.Bool(at != null); if (at is { } p) w.Spot(p); }); }
+        public void Gift(Player to, ResourceKind kind) { if (!Far) { game.Gift(Me, to, kind); return; } var w = Start(Order.Gift); w.Byte(to.Index); w.Byte((int)kind); Send(w); }
         public void Trade(int deal) { if (!Far) { Me.Trade(deal); return; } var w = Start(Order.Trade); w.Byte(deal); Send(w); }
         public bool Cast(Blessing kind, Vector3? at = null)
         {
@@ -84,6 +85,7 @@ namespace HearthAndDominion
                 case Order.Make: { var b = r.Who<Building>(game); var u = r.Pick<Upgrade>(); if (Mine(b)) b.Make(u); break; }
                 case Order.Cancel: { var b = r.Who<Building>(game); if (Mine(b)) b.Cancel(); break; }
                 case Order.Trade: { int deal = r.Byte(); if (deal < Balance.Trades.Length) p.Trade(deal); break; }
+                case Order.Gift: { int to = r.Byte(); var kind = r.Pick<ResourceKind>(); if (to < game.Players.Count) game.Gift(p, game.Players[to], kind); break; }
                 case Order.Cast: { var kind = r.Pick<Blessing>(); Vector3? at = r.Bool() ? game.Map.OnGround(r.Spot()) : null; if (at is not { } q || game.Knows(p, q)) game.Cast(p, kind, at is { } o ? new Vector3(o.x, 0, o.z) : null); break; }
                 case Order.Rally: { var b = r.Who<Building>(game); var n = r.Source(game); var to = r.Who<Building>(game); Vector3? at = r.Bool() ? game.Map.OnGround(r.Spot()) : null; if (Mine(b) && !(n && n.Owner && n.Owner.Owner != p) && !(to && to.Owner != p)) b.PlantFlag(n, at, to); break; }
             }
@@ -92,7 +94,7 @@ namespace HearthAndDominion
         }
         static bool Fair(Player p, Unit u, Errand e) => e.Deed switch
         {
-            Deed.Attack => e.Who && e.Who.Owner != p, Deed.Work or Deed.Board or Deed.Heal or Deed.Pray or Deed.Man or Deed.Douse => e.Who && e.Who.Owner == p, Deed.Gather => !(e.Node && e.Node.Owner && e.Node.Owner.Owner != p), _ => true
+            Deed.Attack => e.Who && !e.Who.Owner.Allied(p), Deed.Heal => e.Who && e.Who.Owner.Allied(p), Deed.Work or Deed.Board or Deed.Pray or Deed.Man or Deed.Douse => e.Who && e.Who.Owner == p, Deed.Gather => !(e.Node && e.Node.Owner && e.Node.Owner.Owner != p), _ => true
         };
     }
 

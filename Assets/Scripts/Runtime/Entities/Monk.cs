@@ -21,7 +21,7 @@ namespace HearthAndDominion
         public void MoveTo(Vector3 p) { DropOrders(); if (Route(p)) task = Task.Walk; post = p; }
         public void HealUnit(Unit u) { DropOrders(); patient = u; task = Task.Heal; }
         public static bool CanConvert(Entity e) => e is Unit { Present: true } u && u.Class is not (UnitClass.Ship or UnitClass.Myth or UnitClass.Animal);
-        public bool Convert(Unit u) { if (!CanConvert(u) || u.Owner == Owner) return false; DropOrders(); sinner = u; task = Task.Convert; return true; }
+        public bool Convert(Unit u) { if (!CanConvert(u) || u.Owner.Allied(Owner)) return false; DropOrders(); sinner = u; task = Task.Convert; return true; }
         public bool Pray(Building b) { if (!b.Here() || !b.Complete || !b.Info.Prayers || b.Owner != Owner) return false; if (Temple == b) return true; DropOrders(); if (!b.StartPraying(this, out place)) return false; temple = b; task = Task.Pray; Route(place); return true; }
         public override Vector3 Prayer => place; Vector3 place; static readonly System.Collections.Generic.List<Vector3> way = new();
         public void Fetch(Relic r) { DropOrders(); relic = r; task = Task.Fetch; if (r) Route(r.transform.position); }
@@ -42,11 +42,11 @@ namespace HearthAndDominion
                     if (Game.Flat(transform.position, relic.transform.position) < 3) { Carrying = relic; relic.Take(this); Game.Notify(Owner, "Your monk carries a relic. Bring it to a temple."); Game.Spread(Owner, " has found a relic."); DropOrders(); var t = Game.NearestTemple(Owner, transform.position); if (t) BringRelic(t); }
                     else if (Advance(dt)) Stop(); break;
                 case Task.Carry: if (!Carrying || !temple.Here()) { Stop(); break; } if (Advance(dt)) { if (temple.Foot.Distance(transform.position) < 4) { temple.Keep(Carrying); Carrying = null; } var b = temple; Stop(); if (!Carrying) Pray(b); } break;
-                case Task.Heal: if (!patient.Here() || patient.Owner != Owner || patient.Life >= 1) { patient = null; task = Task.Idle; Halt(); } else Mend(patient, dt); break;
+                case Task.Heal: if (!patient.Here() || !patient.Owner.Allied(Owner) || patient.Life >= 1) { patient = null; task = Task.Idle; Halt(); } else Mend(patient, dt); break;
                 case Task.Convert: Preach(dt); break;
                 default: // look after wounded people nearby
                     if ((look -= dt) < 0) { look = .8f; patient = Game.Wounded(this, post, 26); }
-                    if (patient.Here() && patient.Life < 1 && patient.Owner == Owner) Mend(patient, dt); else { patient = null; if (Game.Flat(transform.position, post) > 5) { if (!IsMoving) { Route(post); if (Game.Flat(Destination, transform.position) < 2) post = transform.position; } Advance(dt); } else if (IsMoving) Advance(dt); }
+                    if (patient.Here() && patient.Life < 1 && patient.Owner.Allied(Owner)) Mend(patient, dt); else { patient = null; if (Game.Flat(transform.position, post) > 5) { if (!IsMoving) { Route(post); if (Game.Flat(Destination, transform.position) < 2) post = transform.position; } Advance(dt); } else if (IsMoving) Advance(dt); }
                     break;
             }
         }
@@ -59,7 +59,7 @@ namespace HearthAndDominion
 
         void Preach(float dt)
         {
-            if (!sinner.Here() || sinner.Owner == Owner) { Stop(); return; }
+            if (!sinner.Here() || sinner.Owner.Allied(Owner)) { Stop(); return; }
             if (rest > 0) { if (sinner.Distance(transform.position) < Balance.ConvertRange) { Halt(); return; } }
             if (sinner.Distance(transform.position) > Balance.ConvertRange + (Conversion > 0 ? 6 : 0)) { Conversion = 0; if (!IsMoving || (look -= dt) < 0) { look = .8f; RouteTo(sinner); if (Game.Flat(Destination, transform.position) < 1) { Stop(); return; } } Advance(dt); return; }
             Halt(); Face(sinner.transform.position); struckAt = Game.Clock; Conversion += dt / Balance.ConvertSeconds * Owner.Of(Stat.Converting) * (sinner is Monk ? .6f : 1); Glow(sinner.transform.position, .3f, new Color(1, .85f, .3f)); if (Conversion < 1) return;

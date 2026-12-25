@@ -30,8 +30,8 @@ namespace HearthAndDominion
         {
             public readonly float Size; public readonly int N; public readonly bool[] Ground; public readonly byte[] Extra; public readonly int[] Region; public int Version; readonly List<Field> fields = new(); int clock;
             /// <summary>What stands here, counted for each side, and how much of it are walls that this side could break. Null at sea.</summary>
-            public readonly byte[][] Shut, Soft; public int Me = Nobody, Doors; public bool Breach; int Mode => (Doors == 0 && !Breach ? Nobody : Me) | (Breach ? 4 : 0);
-            public Layer(float size, bool built) { Size = size; N = Mathf.CeilToInt(IslandMap.Size / size); int n = N * N; Ground = new bool[n]; Extra = new byte[n]; Region = new int[n]; if (!built) return; Shut = new[] { new byte[n], new byte[n], new byte[n] }; Soft = new[] { new byte[n], new byte[n], new byte[n] }; }
+            public readonly byte[][] Shut, Soft; public int Me = Nobody, Doors; public bool Breach; int Mode => (Doors == 0 && !Breach ? Nobody : Me) | (Breach ? 8 : 0);
+            public Layer(float size, bool built) { Size = size; N = Mathf.CeilToInt(IslandMap.Size / size); int n = N * N; Ground = new bool[n]; Extra = new byte[n]; Region = new int[n]; if (!built) return; Shut = new byte[Nobody + 1][]; Soft = new byte[Nobody + 1][]; for (int s = 0; s <= Nobody; s++) { Shut[s] = new byte[n]; Soft[s] = new byte[n]; } }
             public int Index(Vector3 p) => Mathf.Clamp((int)((p.z + IslandMap.Half) / Size), 0, N - 1) * N + Mathf.Clamp((int)((p.x + IslandMap.Half) / Size), 0, N - 1);
             public Vector3 Center(int i) => new((i % N + .5f) * Size - IslandMap.Half, 0, (i / N + .5f) * Size - IslandMap.Half);
             public bool Open(int i) => Ground[i] && !Closed(i);
@@ -65,12 +65,15 @@ namespace HearthAndDominion
 
         public NavGrid(IslandMap map) { this.map = map; land = new Layer(Cell, true); sea = new Layer(SeaCell, false); near = new List<Footprint>[land.N * land.N]; trunkHead = new int[land.N * land.N]; ice = new bool[land.N * land.N]; held = new bool[sea.N * sea.N]; Refresh(Vector3.zero, IslandMap.Size); Label(land); Label(sea); labelled = true; offshore = Distances(); }
 
-        /// <summary>For questions that do not ask for one side: every gate is shut.</summary>
-        public const int Nobody = 2;
+        /// <summary>For questions that do not ask for one side: every gate is shut. The animals count as nobody as well.</summary>
+        public const int Nobody = MatchSetup.Most, All = (1 << Nobody + 1) - 1;
+        /// <summary>One bit for everyone whose gates open for this side, and whose walls it leaves alone.</summary>
+        readonly int[] friends = { 1, 2, 4, 8, 0 };
+        public void Befriend(int side, int other) => friends[side] |= 1 << other; public int FriendsOf(int side) => friends[side];
         void For(int side) => land.Me = side;
         /// <summary>Does this building stop those who are looking for a way right now?</summary>
         bool Bars(Footprint f) => f.Bars(land.Me) && !(land.Breach && Breaks(f));
-        bool Breaks(Footprint f) => f.Side >= 0 && f.Side != land.Me;
+        bool Breaks(Footprint f) => f.Side >= 0 && (friends[land.Me] >> f.Side & 1) == 0;
         /// <summary>Changes whenever a building or deposit appears or disappears.</summary>
         public int Version(bool ship) => On(ship).Version;
         Layer On(bool ship) => ship ? sea : land;
@@ -116,10 +119,10 @@ namespace HearthAndDominion
         public void Unblock(Footprint f) => Change(f, -1);
         void Change(Footprint f, int by)
         {
-            land.Version++; if (f.Shuts != 7) land.Doors += by; Each(land, f.Center, f.X + f.Z + Cell * 2, i => { var p = land.Center(i); if (f.Solid && f.Contains(p, Shoulder + .05f)) for (int s = 0; s < 3; s++) if (f.Bars(s)) { land.Shut[s][i] = (byte)(land.Shut[s][i] + by); if (f.Side >= 0 && f.Side != s) land.Soft[s][i] = (byte)(land.Soft[s][i] + by); } if (f.Distance(p) > Cell * .75f + 1.5f) return; if (by > 0) (near[i] ??= new List<Footprint>()).Add(f); else near[i]?.Remove(f); });
+            land.Version++; if (f.Shuts != All) land.Doors += by; Each(land, f.Center, f.X + f.Z + Cell * 2, i => { var p = land.Center(i); if (f.Solid && f.Contains(p, Shoulder + .05f)) for (int s = 0; s <= Nobody; s++) if (f.Bars(s)) { land.Shut[s][i] = (byte)(land.Shut[s][i] + by); if (f.Side >= 0 && (friends[s] >> f.Side & 1) == 0) land.Soft[s][i] = (byte)(land.Soft[s][i] + by); } if (f.Distance(p) > Cell * .75f + 1.5f) return; if (by > 0) (near[i] ??= new List<Footprint>()).Add(f); else near[i]?.Remove(f); });
         }
         /// <summary>Stone and gold are too big to walk through.</summary>
-        public void BlockRound(Vector3 at, float radius, bool on) { land.Version++; at.y = 0; Each(land, at, radius + Cell, i => { if ((land.Center(i) - at).sqrMagnitude < radius * radius) for (int s = 0; s < 3; s++) land.Shut[s][i] = (byte)(land.Shut[s][i] + (on ? 1 : -1)); }); }
+        public void BlockRound(Vector3 at, float radius, bool on) { land.Version++; at.y = 0; Each(land, at, radius + Cell, i => { if ((land.Center(i) - at).sqrMagnitude < radius * radius) for (int s = 0; s <= Nobody; s++) land.Shut[s][i] = (byte)(land.Shut[s][i] + (on ? 1 : -1)); }); }
         /// <summary>People walk between the trees of a forest, but not through a trunk. Returns a handle to remove it again.</summary>
         public int AddTrunk(Vector3 at, float radius) { int c = land.Index(at), k; var t = (new Vector2(at.x, at.z), radius, trunkHead[c]); if (freeTrunks.Count > 0) trunks[k = freeTrunks.Pop()] = t; else { k = trunks.Count; trunks.Add(t); } trunkHead[c] = k + 1; return k; }
         public void RemoveTrunk(int handle)

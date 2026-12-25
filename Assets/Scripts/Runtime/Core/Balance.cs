@@ -119,6 +119,8 @@ namespace HearthAndDominion
         public const int SmallTown = 20; public const float Crowd = 8;
         /// <summary>What the dead and lost houses cost, at most, and how many seconds it takes to get over one point of it.</summary>
         public const float DeathHurts = 1.2f, RuinHurts = 2, MostGrief = 12, GriefSeconds = 10;
+        /// <summary>How much goes to an ally at once.</summary>
+        public const int GiftSize = 100;
         /// <summary>From Fine to Good everyone works as usual. At 100 it goes a good deal faster, at 0 a good deal slower. From Joy on newcomers arrive, below Anger people leave.</summary>
         public const float Fine = 40, Good = 65, Joy = 70, Anger = 20, BestWork = 1.15f, WorstWork = .75f, StaySeconds = 35; public const int Settlers = 50, Loyal = 6;
         public static float WorkIn(float mood) => mood < Fine ? Mathf.Lerp(WorstWork, 1, mood / Fine) : Mathf.Lerp(1, BestWork, (mood - Good) / (100 - Good));
