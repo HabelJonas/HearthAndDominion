@@ -25,7 +25,7 @@ namespace HearthAndDominion
         /// <summary>The colour of the grass, and in alpha how densely it grows.</summary>
         Color32[] Tints()
         {
-            const float step = IslandMap.Step, half = IslandMap.Half; int n = IslandMap.Resolution; var c = new Color32[n * n]; System.Threading.Tasks.Parallel.For(0, n, z =>
+            const float step = IslandMap.Step; float half = IslandMap.Half; int n = IslandMap.Resolution; var c = new Color32[n * n]; System.Threading.Tasks.Parallel.For(0, n, z =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -95,7 +95,7 @@ namespace HearthAndDominion
 
         void BuildSea(Material material)
         {
-            const float cell = 7; const int n = 420; var v = new Vector3[(n + 1) * (n + 1)]; var t = new int[n * n * 6]; int k = 0;
+            const float cell = 7; int n = Mathf.CeilToInt((IslandMap.Size + 1440) / cell); var v = new Vector3[(n + 1) * (n + 1)]; var t = new int[n * n * 6]; int k = 0;
             for (int z = 0; z <= n; z++) for (int x = 0; x <= n; x++) v[z * (n + 1) + x] = new Vector3((x - n / 2f + (Noise.Hash(x, z, 5) - .5f) * .62f) * cell, 0, (z - n / 2f + (Noise.Hash(x, z, 6) - .5f) * .62f) * cell);
             for (int z = 0; z < n; z++) for (int x = 0; x < n; x++)
             {

@@ -127,12 +127,12 @@ namespace HearthAndDominion
         void ShowAlarm(Player whose, Vector3 at, string text, Peril peril) { alarmAt[whose.Index] = Clock; alarmed[whose.Index] = at; if (whose == Human) Alarmed?.Invoke(at, text, peril); }
 
         // ---------- keeping apart ----------
-        const float PushCell = 4; const int PushN = (int)(IslandMap.Size / PushCell) + 2; [Unsaved] readonly int[] head = new int[PushN * PushN]; [Unsaved] int[] after = new int[256]; [Unsaved] readonly List<Unit> crowd = new(); [Unsaved] readonly List<int> used = new(); float pushTimer;
+        const float PushCell = 4; static int PushN => (int)(IslandMap.Size / PushCell) + 2; [Unsaved] int[] head = Array.Empty<int>(); [Unsaved] int[] after = new int[256]; [Unsaved] readonly List<Unit> crowd = new(); [Unsaved] readonly List<int> used = new(); float pushTimer;
         /// <summary>All ships at sea.</summary>
         [Unsaved] public readonly List<Ship> Fleet = new();
         void KeepApart(float dt)
         {
-            if ((pushTimer += dt) < .05f) return; float t = Mathf.Min(1, pushTimer * 7), slip = pushTimer; pushTimer = 0; foreach (int c in used) head[c] = 0; used.Clear(); crowd.Clear(); Fleet.Clear();
+            if ((pushTimer += dt) < .05f) return; int wide = PushN; if (head.Length != wide * wide) { head = new int[wide * wide]; used.Clear(); } float t = Mathf.Min(1, pushTimer * 7), slip = pushTimer; pushTimer = 0; foreach (int c in used) head[c] = 0; used.Clear(); crowd.Clear(); Fleet.Clear();
             foreach (var p in Players) foreach (var e in p.Entities) if (e is Ship { Present: true } s) Fleet.Add(s); else if (e is Unit { Present: true } u) crowd.Add(u);
             if (after.Length < crowd.Count) Array.Resize(ref after, crowd.Count * 2);
             for (int i = 0; i < crowd.Count; i++) { int c = CellOf(crowd[i].transform.position); after[i] = head[c]; if (head[c] == 0) used.Add(c); head[c] = i + 1; }
@@ -141,7 +141,7 @@ namespace HearthAndDominion
                 var a = crowd[i]; bool pushes = a.Crowds, walks = a.IsMoving; if (!pushes && !walks) continue; var p = a.transform.position; Vector3 push = default, aside = default, ahead = a.transform.forward; int c = CellOf(p);
                 for (int z = -1; z <= 1; z++) for (int x = -1; x <= 1; x++)
                 {
-                    int k = c + z * PushN + x; if (k < 0 || k >= head.Length) continue; for (int j = head[k]; j != 0; j = after[j - 1])
+                    int k = c + z * wide + x; if (k < 0 || k >= head.Length) continue; for (int j = head[k]; j != 0; j = after[j - 1])
                     {
                         if (j - 1 == i) continue; var b = crowd[j - 1]; var q = b.transform.position; float want = (a.Size + b.Size) * .72f; if (pushes && b.Crowds) push += Away(p, q, want, i); if (!walks) continue;
                         float dx = q.x - p.x, dz = q.z - p.z, front = dx * ahead.x + dz * ahead.z, l = Mathf.Sqrt(dx * dx + dz * dz), reach = want * 1.9f; if (front <= 0 || l > reach || l < .01f || b.IsMoving && Vector3.Dot(b.transform.forward, ahead) > .4f) continue; // step aside for those who come towards us or stand there

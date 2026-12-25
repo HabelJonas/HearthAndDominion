@@ -65,7 +65,7 @@ namespace HearthAndDominion
         public void Begin(int seed, bool computerControlsHuman = false) => Begin(new MatchSetup { Seed = seed, ComputerControlsHuman = computerControlsHuman });
         public void Begin(MatchSetup setup)
         {
-            Setup = setup; if (setup.Seed == 0) setup.Seed = Environment.TickCount & 0xffff | 1; Map = new IslandMap(setup.Seed, setup.Peoples); Build(); random = new Dice(setup.Seed);
+            Setup = setup; if (setup.Seed == 0) setup.Seed = Environment.TickCount & 0xffff | 1; Map = new IslandMap(setup); Build(); random = new Dice(setup.Seed);
             foreach (var n in Map.Nodes) AddNode(n);
             foreach (var h in Map.Herds) Herds.Add(new Herd(this, h.Kind, h.Position, h.Count));
             foreach (var r in Map.Relics) AddRelic(r);
@@ -169,9 +169,10 @@ namespace HearthAndDominion
             TickShots(dt); KeepApart(dt); Bury();
             foreach (var c in Computers) if (!c.Me.Defeated && Winner == null) c.Tick(dt);
             if ((fogTimer += dt) > .2f) { fogTimer = 0; UpdateFog(); }
-            if ((ruleTimer += dt) > 1) { ruleTimer = 0; CheckEnd(); }
+            if ((ruleTimer += dt) > 1) { ruleTimer = 0; CheckEnd(); Record(); }
         }
 
+        void Record() { foreach (var p in Players) p.Past.Note(p, Clock); }
         void GrowTrees(float dt) { for (int i = living.Count - 1; i >= 0; i--) if (!living[i] || living[i].Amount <= 0) living.RemoveAt(i); else if (living[i].Live(dt)) living.RemoveAt(i); }
 
         /// <summary>A people is beaten when its Hearth and all its landmarks are gone.</summary>

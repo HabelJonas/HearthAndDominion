@@ -13,7 +13,7 @@ namespace HearthAndDominion
         /// <summary>Digs a well when there is too little water, or when a part of the town lies too far from all the others.</summary>
         bool Dig()
         {
-            int wells = Count(BuildingKind.Well); bool thirsty = wells < 1 + Me.People / (game.Setup.Winters ? 34 : 45); if (!thirsty && (!Guards || wells >= 2 + (int)Me.Age)) return false; var info = Balance.Buildings[BuildingKind.Well]; if (thirsty ? !Me.Stock.Has(info.Cost) || Me.VillagerCount == 0 : !Affords(info.Cost)) return thirsty;
+            int wells = Count(BuildingKind.Well); bool thirsty = wells < 1 + Me.People / (game.Setup.Winters ? 34 : 45); if (!thirsty && (!Guards || wells >= 2 + (int)Me.Age + Me.Buildings.Count(b => !b.Info.Closes) / 22)) return false; var info = Balance.Buildings[BuildingKind.Well]; if (thirsty ? !Me.Stock.Has(info.Cost) || Me.VillagerCount == 0 : !Affords(info.Cost)) return thirsty;
             var bare = Guards ? Me.Buildings.Where(b => Worth(b) > 0 && !Game.HasWell(Me, b.transform.position) && AtHome(b.transform.position)).ToList() : new(); if (!thirsty && bare.Sum(Worth) < 3) return false;
             float area = Game.WellArea(Me) - 4, bs = float.MinValue; Vector3 best = default; bool found = false; for (int i = 0; i < 60; i++)
             {

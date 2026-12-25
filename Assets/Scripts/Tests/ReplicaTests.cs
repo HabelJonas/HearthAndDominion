@@ -22,6 +22,7 @@ namespace HearthAndDominion.Tests
             yield return SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); game.enabled = false; game.Seat = seat; game.Replica = new MatchReplica(orders ?? (_ => { })); game.Resume(match); Assert.IsTrue(game.Running && game.IsReplica); Assert.AreEqual(seat, game.Human.Index);
         }
 
+        int Decor => ((ICollection)typeof(Game).GetField("decor", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(game)).Count;
         /// <summary>Everything that both sides must agree on, by name.</summary>
         Dictionary<string, byte[]> Picture()
         {
@@ -43,10 +44,10 @@ namespace HearthAndDominion.Tests
             while (game.Clock < 60 * 13) { for (int i = 0; i < 300; i++) game.Tick(.1f); yield return null; }
             var match = game.Save(); Tell(versus ? 1 : 0); var watch = new Stopwatch(); float from = game.Clock; int people = game.Players.Sum(p => p.Entities.Count);
             for (int round = 0; round < 12; round++) { for (int i = 0; i < 300; i++) { game.Tick(.1f); watch.Start(); game.Echo.Step(.1f, false); watch.Stop(); } yield return null; } for (int i = 0; i < 4; i++) game.Echo.Flush();
-            var host = Picture(); float clock = game.Clock; int born = game.Players.Sum(p => p.Entities.Count) - people, lost = game.Players.Sum(p => p.Losses), decor = game.World.Forest.Count; Debug.Log($"PLAYTEST {clock - from:0} s with {people} people and buildings: {game.Echo.Sent / (clock - from) / 1024:0.0} KB/s at 10 reports a second, {frames.Max(f => f.Length)} bytes at most, {watch.Elapsed.TotalMilliseconds / frames.Count:0.00} ms each; {born:+0;-0} people, {lost} lost, match {match.Length / 1024} KB");
+            var host = Picture(); float clock = game.Clock; int born = game.Players.Sum(p => p.Entities.Count) - people, lost = game.Players.Sum(p => p.Losses), decor = Decor, plants = game.World.Forest.Count; Debug.Log($"PLAYTEST {clock - from:0} s with {people} people and buildings: {game.Echo.Sent / (clock - from) / 1024:0.0} KB/s at 10 reports a second, {frames.Max(f => f.Length)} bytes at most, {watch.Elapsed.TotalMilliseconds / frames.Count:0.00} ms each; {born:+0;-0} people, {lost} lost, match {match.Length / 1024} KB");
 
             yield return Follow(match); watch.Restart(); foreach (var f in frames) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); watch.Stop(); Assert.IsNull(game.Replica.Trouble); Debug.Log($"PLAYTEST played {game.Replica.Played} reports, {watch.Elapsed.TotalMilliseconds / frames.Count:0.00} ms each"); Assert.AreEqual(clock, game.Clock, .01f);
-            Same(host, Picture(), 0); Assert.AreEqual(decor, game.World.Forest.Count, 3, "plants and stumps"); yield return null; yield return null;
+            Same(host, Picture(), 0); Assert.AreEqual(decor, Decor, "bushes, stones and stumps"); Assert.AreEqual(plants, game.World.Forest.Count, 12, "trees are drawn in another way while somebody chops them"); yield return null; yield return null;
         }
     
         /// <summary>Two friends who are allies, against two computers in league.</summary>

@@ -6,7 +6,8 @@ namespace HearthAndDominion
     public sealed class FogOfWar
     {
         static readonly int Tex = Shader.PropertyToID("_HDFogTex"), Params = Shader.PropertyToID("_HDFogParams");
-        public const float Cell = 5; public const int N = (int)(IslandMap.Size / Cell);
+        public const float Cell = 5; /// <summary>How many cells the world is wide. The map sets it.</summary>
+        public static int N = 300;
         [Unsaved] readonly byte[] visible = new byte[N * N]; readonly byte[] explored = new byte[N * N];
         [Unsaved] readonly float[] shownVisible = new float[N * N], shownExplored = new float[N * N];
         [Unsaved] readonly Color32[] pixels = new Color32[N * N];

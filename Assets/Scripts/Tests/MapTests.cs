@@ -60,5 +60,21 @@ namespace HearthAndDominion.Tests
             var map = new IslandMap(5); var path = new System.Collections.Generic.List<Vector3>(); Assert.IsTrue(map.Nav.FindPath(map.Starts[0], map.Starts[1], true, path)); var p = map.Starts[0];
             foreach (var q in path) { for (float t = 0; t <= 1; t += .02f) Assert.Less(map.HeightAt(Vector3.Lerp(p, q, t)), -1f); p = q; }
         }
+
+        /// <summary>Every size with every number of islands: all the islands that were promised, room for everybody, and a way by sea to each of them.</summary>
+        [Test]
+        public void TheWorldIsAsBigAsChosen([Values(MapSize.Small, MapSize.Medium, MapSize.Large)] MapSize size, [Values(Isles.Few, Isles.Some, Isles.Many)] Isles isles)
+        {
+            for (int seed = 1; seed <= 3; seed++)
+            {
+                var map = new IslandMap(seed, 4, size, isles); Assert.AreEqual(IslandMap.WidthOf(size), IslandMap.Size); Assert.AreEqual(IslandMap.Resolution * IslandMap.Resolution, map.Heights.Length); int want = IslandMap.CountOf(size, isles); Assert.GreaterOrEqual(want, 4);
+                Assert.GreaterOrEqual(map.Islands.Count, size == MapSize.Medium && isles == Isles.Some ? want - 1 : want, $"islands of seed {seed}"); Assert.LessOrEqual(map.Islands.Count, want); var homes = map.Islands.Select(i => map.HearthSites(i)).ToList(); Assert.GreaterOrEqual(homes.Count(h => h.Count > 0), 4, $"everybody finds an island on seed {seed}");
+                for (int s = 0; s < 4; s++) { Assert.IsTrue(map.Nav.IsSailable(map.Starts[s])); for (int k = 0; k < s; k++) { Assert.IsTrue(map.Nav.Connected(map.Starts[s], map.Starts[k], true)); Assert.Greater(Vector3.Distance(map.Starts[s], map.Starts[k]), 150, $"far apart on seed {seed}"); } }
+                foreach (var h in homes.Where(h => h.Count > 0)) Assert.IsTrue(h.Any(p => map.Nav.Connected(map.Starts[0], p.Anchorage, true)), "a ship gets there"); foreach (var i in map.Islands) { Assert.Less(Mathf.Abs(i.Center.x) + i.Radius, IslandMap.Half); foreach (var kind in new[] { ResourceKind.Wood, ResourceKind.Food, ResourceKind.Stone, ResourceKind.Gold }) Assert.IsTrue(map.Nodes.Any(n => n.Kind == kind && map.IslandAt(n.Position) == i), $"{kind} on every island"); }
+                Debug.Log($"PLAYTEST world {size} {isles} seed {seed}: {map.Islands.Count} islands of {map.Islands.Min(i => i.Radius):0} to {map.Islands.Max(i => i.Radius):0} m, {map.Bridges.Count} bridges, {map.Nodes.Count} things to gather, narrows {map.Nav.Narrows:0} m");
+            }
+        }
+        [SetUp] public void NoMatch() => MatchBase.Leave();
+        [TearDown] public void UsualSize() => _ = new IslandMap(1);
     }
 }

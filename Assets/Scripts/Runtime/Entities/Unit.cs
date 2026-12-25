@@ -71,6 +71,8 @@ namespace HearthAndDominion
         protected void Follow(params Vector3[] points) { path.Clear(); path.AddRange(points); next = 0; stuck = 0; planned = false; }
         protected void Then(Vector3 p) => path.Add(p);
         protected void Halt() { path.Clear(); next = 0; bridge = rung == Rung.Over ? bridge : null; }
+        /// <summary>Climbs out of a hollow that has no way out, up or down the steep side of it.</summary>
+        internal void Scramble(Vector3 to) { Halt(); transform.position = Game.OnFloor(to); }
 
         /// <summary>Moves along the route and returns true once there is nothing left to walk.</summary>
         protected virtual bool Advance(float dt)

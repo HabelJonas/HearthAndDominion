@@ -158,5 +158,13 @@ namespace HearthAndDominion.Tests
             }
             Debug.Log($"PLAYTEST break in {seed}: {plan}, {walls} walls, {towers} towers; the Hearth {(Me.Home ? "stands" : "fell")} after {(game.Clock - start) / 60:0.0} min; {string.Join(", ", times.Select(t => $"{t.Key} {t.Value:0.0}"))}; {walls - Left()} walls broken, {rival.Landings} attacks, lost {Foe.Losses}, now {rival.Mood}; {game.Map.Nav.DeadEnds} dead ends in {game.Map.Nav.Searches} searches; {string.Join(", ", used.OrderBy(u => u))}"); Assert.IsTrue(times.ContainsKey("inside"), "they get through the walls"); Assert.IsFalse(Me.Home, "and win");
         }
+
+        /// <summary>The computer lets its people out of a yard that has no gate, and it does not take long.</summary>
+        [UnityTest]
+        public IEnumerator TheRivalLetsItsPeopleOut([Values(false, true)] bool poor)
+        {
+            yield return Settled(2); Foe.Reach(Age.Stronghold); var at = Site(12, 24, 70, Foe); Ring(Foe, BuildingKind.Palisade, at, 12); var shut = new List<Villager>(); for (int i = 0; i < 3; i++) { var v = (Villager)game.SpawnUnit(Foe, UnitKind.Villager, game.Map.OnGround(at + new Vector3(i * 2 - 2, 0, 0))); shut.Add(v); } if (poor) foreach (var k in Balance.Resources) if (k is not (ResourceKind.Food or ResourceKind.Water)) Foe.Stock.Add(k, -Foe.Stock[k]);
+            var way = new List<Vector3>(); bool Home(Villager v) => game.Map.Nav.FindPath(v.transform.position, Foe.Home.Doorstep, false, way, null, .8f, Foe.Index) && game.Map.Nav.Arrives; Assert.IsFalse(shut.Any(Home), "shut in at first"); var computer = new ComputerPlayer(game, Foe, Difficulty.Normal); game.Computers.Add(computer); Assert.IsTrue(Run(150, () => shut.All(v => !v.Here() || Home(v))), $"they get out, {computer.Rescues} openings"); Assert.Greater(computer.Rescues, 0); Assert.LessOrEqual(computer.Rescues, 2, "one opening is enough");
+        }
     }
 }

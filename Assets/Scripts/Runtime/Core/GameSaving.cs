@@ -63,7 +63,7 @@ namespace HearthAndDominion
         /// <summary>Goes on with a saved match. Throws when the data makes no sense; then this scene is of no use any more.</summary>
         public void Resume(byte[] data)
         {
-            var from = new SaveReader(data, this); var bones = from.Get<Skeleton>(); Setup = bones.Setup; Map = new IslandMap(Setup.Seed, Setup.Peoples);
+            var from = new SaveReader(data, this); var bones = from.Get<Skeleton>(); Setup = bones.Setup; Map = new IslandMap(Setup);
             for (int i = 0; i < Map.Sample.Length; i++) if (bones.Land.Length != Map.Sample.Length || Mathf.Abs(Map.Sample[i] - bones.Land[i]) > .05f) throw new InvalidOperationException("The islands of this game have changed since then.");
             foreach (var (center, radius, height) in bones.Works) Map.Flatten(center, radius, height); Build(); for (int i = 0; i < Players.Count; i++) Players[i].Age = bones.Ages[i];
             Player Side(int i) => i < Players.Count ? Players[i] : Wild;

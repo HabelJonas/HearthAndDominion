@@ -5,11 +5,12 @@ namespace HearthAndDominion
     /// <summary>Where people walk, the grass wears down to earth. Worn paths are visible and a little faster.</summary>
     public sealed class Paths
     {
-        const float Cell = 2.5f; static readonly int N = Mathf.RoundToInt(IslandMap.Size / Cell);
-        readonly float[] wear = new float[N * N]; [Unsaved] readonly byte[] pixels = new byte[N * N]; readonly Texture2D texture; [Unsaved] bool dirty = true; [Unsaved] float next;
+        const float Cell = 2.5f; static int N;
+        readonly float[] wear; [Unsaved] readonly byte[] pixels; readonly Texture2D texture; [Unsaved] bool dirty = true; [Unsaved] float next;
 
         public Paths()
         {
+            N = Mathf.RoundToInt(IslandMap.Size / Cell); wear = new float[N * N]; pixels = new byte[N * N];
             texture = new Texture2D(N, N, TextureFormat.R8, false, true) { name = "Paths", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             Shader.SetGlobalTexture("_HDWearTex", texture); Shader.SetGlobalVector("_HDWearParams", new Vector4(1 / IslandMap.Size, IslandMap.Half)); Upload();
         }

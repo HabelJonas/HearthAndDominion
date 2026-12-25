@@ -113,20 +113,11 @@ namespace HearthAndDominion
             var made = new List<Building>(); foreach (var s in game.WallLine(Me, BuildingKind.Wall, a, b)) { if (s.Stands || s.Problem != null || holes.Exists(h => Game.Flat(h, s.At) < 4)) continue; var half = s.Turn * Vector3.right * (s.Length / 2); made.AddRange(game.PlaceWall(Me, BuildingKind.Wall, s.At - half, s.At + half)); } return made;
         }
         void Leave(Building wall) { var p = wall.Foot.Center; p.y = 0; holes.Add(p); game.Demolish(wall); }
-        /// <summary>Nobody may be shut out by the own walls. This looks at one building or one person after the other, and where there is no way home, the wall gets another gate or a hole.</summary>
+        /// <summary>No house may be shut out by the own walls. This looks at one after the other, and where there is no way to it, the wall gets another gate or a hole.</summary>
         void Reconnect()
         {
-            var stuck = Me.Buildings.FirstOrDefault(b => b.Info.Part == WallPart.Piece && !b.Complete && b.CutOff); if (stuck) { Leave(stuck); return; } // where no villager gets to, no enemy does either
-            var home = Me.Home.Doorstep; Vector3 lost; System.Func<Vector3, bool> meets; int turn = check++ / 2; if (check % 2 == 0)
-            {
-                var all = Me.Buildings.Where(b => b.Complete && !b.IsWall && b != Me.Home && game.SameShore(b.transform.position, home)).ToList(); if (all.Count == 0) return; var house = all[turn % all.Count]; if (Open(home, house)) return; lost = house.transform.position; meets = p => Open(p, house);
-            }
-            else { var all = Me.Entities.OfType<Unit>().Where(u => u.Present && u is not Ship && !u.OnTop && !u.Climbs && game.SameShore(u.transform.position, home)).ToList(); if (all.Count == 0) return; lost = all[turn % all.Count].transform.position; if (Way(lost, home)) return; meets = p => Way(lost, p); }
-            foreach (var w in Me.Buildings.Where(b => b.Info.Part == WallPart.Piece).OrderBy(b => b.Foot.Distance(lost)).Take(14).ToList())
-            {
-                Vector3 p = w.Foot.Center + w.Foot.Forward * 5, q = w.Foot.Center - w.Foot.Forward * 5; if (!Free(p) || !Free(q)) continue; bool inside = Way(p, home); if (inside == Way(q, home) || !meets(inside ? q : p)) continue;
-                var gate = Affords(InfoOf(BuildingKind.Gate).Cost) ? game.PlaceGate(Me, BuildingKind.Gate, w.transform.position, Outward(w.transform.position)) : null; if (gate) Send(gate, 3); else Leave(w); return;
-            }
+            var stuck = Me.Buildings.FirstOrDefault(b => b.Info.Part is WallPart.Piece or WallPart.Gate && !b.Complete && b.CutOff); if (stuck) { Leave(stuck); return; } // where no villager gets to, no enemy does either
+            var home = Me.Home.Doorstep; var all = Me.Buildings.Where(b => b.Complete && !b.IsWall && b != Me.Home && game.SameShore(b.transform.position, home)).ToList(); if (all.Count == 0) return; var house = all[check++ % all.Count]; if (!Open(home, house)) OpenWall(house.transform.position, home, p => Open(p, house));
         }
         void Send(Building site, int count) { foreach (var v in Me.Villagers.Where(v => v.Present && !v.IsHunter && v.Task is VillagerTask.Idle or VillagerTask.Gathering && game.SameShore(v.transform.position, site.transform.position)).OrderBy(v => Game.Flat(v.transform.position, site.transform.position) + v.Carrying * 2).Take(count).ToList()) v.Build(site); }
 
@@ -136,7 +127,7 @@ namespace HearthAndDominion
             if (level == Difficulty.Easy && Me.Age < Age.Kingdom) return false; int age = (int)Me.Age - (int)Age.Stronghold; if (age < 0) return false; foreach (var (kind, count) in new[] { (BuildingKind.ArrowTower, 2 + age), (BuildingKind.BallistaTower, 1 + age), (BuildingKind.FireTower, age), (BuildingKind.CatapultTower, age) })
             {
                 if (Count(kind) >= count || game.WhyNot(Me, kind) != null || !Affords(InfoOf(kind).Cost, 1.2f)) continue; if (from.Count == 0) { if (level == Difficulty.Easy || planned) return Place(kind, 34, 70, true); return false; }
-                float Room(Vector3 p) => Me.Buildings.Where(b => b.Info.Part == WallPart.Tower).Select(b => Game.Flat(b.transform.position, p)).DefaultIfEmpty(99).Min(); foreach (var p in from.Concat(to).OrderByDescending(p => Mathf.Min(Room(p), 60) + Range(0, 20)).Take(6)) { if (Room(p) < 12 || !Way(Me.Home.Doorstep, p + Flat(middle - p).normalized * 6)) continue; var tower = game.PlaceGate(Me, kind, p, Outward(p)); if (tower) { Send(tower, 2); return true; } }
+                float Room(Vector3 p) => Me.Buildings.Where(b => b.Info.Part == WallPart.Tower).Select(b => Game.Flat(b.transform.position, p)).DefaultIfEmpty(99).Min(); foreach (var p in from.Concat(to).OrderByDescending(p => Mathf.Min(Room(p), 60) + Range(0, 20)).Take(6)) { if (Room(p) < 12 || IsHole(p, 8) || !Way(Me.Home.Doorstep, p + Flat(middle - p).normalized * 6)) continue; var tower = game.PlaceGate(Me, kind, p, Outward(p)); if (tower) { Send(tower, 2); return true; } }
             }
             return false;
         }
