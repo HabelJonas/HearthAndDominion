@@ -172,5 +172,17 @@ namespace HearthAndDominion.Tests
                 } foreach (var h in pair) h.Hurt(1e9f, null); if (i % 20 == 0) yield return null;
             } Debug.Log($"PLAYTEST {pairs} gaps closed, the highest step {most:0.0} m"); Assert.Greater(pairs, 15); Assert.Greater(most, 1.6f, "some of them on a slope");
         }
+
+        /// <summary>A row of buildings goes up a hill: where each of them could stand alone, they can stand side by side as well, unless it is really steep.</summary>
+        [UnityTest]
+        public IEnumerator RowsGoUpAHill([Values(1, 2)] int seed)
+        {
+            yield return Ready(seed); var dice = new System.Random(seed); var kinds = new[] { BuildingKind.House, BuildingKind.Well, BuildingKind.Storehouse, BuildingKind.Bakery, BuildingKind.Barracks, BuildingKind.ArrowTower }; int rows = 0, next = 0; float high = 0; var no = new List<string>(); var turn = Raster.Turn(4); for (int i = 0; i < 30000 && rows < 40; i++)
+            {
+                Rich(Me); var o = Me.Home.transform.position + Quaternion.Euler(0, dice.Next(360), 0) * Vector3.forward * dice.Next(30, 160); o = new Vector3(Mathf.Round(o.x / Raster.Side), 0, Mathf.Round(o.z / Raster.Side)) * Raster.Side; var row = new List<(BuildingKind kind, Vector3 p)>(); float x = 0; for (int k = 0; k < 4; k++) { var kind = kinds[dice.Next(kinds.Length)]; var plot = Balance.Buildings[kind].Plot; row.Add((kind, o + new Vector3(x + plot.x / 2f, 0, -plot.y / 2f) * Raster.Side)); x += plot.x; }
+                if (!row.All(r => game.CanPlace(Me, r.kind, r.p, turn, out _, true))) continue; rows++; high = Mathf.Max(high, Mathf.Abs(game.Map.HeightAt(row[0].p) - game.Map.HeightAt(row[3].p))); var built = new List<Building>(); foreach (var (kind, p) in row) { if (built.Count > 0) next++; if (game.CanPlace(Me, kind, p, turn, out var why, true)) built.Add(kind == BuildingKind.ArrowTower ? game.PlaceGate(Me, kind, p, turn, true) : game.PlaceBuilding(Me, kind, game.Map.OnGround(p), turn, true)); else no.Add($"{kind}: {why}"); }
+                foreach (var b in built) b.Hurt(1e9f, null); if (rows % 10 == 0) yield return null;
+            } Debug.Log($"PLAYTEST {rows} rows up to {high:0.0} m high, {no.Count} of {next} neighbours refused: {string.Join(", ", no)}"); Assert.Greater(rows, 20); Assert.Greater(high, 5); Assert.LessOrEqual(no.Count, next / 33, string.Join(", ", no));
+        }
     }
 }

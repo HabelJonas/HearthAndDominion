@@ -245,7 +245,7 @@ namespace HearthAndDominion
             if (reason != null) return false;
             Fit(kind, ref p, ref turn); float wide = Mathf.Max(info.Plot.x, info.Plot.y) * Raster.Side / 2; if (Map.OnBridge(p, wide)) { reason = "The land bridge must stay free"; return false; }
             if (Balance.AtShore(kind)) { if (!Map.TryShoreSite(kind, p, out _, out _, Raster.Quarter(turn))) { reason = "Must stand right at the shore"; return false; } if (kind == BuildingKind.Dock && !(Map.Nav.Nearest(p + turn * Vector3.forward * 30, true, 30, out var w) && Map.Nav.SameRegion(w, Map.Starts[player.Index]))) { reason = Map.Nav.Frozen ? "The sea is frozen here" : "Ships cannot reach this shore"; return false; } }
-            else if (!FlatEnough(FootOf(kind, p, turn), Wedged(FootOf(kind, p, turn)) ? Mathf.Max(8, wide) : wide, out reason)) return false;
+            else if (!FlatEnough(FootOf(kind, p, turn), wide, out reason)) return false;
             var ground = FootOf(kind, p, turn); reason = Crowded(kind, p, turn, ground); if (reason != null) return false; if (!Level(kind, p, turn, out _)) { reason = "The building beside it stands too high or too low"; return false; }
             if (!clear && InTheWay(kind, p, turn) > 0) { reason = "Resources are in the way"; return false; }
             foreach (var r in Relics) if (!r.Home && !r.Carrier && ground.Distance(r.transform.position) < 3) { reason = "A holy place is in the way"; return false; }
@@ -266,11 +266,12 @@ namespace HearthAndDominion
         }
         bool Settled(Player player, Vector3 p) { if (player.Home && SameLand(p, player.Home.Doorstep)) return true; foreach (var v in player.Villagers) if (v.Present && SameLand(v.transform.position, p)) return true; return false; }
 
+        /// <summary>Where a neighbour has levelled the ground at its edge it does not count: that says nothing about the slope, and Level looks after the step between the two. Its bank reaches further, so beside others the ground may be steeper.</summary>
         bool FlatEnough(Footprint foot, float radius, out string reason)
         {
-            float min = float.MaxValue, max = float.MinValue; reason = null; for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) { float h = Map.HeightAt(foot.World(x * foot.X, z * foot.Z)); min = Mathf.Min(min, h); max = Mathf.Max(max, h); }
-            if (min < 1f) { reason = "Too close to the sea"; return false; }
-            if (max - min > 2 + radius * .42f) { reason = "Too steep"; return false; }
+            float low = float.MaxValue, min = float.MaxValue, max = float.MinValue; reason = null; var beside = Beside(foot).ToList(); for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) { var p = foot.World(x * foot.X, z * foot.Z); float h = Map.HeightAt(p); low = Mathf.Min(low, h); if (beside.Exists(b => b.Foot.Distance(p) < 1)) continue; min = Mathf.Min(min, h); max = Mathf.Max(max, h); }
+            if (low < 1f) { reason = "Too close to the sea"; return false; }
+            if (max - min > 2 + (beside.Count > 0 ? Mathf.Max(8, radius) : radius) * .42f) { reason = "Too steep"; return false; }
             return true;
         }
 
