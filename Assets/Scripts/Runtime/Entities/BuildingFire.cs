@@ -61,7 +61,7 @@ namespace HearthAndDominion
             while (flames.Count < wanted) { int i = flames.Count; var f = Game.Assets.Spawn("RoofFire", Visual).transform; f.localPosition = FirePlace(i); f.localRotation = Quaternion.Euler(0, i * 77, 0); f.localScale = Vector3.zero; flames.Add((f, seenFire < 0 ? 1 : 0)); }
             if (seenFire == 0 && Burning && Shown) { var at = transform.TransformPoint(FirePlace(0)); Game.Effects.Burst(at, new Color(1, .62f, .16f), 12, 6); Game.Effects.Rise(at, new Color(1, .7f, .25f), 8); Sounds.At("ignite", at); } seenFire = Fire;
         }
-        Vector3 FirePlace(int i) { var places = ModelPoints.All[shape].Fire; var p = places[i % places.Length]; p.x *= model.localScale.x; p.y -= .25f; return p; }
+        Vector3 FirePlace(int i) { var places = ModelPoints.All[shape].Fire; var p = places[i % places.Length]; p.x *= model.localScale.x; p.y -= .25f; return model.localRotation * p; }
         /// <summary>Flames flicker, dark smoke rises and the walls turn black. A building that is only damaged smokes a little.</summary>
         void Flicker(float dt)
         {

@@ -11,7 +11,8 @@ namespace HearthAndDominion
     /// </summary>
     public sealed partial class NavGrid
     {
-        public const float Cell = 2.5f, SeaCell = 6; const float Shoulder = .55f, Shore = .45f, Steep = .95f; // half the width of a walker, and which ground is too wet or too steep to walk on
+        /// <summary>On land every cell is one of the squares that buildings stand on. So what looks closed is closed, and between two buildings one square apart there is always a way.</summary>
+        public const float Cell = Raster.Side, SeaCell = 6; internal const float Shore = .45f, Steep = .95f; const float Shoulder = .55f; // which ground is too wet or too steep to walk on, and half the width of a walker
         readonly IslandMap map; readonly Layer land, sea; readonly List<Footprint>[] near; bool labelled;
         readonly int[] trunkHead; readonly List<(Vector2 at, float radius, int next)> trunks = new(); readonly Stack<int> freeTrunks = new();
         /// <summary>For the debug display: how many ways were searched and how long it took.</summary>
@@ -28,12 +29,12 @@ namespace HearthAndDominion
         // ---------- one grid ----------
         sealed class Layer
         {
-            public readonly float Size; public readonly int N; public readonly bool[] Ground; public readonly byte[] Extra; public readonly int[] Region; public int Version; readonly List<Field> fields = new(); int clock;
+            public readonly float Size, Edge; public readonly int N; public readonly bool[] Ground; public readonly byte[] Extra; public readonly int[] Region; public int Version; readonly List<Field> fields = new(); int clock;
             /// <summary>What stands here, counted for each side, and how much of it are walls that this side could break. Null at sea.</summary>
             public readonly byte[][] Shut, Soft; public int Me = Nobody, Doors; public bool Breach; int Mode => (Doors == 0 && !Breach ? Nobody : Me) | (Breach ? 8 : 0);
-            public Layer(float size, bool built) { Size = size; N = Mathf.CeilToInt(IslandMap.Size / size); int n = N * N; Ground = new bool[n]; Extra = new byte[n]; Region = new int[n]; if (!built) return; Shut = new byte[Nobody + 1][]; Soft = new byte[Nobody + 1][]; for (int s = 0; s <= Nobody; s++) { Shut[s] = new byte[n]; Soft[s] = new byte[n]; } }
-            public int Index(Vector3 p) => Mathf.Clamp((int)((p.z + IslandMap.Half) / Size), 0, N - 1) * N + Mathf.Clamp((int)((p.x + IslandMap.Half) / Size), 0, N - 1);
-            public Vector3 Center(int i) => new((i % N + .5f) * Size - IslandMap.Half, 0, (i / N + .5f) * Size - IslandMap.Half);
+            public Layer(float size, bool built) { Size = size; Edge = built ? Mathf.Ceil(IslandMap.Half / size) * size : IslandMap.Half; N = Mathf.CeilToInt(2 * Edge / size - .01f); int n = N * N; Ground = new bool[n]; Extra = new byte[n]; Region = new int[n]; if (!built) return; Shut = new byte[Nobody + 1][]; Soft = new byte[Nobody + 1][]; for (int s = 0; s <= Nobody; s++) { Shut[s] = new byte[n]; Soft[s] = new byte[n]; } }
+            public int Index(Vector3 p) => Mathf.Clamp((int)((p.z + Edge) / Size), 0, N - 1) * N + Mathf.Clamp((int)((p.x + Edge) / Size), 0, N - 1);
+            public Vector3 Center(int i) => new((i % N + .5f) * Size - Edge, 0, (i / N + .5f) * Size - Edge);
             public bool Open(int i) => Ground[i] && !Closed(i);
             public bool Closed(int i) => Shut != null && Shut[Me][i] is > 0 and var n && !(Breach && n == Soft[Me][i]);
             public Field FieldFor(Vector3 goal, Footprint to)
@@ -121,8 +122,8 @@ namespace HearthAndDominion
         {
             land.Version++; if (f.Shuts != All) land.Doors += by; Each(land, f.Center, f.X + f.Z + Cell * 2, i => { var p = land.Center(i); if (f.Solid && f.Contains(p, Shoulder + .05f)) for (int s = 0; s <= Nobody; s++) if (f.Bars(s)) { land.Shut[s][i] = (byte)(land.Shut[s][i] + by); if (f.Side >= 0 && (friends[s] >> f.Side & 1) == 0) land.Soft[s][i] = (byte)(land.Soft[s][i] + by); } if (f.Distance(p) > Cell * .75f + 1.5f) return; if (by > 0) (near[i] ??= new List<Footprint>()).Add(f); else near[i]?.Remove(f); });
         }
-        /// <summary>Stone and gold are too big to walk through.</summary>
-        public void BlockRound(Vector3 at, float radius, bool on) { land.Version++; at.y = 0; Each(land, at, radius + Cell, i => { if ((land.Center(i) - at).sqrMagnitude < radius * radius) for (int s = 0; s <= Nobody; s++) land.Shut[s][i] = (byte)(land.Shut[s][i] + (on ? 1 : -1)); }); }
+        /// <summary>Stone and gold are too big to walk through. However they lie, the square below their middle is closed.</summary>
+        public void BlockRound(Vector3 at, float radius, bool on) { land.Version++; radius = Mathf.Max(radius, Raster.Slant / 2 + .01f); at.y = 0; Each(land, at, radius + Cell, i => { if ((land.Center(i) - at).sqrMagnitude < radius * radius) for (int s = 0; s <= Nobody; s++) land.Shut[s][i] = (byte)(land.Shut[s][i] + (on ? 1 : -1)); }); }
         /// <summary>People walk between the trees of a forest, but not through a trunk. Returns a handle to remove it again.</summary>
         public int AddTrunk(Vector3 at, float radius) { int c = land.Index(at), k; var t = (new Vector2(at.x, at.z), radius, trunkHead[c]); if (freeTrunks.Count > 0) trunks[k = freeTrunks.Pop()] = t; else { k = trunks.Count; trunks.Add(t); } trunkHead[c] = k + 1; return k; }
         public void RemoveTrunk(int handle)
@@ -147,7 +148,7 @@ namespace HearthAndDominion
         bool Within(Vector3 p, float margin = .1f, Footprint except = null) { var list = near[land.Index(p)]; if (list != null) foreach (var f in list) if (f != except && Bars(f) && f.Contains(p, margin)) return true; return false; }
 
         // ---------- passages ----------
-        readonly List<int> ring = new(); readonly HashSet<int> flood = new(); const int Around = 2600, Pocket = 12;
+        readonly List<int> ring = new(); readonly HashSet<int> flood = new(); const int Around = 2600, Pocket = 9;
         /// <summary>Would a building here close off a passage? People who can walk from one side to the other now must still be able to, without a very long way round.</summary>
         public bool Seals(Footprint f, int side = Nobody)
         {
@@ -241,7 +242,7 @@ namespace HearthAndDominion
         /// <summary>Is there a wall between two neighbouring places that has to be broken?</summary>
         bool Costs(Vector3 a, Vector3 b, List<Footprint> list) { foreach (var f in list) if (f.Bars(land.Me) && Breaks(f) && f.Crosses(a, b, 0)) return true; return false; }
 
-        /// <summary>So many closed corners in a row somebody can get out of. Behind a castle at the shore there may be several, one beside the other.</summary>
+        /// <summary>Out of a tiny closed corner of a few squares somebody can squeeze, so that nobody is stuck for ever where a building was just placed. So many of them in a row: behind a castle at the shore there may be several, one beside the other.</summary>
         const int Corners = 8;
         bool Find(Vector3 a, Vector3 b, Layer l, bool ship, List<Vector3> path, Footprint to, float margin)
         {
@@ -261,7 +262,7 @@ namespace HearthAndDominion
                 if (f.IsCut(s)) { int stop = f.Near; path.Clear(); if (stop == s) path.Add(l.Center(s)); else Find(a, l.Center(stop), l, ship, path, null, margin); Arrives = false; DeadEnds++; return true; }
                 var aim = to != null ? to.Center : b; bool wide = l == land && f.Heap.Count == 0 && detours < 2; if (f.Front >= 0 && l.Region[f.Front] != l.Region[s]) f.Front = -1; int seen = Wide + 1, near = wide && f.Front >= 0 ? s : Closest(l, s, aim, to, wide ? Wide : int.MaxValue, out seen);
                 if (wide && seen > Wide) { if (f.Front < 0) f.Front = Before(f, l, s, aim); if (f.Front >= 0) { detours++; bool ok = Find(a, l.Center(f.Front), l, ship, path, null, margin); detours--; Arrives = false; DeadEnds++; return ok; } near = Closest(l, s, aim, to, int.MaxValue, out seen); }
-                if (seen < 40 && attempt < Corners) { foreach (int i in visited) pocket.Add(i); int o = NearestCell(a, l, 60, l.Region[s], i => !pocket.Contains(i)); if (o >= 0) { s = o; Squeezes = true; continue; } }
+                if (seen <= Pocket && attempt < Corners) { foreach (int i in visited) pocket.Add(i); int o = NearestCell(a, l, 60, l.Region[s], i => !pocket.Contains(i)); if (o >= 0) { s = o; Squeezes = true; continue; } }
                 f.CutOff(visited); f.Near = near; Arrives = false; DeadEnds++;
                 cells.Clear(); for (int i = near; i != s; i = back[i]) cells.Add(l.Center(i)); cells.Add(l.Center(s)); cells.Add(a); cells.Reverse(); Straighten(l, ship, path, null, margin); return true;
             }

@@ -20,13 +20,13 @@ namespace HearthAndDominion
         public string HoverText { get; private set; }
         public Aim Aiming { get; private set; } Blessing aimed; GameObject aimRing; readonly Entity[][] groups = new Entity[9][]; float lastClick; Entity lastClicked;
 
-        Camera view; Vector2 pressedAt; bool pressed; GameObject ghost; Material good, bad, ring, allyRing, enemyRing, nodeRing; Vector3 ghostPoint; float ghostTurn; bool ghostValid; HearthSite ghostSite; bool shoreFound; Vector3 shore; Quaternion shoreTurn; Vector3 lastSearch = Vector3.one * 9999; int cleared; float nextSearch, hoverTimer, markerAge = 9;
+        Camera view; Vector2 pressedAt; bool pressed; GameObject ghost; Material good, bad, ring, allyRing, enemyRing, nodeRing; Vector3 ghostPoint; int spin = -1; bool flips, late; bool ghostValid; HearthSite ghostSite; bool shoreFound; Vector3 shore; Quaternion shoreTurn; Vector3 lastSearch = Vector3.one * 9999; int cleared; float hoverTimer, markerAge = 9;
         readonly List<(GameObject go, Transform target)> rings = new(); GameObject marker;
 
         void Start()
         {
-            view = Rig.GetComponent<Camera>(); Material Tint(Color c) { var m = new Material(Game.Assets.Overlay); m.SetColor("_Color", c); return m; }
-            good = Tint(new Color(.46f, .88f, .44f, .5f)); bad = Tint(new Color(.95f, .22f, .16f, .5f)); ring = Tint(new Color(.93f, .84f, .62f, .85f)); enemyRing = Tint(new Color(.92f, .24f, .16f, .85f)); allyRing = Tint(new Color(.50f, .80f, .56f, .85f)); wet = Tint(new Color(.16f, .58f, 1, .4f)); dry = Tint(new Color(1, .55f, .12f, .36f)); nodeRing = Tint(new Color(.66f, .84f, .86f, .8f));
+            view = Rig.GetComponent<Camera>(); Material Tint(Color c, Material of = null) { var m = new Material(of ? of : Game.Assets.Overlay); m.SetColor("_Color", c); return m; }
+            good = Tint(new Color(.42f, .92f, .40f, .78f), Game.Assets.Ghost); bad = Tint(new Color(1, .20f, .13f, .78f), Game.Assets.Ghost); ring = Tint(new Color(.93f, .84f, .62f, .85f)); enemyRing = Tint(new Color(.92f, .24f, .16f, .85f)); allyRing = Tint(new Color(.50f, .80f, .56f, .85f)); wet = Tint(new Color(.16f, .58f, 1, .4f)); dry = Tint(new Color(1, .55f, .12f, .36f)); nodeRing = Tint(new Color(.66f, .84f, .86f, .8f));
             marker = Disc("Order Marker", 1.2f, .45f, ring); marker.SetActive(false);
             Game.Noting += Note; if (Game.Running) Begin(); else Game.Started += Begin;
         }
@@ -91,46 +91,55 @@ namespace HearthAndDominion
         public void StartPlacing(BuildingKind kind)
         {
             StopPlacing(); StopAiming(); if (Game.WhyNot(Game.Human, kind) is { } why && kind != BuildingKind.Hearth) { Hud.Refuse(why + "."); return; } if (!Game.Human.Stock.Has(Balance.Buildings[kind].Cost)) { Hud.Refuse("Not enough resources."); return; }
-            Placing = kind; spots.Clear(); lineFrom = null; ghost = Game.Assets.Spawn(Building.ModelOf(kind, Game.Human.Civ, Game.Human.Age), transform); lastSearch = Vector3.one * 9999; Paint(false);
+            Placing = kind; spots.Clear(); lineFrom = null; spin = -1; flips = late = false; lastSearch = Vector3.one * 9999; if (Balance.Buildings[kind].Part == WallPart.Piece) return; ghost = Game.Assets.Spawn(Building.ModelOf(kind, Game.Human.Civ, Game.Human.Age), transform); Paint(false);
             foreach (var r in ghost.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        public void StopPlacing() { Placing = null; PlacementHint = null; if (ghost) Destroy(ghost); foreach (var g in fence) Destroy(g.go); fence.Clear(); lineFrom = null; }
+        public void StopPlacing() { Placing = null; PlacementHint = null; if (ghost) Destroy(ghost); foreach (var g in fence) Destroy(g.go); fence.Clear(); foreach (var g in spare.Values) foreach (var (go, _) in g) Destroy(go); spare.Clear(); spots.Clear(); lineFrom = null; }
+        /// <summary>Did somebody ask for another direction?</summary>
+        static bool Turns => Keyboard.current.rKey.wasPressedThisFrame;
 
         // ---------- lines of walls ----------
-        readonly List<(GameObject go, Renderer[] parts)> fence = new(); List<WallSpot> spots = new(); Vector3? lineFrom; Vector2 lineAt; Vector3 lineTo; float nextLine; int payable;
-        /// <summary>Press where the wall begins and let go where it ends, or click both places.</summary>
+        readonly List<(GameObject go, Renderer[] parts, string look)> fence = new(); readonly Dictionary<string, Stack<(GameObject go, Renderer[] parts)>> spare = new(); List<WallSpot> spots = new(); Vector3? lineFrom; Vector2 lineAt; Vector2Int lineTo; float nextLine; int payable;
+        /// <summary>The pieces of the wall that is being drawn right now.</summary>
+        public IReadOnlyList<WallSpot> Line => spots;
+        /// <summary>Press where the wall begins and let go where it ends, or click both places. It goes straight or at 45 degrees, and when it needs both, R chooses what comes first.</summary>
         void UpdateWall(bool hit, Vector3 p, Vector2 mouse, Mouse m, bool later)
         {
-            var kind = Placing.Value; var me = Game.Human; if (m.rightButton.wasPressedThisFrame) { if (lineFrom != null) lineFrom = null; else { StopPlacing(); return; } } if (!hit) return;
-            bool begins = m.leftButton.wasPressedThisFrame && lineFrom == null, ends = lineFrom != null && (m.leftButton.wasPressedThisFrame || m.leftButton.wasReleasedThisFrame && (mouse - lineAt).magnitude > 24); if (begins) { Game.NearJoint(me, p, 3.6f, out var start); lineFrom = start; lineAt = mouse; }
-            var from = lineFrom ?? p; if (lineFrom == null) { if (Game.NearJoint(me, p, 3.6f, out var j)) from = p = j; else { from = p - view.transform.right * 3; p += view.transform.right * 3; } }
-            if (Game.Flat(p, lineTo) > .4f || Time.unscaledTime > nextLine || begins || ends) { lineTo = p; nextLine = Time.unscaledTime + .25f; spots = Game.WallLine(me, kind, from, p); ShowFence(kind); }
+            var kind = Placing.Value; var me = Game.Human; if (m.rightButton.wasPressedThisFrame) { if (lineFrom != null) lineFrom = null; else { StopPlacing(); return; } } bool turned = Turns; if (turned) late = !late; if (!hit) return;
+            bool begins = m.leftButton.wasPressedThisFrame && lineFrom == null, ends = lineFrom != null && (m.leftButton.wasPressedThisFrame || m.leftButton.wasReleasedThisFrame && (mouse - lineAt).magnitude > 24); if (begins) { lineFrom = Raster.Middle(Raster.At(p)); lineAt = mouse; }
+            var from = lineFrom ?? p; ghostPoint = p; p = Game.Aimed(me, from, p); if (Raster.At(p) != lineTo || Time.unscaledTime > nextLine || begins || ends || turned) { lineTo = Raster.At(p); nextLine = Time.unscaledTime + .25f; spots = Game.WallLine(me, kind, from, p, late); ShowFence(kind); }
             var cost = Balance.Buildings[kind].Cost; int wanted = spots.Count(s => !s.Stands), good = spots.Count(s => !s.Stands && s.Problem == null); string problem = spots.FirstOrDefault(s => s.Problem != null).Problem; var sum = cost * good; string price = string.Join(", ", new[] { (sum.Wood, "wood"), (sum.Stone, "stone"), (sum.Gold, "gold") }.Where(x => x.Item1 > 0).Select(x => $"{x.Item1:0} {x.Item2}"));
-            PlacementHint = lineFrom == null ? "Press where the wall begins and drag to where it ends. Right click when you are done" : wanted == 0 ? "A wall stands here already" : good == 0 ? problem : payable < good ? $"{good} pieces, {price}. You can pay for {payable}" : $"{good} {(good == 1 ? "piece" : "pieces")}, {price}{(problem != null ? $". Red: {problem.ToLowerInvariant()}" : "")}{Uncovered(p)}";
+            PlacementHint = lineFrom == null ? "Press where the wall begins and drag to where it ends. Right click when you are done" : wanted == 0 ? "A wall stands here already" : good == 0 ? problem : payable < good ? $"{good} pieces, {price}. You can pay for {payable}" : $"{good} {(good == 1 ? "piece" : "pieces")}, {price}{(Bends() ? ". R to bend it the other way" : "")}{(problem != null ? $". Red: {problem.ToLowerInvariant()}" : "")}{Uncovered(p)}";
             if (!ends) return; if (good == 0 || payable == 0) { Hud.Refuse((payable == 0 && good > 0 ? "Not enough resources" : PlacementHint) + "."); lineFrom = null; return; }
-            var builders = Builders(p, 1 + good / 5); if (Game.Orders.Wall(kind, from, p, builders, later)) { Sounds.Here("place"); Sounds.Told(builders, "build"); if (!gateHint && me.Buildings.Count(b => b.Info.Part == WallPart.Piece) > 8 && !me.Buildings.Any(b => b.Info.Part == WallPart.Gate)) { gateHint = true; Hud.Toast("Remember a gate. Place it on the wall, and it opens for your people."); } } lineFrom = null; nextLine = 0; if (!me.Stock.Has(cost)) StopPlacing();
+            var builders = Builders(p, 1 + good / 10); if (Game.Orders.Wall(kind, from, p, late, builders, later)) { Sounds.Here("place"); Sounds.Told(builders, "build"); if (!gateHint && me.Buildings.Count(b => b.Info.Part == WallPart.Piece) > 16 && !me.Buildings.Any(b => b.Info.Part == WallPart.Gate)) { gateHint = true; Hud.Toast("Remember a gate. Place it on the wall, and it opens for your people."); } } lineFrom = null; nextLine = 0; if (!me.Stock.Has(cost)) StopPlacing();
         }
+        bool Bends() { for (int i = 2; i < spots.Count; i++) if (spots[i].Square - spots[i - 1].Square != spots[1].Square - spots[0].Square) return true; return false; }
         bool gateHint;
         void ShowFence(BuildingKind kind)
         {
-            var cost = Balance.Buildings[kind].Cost; payable = 999; foreach (var r in Balance.Resources) if (cost[r] > 0) payable = Mathf.Min(payable, Mathf.FloorToInt(Game.Human.Stock[r] / cost[r])); if (ghost.activeSelf) ghost.SetActive(false); float wide = Balance.Buildings[kind].Foot.x * 2; int left = payable;
-            while (fence.Count < spots.Count) { var g = Game.Assets.Spawn(Building.ModelOf(kind, Game.Human.Civ, Game.Human.Age), transform); var parts = g.GetComponentsInChildren<Renderer>(); foreach (var r in parts) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; fence.Add((g, parts)); }
-            for (int i = 0; i < fence.Count; i++) { bool on = i < spots.Count && !spots[i].Stands; fence[i].go.SetActive(on); if (!on) continue; var s = spots[i]; bool fine = s.Problem == null && left-- > 0; fence[i].go.transform.SetPositionAndRotation(s.At, s.Turn); fence[i].go.transform.localScale = new Vector3(s.Length / wide, 1, 1); foreach (var r in fence[i].parts) r.sharedMaterials = Enumerable.Repeat(fine ? good : bad, r.sharedMaterials.Length).ToArray(); }
+            var me = Game.Human; var cost = Balance.Buildings[kind].Cost; payable = 999; foreach (var r in Balance.Resources) if (cost[r] > 0) payable = Mathf.Min(payable, Mathf.FloorToInt(me.Stock[r] / cost[r])); int left = payable; string name = Building.ModelOf(kind, me.Civ, me.Age);
+            foreach (var (go, parts, look) in fence) { if (!spare.TryGetValue(look, out var kept)) spare[look] = kept = new(); kept.Push((go, parts)); } fence.Clear(); foreach (var s in spots)
+            {
+                if (s.Stands) continue; string look = name + Building.Look(kind, s.Links, s.Square); if (!spare.TryGetValue(look, out var kept) || kept.Count == 0) { var g = Game.Assets.Spawn(look, transform); var all = g.GetComponentsInChildren<Renderer>(); foreach (var r in all) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; if (kept == null) spare[look] = kept = new(); kept.Push((g, all)); }
+                var (go, parts) = kept.Pop(); fence.Add((go, parts, look)); if (!go.activeSelf) go.SetActive(true); Building.Stand(s.Links, s.At, me.Home, out _, out int facing); go.transform.SetPositionAndRotation(s.At, Raster.Turn(facing)); bool fine = s.Problem == null && left-- > 0; foreach (var r in parts) r.sharedMaterials = Enumerable.Repeat(fine ? good : bad, r.sharedMaterials.Length).ToArray();
+            }
+            foreach (var kept in spare.Values) foreach (var (go, _) in kept) if (go.activeSelf) go.SetActive(false);
         }
         /// <summary>Those who are selected, or the ones closest by who have the least to do.</summary>
         List<Villager> Builders(Vector3 near, int count) { var men = SelectedVillagers.Where(v => !v.IsHunter).ToList(); return men.Count > 0 ? men : Game.Human.Villagers.Where(v => v.Present && !v.IsHunter).OrderBy(v => v.IsIdle ? 0 : 1 + v.Errands.Count).ThenBy(v => Game.Flat(v.transform.position, near)).Take(count).ToList(); }
 
-        /// <summary>Gates jump onto a straight wall, towers to where two pieces meet.</summary>
+        /// <summary>Gates become a part of the wall below the mouse, whether it is straight or at 45 degrees. Towers stand in its line.</summary>
         void UpdateGate(Vector3 point)
         {
-            if (Keyboard.current.rKey.wasPressedThisFrame) ghostTurn += 45; var me = Game.Human; var kind = Placing.Value; var info = Balance.Buildings[kind]; ghostPoint = Game.Map.OnGround(point); var away = me.Home ? ghostPoint - me.Home.transform.position : Vector3.forward; away.y = 0; var turn = Quaternion.LookRotation(away.sqrMagnitude > 1 ? away : Vector3.forward) * Quaternion.Euler(0, ghostTurn, 0);
-            bool snapped = Game.SnapToWall(me, kind, ref ghostPoint, ref turn, out float length), valid = Game.CanPlaceWall(me, kind, ghostPoint, turn, length, out var reason); float wide = info.Foot.x * 2; ghostPoint.y = Game.WallLevel(kind, ghostPoint, turn, length > 0 ? length : wide); ghost.transform.SetPositionAndRotation(ghostPoint, turn); ghost.transform.localScale = new Vector3(length > 0 ? length / wide : 1, 1, 1);
-            if (valid != ghostValid) Paint(valid); PlacementHint = !valid ? reason : (info.Part == WallPart.Gate ? snapped ? "Click to put the gate into this wall" : "Click to build. On a straight wall it takes the place of two pieces. R to rotate" : snapped ? "Click to build the tower on this wall" : "Click to build. It can also stand where two pieces of a wall meet. R to rotate") + Uncovered(ghostPoint);
+            var me = Game.Human; var kind = Placing.Value; bool gate = Balance.Buildings[kind].Part == WallPart.Gate; ghostPoint = Game.Map.OnGround(point); var away = me.Home ? ghostPoint - me.Home.transform.position : Vector3.forward; away.y = 0; var turn = spin >= 0 ? Raster.Turn(spin) : Raster.Turn(Raster.Quarter(Quaternion.LookRotation(away.sqrMagnitude > 1 ? away : Vector3.forward)) * 2);
+            if (Turns) { flips = !flips; if (!snapped) { spin = Raster.Eighth(turn) + (gate ? 1 : 2) & 7; turn = Raster.Turn(spin); } } snapped = Game.SnapToWall(me, kind, ref ghostPoint, ref turn, flips); bool valid = Game.CanPlaceWall(me, kind, ghostPoint, turn, out var reason); ghostPoint.y = Game.WallLevel(kind, ghostPoint, turn); ghost.transform.SetPositionAndRotation(ghostPoint, turn); ghost.transform.localScale = new Vector3(gate && Raster.Leans(turn) ? Balance.GateCorners * Raster.Slant / (Balance.GateSquares * Raster.Side) : 1, 1, 1);
+            if (valid != ghostValid) Paint(valid); PlacementHint = !valid ? reason : (gate ? snapped ? "Click to put the gate into this wall. R to turn it around" : "Click to build. On a wall it becomes a part of it. R to rotate" : snapped ? "Click to build the tower into this wall" : "Click to build. It can also stand in the line of a wall") + Uncovered(ghostPoint);
         }
+        bool snapped;
         void PlaceShoreGhost(Vector3 point)
         {
-            if ((point - lastSearch).sqrMagnitude > 1) { lastSearch = point; shoreFound = Game.Map.FindShoreSite(point, 18, out shore, out shoreTurn); }
-            ghostPoint = shoreFound ? shore : Game.Map.OnGround(point); ghost.transform.SetPositionAndRotation(new Vector3(ghostPoint.x, 1.6f, ghostPoint.z), shoreFound ? shoreTurn : Quaternion.identity); string reason = "Must stand right at the shore"; bool valid = shoreFound && Game.CanPlace(Game.Human, Placing.Value, ghostPoint, out reason);
+            var kind = Placing.Value; var me = Game.Human; if ((point - lastSearch).sqrMagnitude > 1) { lastSearch = point; shoreFound = Game.Map.FindShoreSite(kind, point, 18, out shore, out shoreTurn, (p, q) => Game.CanPlace(me, kind, p, q, out _)) || Game.Map.FindShoreSite(kind, point, 18, out shore, out shoreTurn); }
+            ghostPoint = shoreFound ? shore : Game.Map.OnGround(point); if (!shoreFound) Game.Fit(kind, ref ghostPoint, ref shoreTurn); ghost.transform.SetPositionAndRotation(new Vector3(ghostPoint.x, 1.6f, ghostPoint.z), shoreFound ? shoreTurn : Quaternion.identity); string reason = "Must stand right at the shore"; bool valid = shoreFound && Game.CanPlace(me, kind, ghostPoint, shoreTurn, out reason);
             if (valid != ghostValid) Paint(valid); PlacementHint = valid ? "Click to build at this shore" + Uncovered(ghostPoint) : reason;
         }
         void Paint(bool valid) { ghostValid = valid; foreach (var r in ghost.GetComponentsInChildren<Renderer>()) r.sharedMaterials = r.sharedMaterials.Select(_ => valid ? good : bad).ToArray(); }
@@ -140,7 +149,7 @@ namespace HearthAndDominion
             if (!hasPoint) return;
             if (Placing == BuildingKind.Hearth)
             {
-                if ((point - lastSearch).sqrMagnitude > 4)
+                if ((point - lastSearch).sqrMagnitude > 2)
                 {
                     lastSearch = point; bool found = Game.Map.FindHearthSite(point, 26, out ghostSite) && Game.Fog.IsExplored(ghostSite.Position); bool near = found && Game.IsHearthNear(ghostSite.Position);
                     if (found) ghost.transform.SetPositionAndRotation(ghostSite.Position, ghostSite.Rotation); else ghost.transform.SetPositionAndRotation(new Vector3(point.x, Mathf.Max(1, point.y), point.z), Quaternion.LookRotation(Vector3.back));
@@ -149,18 +158,10 @@ namespace HearthAndDominion
                 return;
             }
             if (Balance.AtShore(Placing.Value)) { PlaceShoreGhost(point); return; } if (Balance.Buildings[Placing.Value].Part != WallPart.None) { UpdateGate(point); return; }
-            if (Keyboard.current.rKey.wasPressedThisFrame) ghostTurn += 45;
-            cleared = 0; var kind = Placing.Value; ghostPoint = Game.Map.OnGround(point); bool valid = Game.CanPlace(Game.Human, kind, ghostPoint, Turn(ghostPoint), out var reason);
-            if (!valid && Game.WhyNot(Game.Human, kind) == null && Game.Human.Stock.Has(Balance.Buildings[kind].Cost)) // slide to the closest free place, a landmark further than a hut
-            {
-                if ((point - lastSearch).sqrMagnitude > .3f || Time.unscaledTime > nextSearch) { lastSearch = point; nextSearch = Time.unscaledTime + .3f; shoreFound = Slide(point, Balance.Buildings[kind].Landmark ? 16 : 5); }
-                if (shoreFound && Game.CanPlace(Game.Human, kind, shore, Turn(shore), out _)) { valid = true; ghostPoint = shore; }
-                else if (Balance.Buildings[kind].Landmark && Game.CanPlace(Game.Human, kind, ghostPoint, Turn(ghostPoint), out _, true)) { valid = true; cleared = Game.InTheWay(kind, ghostPoint, Turn(ghostPoint)); }
-            }
-            ghost.transform.SetPositionAndRotation(new Vector3(ghostPoint.x, Mathf.Max(1.6f, ghostPoint.y), ghostPoint.z), Turn(ghostPoint));
-            Quaternion Turn(Vector3 p) { var home = Game.Human.Home ? Game.Human.Home.transform.position - p : Vector3.back; home.y = 0; return Quaternion.LookRotation(home.sqrMagnitude > 1 ? home : Vector3.back) * Quaternion.Euler(0, ghostTurn, 0); }
-            bool Slide(Vector3 from, float far) { for (float r = 1.5f; r <= far; r += r < 6 ? 1.5f : 2.5f) for (int i = 0; i < 12; i++) { shore = Game.Map.OnGround(from + Quaternion.Euler(0, i * 30 + r * 10, 0) * Vector3.forward * r); if (Game.CanPlace(Game.Human, kind, shore, Turn(shore), out _)) return true; } return false; }
-            if (valid != ghostValid) Paint(valid); PlacementHint = valid ? cleared > 0 ? $"Click to build. {(cleared == 1 ? "One bush or deposit is" : cleared + " bushes or deposits are")} lost here" : "Click to build, R to rotate, Shift to add it to the queue and place more" + (kind == BuildingKind.Well ? "." + Hud.WaterHere(Game.Map.WellAt(ghostPoint)) : Uncovered(ghostPoint)) : reason;
+            var kind = Placing.Value; var me = Game.Human; cleared = 0; ghostPoint = Game.Map.OnGround(point); var home = me.Home ? me.Home.transform.position - ghostPoint : Vector3.back; home.y = 0; var turn = Raster.Turn(spin >= 0 ? spin : Raster.Quarter(Quaternion.LookRotation(home.sqrMagnitude > 1 ? home : Vector3.back)) * 2); if (Turns) { spin = Raster.Eighth(turn) + 2 & 7; turn = Raster.Turn(spin); }
+            Game.Fit(kind, ref ghostPoint, ref turn); ghostPoint = Game.Map.OnGround(ghostPoint); bool valid = Game.CanPlace(me, kind, ghostPoint, turn, out var reason); if (!valid && Balance.Buildings[kind].Landmark && Game.CanPlace(me, kind, ghostPoint, turn, out _, true)) { valid = true; cleared = Game.InTheWay(kind, ghostPoint, turn); }
+            Game.Level(kind, ghostPoint, turn, out float level); ghost.transform.SetPositionAndRotation(new Vector3(ghostPoint.x, level, ghostPoint.z), turn);
+            if (valid != ghostValid) Paint(valid); PlacementHint = valid ? cleared > 0 ? $"Click to build. {(cleared == 1 ? "One bush or deposit is" : cleared + " bushes or deposits are")} lost here" : Game.Map.Nav.Seals(Game.FootOf(kind, ghostPoint, turn)) ? "Click to build. It closes the way through here, like a wall" : "Click to build, R to rotate, Shift to add it to the queue and place more" + (kind == BuildingKind.Well ? "." + Hud.WaterHere(Game.Map.WellAt(ghostPoint)) : Uncovered(ghostPoint)) : reason;
         }
 
         void ConfirmPlacement(bool several)

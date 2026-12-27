@@ -18,7 +18,7 @@ namespace HearthAndDominion
 
         public void Setup(IslandMap map, GameAssets assets)
         {
-            var nav = map.Nav; shore = new Texture2D(nav.Cells, nav.Cells, TextureFormat.RFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Metres To The Shore" }; shore.SetPixelData(nav.Offshore, 0); shore.Apply(false, true); Shader.SetGlobalTexture(ShoreId, shore);
+            var nav = map.Nav; shore = new Texture2D(nav.Cells, nav.Cells, TextureFormat.RFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Metres To The Shore" }; shore.SetPixelData(nav.Offshore, 0); shore.Apply(false, true); Shader.SetGlobalTexture(ShoreId, shore); Shader.SetGlobalFloat("_HDShoreSpan", 1 / (nav.Cells * NavGrid.Cell));
             falling = assets.Flakes; snow = new Material(assets.Paint) { name = "HD_Snow", hideFlags = HideFlags.DontSave }; snow.SetFloat("_Cap", 1); snow.SetFloat("_Smoothness", .16f); sun = RenderSettings.sun; if (sun) { var a = sun.transform.eulerAngles; turn = a.y; summer = new Daylight(sun.color, sun.intensity, a.x, sun.shadowStrength, RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor); } Show(default);
         }
         void OnDestroy() { Show(default); if (shore) Destroy(shore); if (flakes) Destroy(flakes); if (snow) Destroy(snow); }

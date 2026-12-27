@@ -65,7 +65,7 @@ namespace HearthAndDominion
         /// <summary>All land grows into the sea at the same speed. Whenever two big islands meet, half of the width of a strait is known.</summary>
         float Straits()
         {
-            const int far = 200, big = 3000; int n = land.N; var root = new int[n * n]; var size = new int[n * n]; var from = new int[far + 2]; var order = new int[n * n]; var meet = new List<float>(); int Root(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
+            const int far = 200, big = 2100; int n = land.N; var root = new int[n * n]; var size = new int[n * n]; var from = new int[far + 2]; var order = new int[n * n]; var meet = new List<float>(); int Root(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
             int Step(int i) => offshore[i] <= 0 ? 0 : 1 + (int)offshore[i]; foreach (float d in offshore) if (d < far) from[(d <= 0 ? 0 : 1 + (int)d) + 1]++; for (int k = 1; k < from.Length; k++) from[k] += from[k - 1]; int known = from[^1]; for (int i = 0; i < order.Length; i++) { root[i] = -1; if (offshore[i] < far) order[from[Step(i)]++] = i; }
             for (int k = 0; k < known; k++)
             {

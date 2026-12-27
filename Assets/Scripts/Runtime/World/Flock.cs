@@ -8,11 +8,11 @@ namespace HearthAndDominion
         sealed class Sheep { public Transform Body, Up, Down; public Rect Yard; public Vector3 To; public float Wait, Hop; }
         Sheep[] sheep;
         /// <summary>Where the sheep stands that is being shorn. Fits ShopPlaces.</summary>
-        public static readonly Vector3 Shorn = new(3.4f, 0, 4.1f);
+        public static readonly Vector3 Shorn = new(3.4f, 0, 3.75f);
 
         public static void Graze(Transform yard, GameAssets assets)
         {
-            var f = new GameObject("Flock").AddComponent<Flock>(); f.transform.SetParent(yard, false); f.sheep = new[] { f.Add(assets, Shorn, 90, default), f.Add(assets, new(4.3f, 0, 1.6f), 200, new(3.7f, .7f, 1.3f, 1.7f)) };
+            var f = new GameObject("Flock").AddComponent<Flock>(); f.transform.SetParent(yard, false); f.sheep = new[] { f.Add(assets, Shorn, 90, default), f.Add(assets, new(4.3f, 0, 1.4f), 200, new(3.7f, .7f, 1.3f, 1.4f)) };
         }
         Sheep Add(GameAssets assets, Vector3 at, float turn, Rect room)
         {

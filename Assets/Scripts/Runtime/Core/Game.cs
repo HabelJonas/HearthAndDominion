@@ -238,23 +238,23 @@ namespace HearthAndDominion
         /// <summary>With clear, resources in the way do not matter: they are lost when the building is placed.</summary>
         public bool CanPlace(Player player, BuildingKind kind, Vector3 p, Quaternion turn, out string reason, bool clear = false)
         {
-            var info = Balance.Buildings[kind]; if (info.Part != WallPart.None) return CanPlaceWall(player, kind, p, turn, 0, out reason, clear); reason = WhyNot(player, kind); if (reason != null) return false;
+            var info = Balance.Buildings[kind]; if (info.Part != WallPart.None) { Fit(kind, ref p, ref turn); return CanPlaceWall(player, kind, p, turn, out reason, clear); } reason = WhyNot(player, kind); if (reason != null) return false;
             if (!player.Stock.Has(info.Cost)) reason = "Not enough resources";
             else if (!Knows(player, p)) reason = "Unexplored";
             else if (!Settled(player, p)) reason = "Bring villagers to this island first";
             if (reason != null) return false;
-            if (Map.OnBridge(p, Mathf.Max(info.Foot.x, info.Foot.y))) { reason = "The land bridge must stay free"; return false; }
-            if (Balance.AtShore(kind)) { if (!Map.TryShoreSite(p, out var sea)) { reason = "Must stand right at the shore"; return false; } if (kind == BuildingKind.Dock && !(Map.Nav.Nearest(p + sea * Vector3.forward * 30, true, 30, out var w) && Map.Nav.SameRegion(w, Map.Starts[player.Index]))) { reason = Map.Nav.Frozen ? "The sea is frozen here" : "Ships cannot reach this shore"; return false; } }
-            else if (!FlatEnough(p, Mathf.Max(info.Foot.x, info.Foot.y) + .8f, out reason)) return false;
-            var ground = new Footprint(p, turn, info, true); foreach (var o in Players) foreach (var b in o.Buildings) if ((b.IsWall ? ground.Overlaps(b.Foot, .7f) : Flat(b.transform.position, p) < b.Info.Radius + info.Radius + 1.5f) || (b.Kind == BuildingKind.Hearth && Flat(b.transform.position + b.transform.forward * 24, p) < 11 + info.Radius)) { reason = "Too close to another building"; return false; }
+            Fit(kind, ref p, ref turn); float wide = Mathf.Max(info.Plot.x, info.Plot.y) * Raster.Side / 2; if (Map.OnBridge(p, wide)) { reason = "The land bridge must stay free"; return false; }
+            if (Balance.AtShore(kind)) { if (!Map.TryShoreSite(kind, p, out _, out _, Raster.Quarter(turn))) { reason = "Must stand right at the shore"; return false; } if (kind == BuildingKind.Dock && !(Map.Nav.Nearest(p + turn * Vector3.forward * 30, true, 30, out var w) && Map.Nav.SameRegion(w, Map.Starts[player.Index]))) { reason = Map.Nav.Frozen ? "The sea is frozen here" : "Ships cannot reach this shore"; return false; } }
+            else if (!FlatEnough(FootOf(kind, p, turn), Wedged(FootOf(kind, p, turn)) ? Mathf.Max(8, wide) : wide, out reason)) return false;
+            var ground = FootOf(kind, p, turn); reason = Crowded(kind, p, turn, ground); if (reason != null) return false; if (!Level(kind, p, turn, out _)) { reason = "The building beside it stands too high or too low"; return false; }
             if (!clear && InTheWay(kind, p, turn) > 0) { reason = "Resources are in the way"; return false; }
-            foreach (var r in Relics) if (!r.Home && !r.Carrier && Flat(r.transform.position, p) < info.Radius + 3) { reason = "A holy place is in the way"; return false; }
-            if (Map.Nav.Seals(ground)) { reason = "This would block the only way through"; return false; }
+            foreach (var r in Relics) if (!r.Home && !r.Carrier && ground.Distance(r.transform.position) < 3) { reason = "A holy place is in the way"; return false; }
+            if (Computers.Exists(c => c.Me == player) && Map.Nav.Seals(ground)) { reason = "This would block the only way through"; return false; }
             return true;
         }
 
         /// <summary>How many bushes and deposits stand where this building would be.</summary>
-        public int InTheWay(BuildingKind kind, Vector3 p, Quaternion turn) { var info = Balance.Buildings[kind]; var foot = new Footprint(p, turn, info, true); int count = 0; foreach (var n in Nodes) if (n.Kind != ResourceKind.Wood && !n.IsCarcass && !n.Owner && Flat(n.Position, p) < info.Radius + 6 && foot.Distance(n.Position) < n.Radius + 1.4f) count++; return count; }
+        public int InTheWay(BuildingKind kind, Vector3 p, Quaternion turn) { var info = Balance.Buildings[kind]; Fit(kind, ref p, ref turn); var foot = FootOf(kind, p, turn); int count = 0; foreach (var n in Nodes) if (n.Kind != ResourceKind.Wood && !n.IsCarcass && !n.Owner && foot.Distance(n.Position) < n.Radius + .6f) count++; return count; }
 
         /// <summary>Rules that do not depend on the place. Null when the building is allowed.</summary>
         public string WhyNot(Player player, BuildingKind kind)
@@ -266,13 +266,9 @@ namespace HearthAndDominion
         }
         bool Settled(Player player, Vector3 p) { if (player.Home && SameLand(p, player.Home.Doorstep)) return true; foreach (var v in player.Villagers) if (v.Present && SameLand(v.transform.position, p)) return true; return false; }
 
-        bool FlatEnough(Vector3 p, float radius, out string reason)
+        bool FlatEnough(Footprint foot, float radius, out string reason)
         {
-            float min = float.MaxValue, max = float.MinValue; reason = null;
-            for (int i = 0; i < 9; i++)
-            {
-                float a = i * Mathf.PI / 4; var q = i == 8 ? p : p + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * radius; float h = Map.HeightAt(q); min = Mathf.Min(min, h); max = Mathf.Max(max, h);
-            }
+            float min = float.MaxValue, max = float.MinValue; reason = null; for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) { float h = Map.HeightAt(foot.World(x * foot.X, z * foot.Z)); min = Mathf.Min(min, h); max = Mathf.Max(max, h); }
             if (min < 1f) { reason = "Too close to the sea"; return false; }
             if (max - min > 2 + radius * .42f) { reason = "Too steep"; return false; }
             return true;
@@ -280,22 +276,23 @@ namespace HearthAndDominion
 
         public Building PlaceBuilding(Player player, BuildingKind kind, Vector3 p, Quaternion rotation, bool clear = false)
         {
-            if (kind == BuildingKind.Hearth || !CanPlace(player, kind, p, rotation, out _, clear) || !player.Stock.Pay(Balance.Buildings[kind].Cost)) return null;
-            if (Balance.Buildings[kind].Part != WallPart.None) return RaiseWall(player, kind, p, rotation, 0); var b = Construct(player, kind, p, rotation, Balance.AtShore(kind) ? 1.6f : Mathf.Max(1.6f, Map.HeightAt(p))); if (b.Info.Landmark) Spread(player, $" has started to build the {b.Title}."); return b;
+            if (kind == BuildingKind.Hearth || !Placeable(player, kind, ref p, ref rotation, clear) || !player.Stock.Pay(Balance.Buildings[kind].Cost)) return null;
+            if (Balance.Buildings[kind].Part != WallPart.None) return RaiseWall(player, kind, p, rotation); Level(kind, p, rotation, out float level); var b = Construct(player, kind, p, rotation, level); if (b.Info.Landmark) Spread(player, $" has started to build the {b.Title}."); return b;
         }
+
+        /// <summary>Puts it on its squares, and asks whether it can stand there.</summary>
+        bool Placeable(Player player, BuildingKind kind, ref Vector3 p, ref Quaternion turn, bool clear) { Fit(kind, ref p, ref turn); return CanPlace(player, kind, p, turn, out _, clear); }
 
         Building Construct(Player player, BuildingKind kind, Vector3 p, Quaternion rotation, float level)
         {
-            var info = Balance.Buildings[kind]; bool hearth = kind == BuildingKind.Hearth; float pad = hearth ? 15 : kind == BuildingKind.FisherHut ? 3.6f : kind == BuildingKind.Dock ? 5.5f : Mathf.Max(info.Foot.x, info.Foot.y) + 1.6f, room = hearth ? 18 : info.Radius + 1.5f; p.y = level; var foot = new Footprint(p, rotation, info, true);
-            for (int i = Nodes.Count - 1; i >= 0; i--) if (Nodes[i] is { } n && !n.Owner && (Flat(n.Position, p) < room && (hearth || n.Kind == ResourceKind.Wood || n.IsCarcass) || !Balance.AtShore(kind) && foot.Distance(n.Position) < n.Radius + 1.4f)) n.Remove();
-            ClearScenery(d => Flat(d.Position, p) < room + 1 + d.Room);
-            Map.Flatten(p, pad, level); World.Rebuild(p, pad * 1.5f); World.Paths.Yard(p, hearth ? 13 : info.Radius * .95f);
-            foreach (var n in Nodes) if (!n.Owner && Flat(n.Position, p) < pad * 1.6f) n.Settle();
+            var info = Balance.Buildings[kind]; bool hearth = kind == BuildingKind.Hearth, shore = Balance.AtShore(kind); p.y = level; var foot = FootOf(kind, p, rotation);
+            for (int i = Nodes.Count - 1; i >= 0; i--) if (Nodes[i] is { } n && !n.Owner && foot.Distance(n.Position) is var d && (d < (hearth ? 6 : 1.9f) && (hearth || n.Kind == ResourceKind.Wood || n.IsCarcass) || !shore && d < n.Radius + .6f)) n.Remove();
+            ClearScenery(x => foot.Distance(x.Position) < (hearth ? 6 : 1.6f) + x.Room); Grade(kind, p, rotation, level);
             var b = Spawn<Building>(info.Name, player, p); b.transform.rotation = rotation; b.Setup(kind); b.Block(true); MakeRoom(b); Echo?.Born(b, level); return b;
         }
 
         /// <summary>Nobody gets walled in.</summary>
-        void MakeRoom(Building b) { if (b.Foot.Solid) foreach (var side in Sides) foreach (var e in side.Entities) if (e is Unit { Present: true, OnTop: false } u && u is not Ship && b.Foot.Contains(u.transform.position, .4f)) u.transform.position = Map.OnGround(b.Foot.Edge(u.transform.position, .6f)); }
+        internal void MakeRoom(Building b) { if (b.Foot.Solid) foreach (var side in Sides) foreach (var e in side.Entities) if (e is Unit { Present: true, OnTop: false } u && u is not Ship && b.House.Contains(u.transform.position, .4f)) u.transform.position = Map.OnGround(b.House.Edge(u.transform.position, .6f)); }
 
         public void RemoveBuilding(Building b) { b.Block(false); decks.RemoveAll(d => d.Owner == b); if (b.Owner.Hearth == b) b.Owner.Hearth = null; }
 

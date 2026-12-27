@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace HearthAndDominion
@@ -36,6 +37,9 @@ namespace HearthAndDominion
         public HearthSite(Vector3 position, Quaternion rotation, Vector3 anchorage) { Position = position; Rotation = rotation; Anchorage = anchorage; }
     }
 
+    /// <summary>Ground that was levelled for something with four corners. Half: half of its size. Turn: in degrees. Edge: how far it stays level beyond that. Rim: how long the slope is that follows.</summary>
+    public struct Terrace { public Vector3 At; public Vector2 Half; public float Turn, Height, Edge, Rim; public readonly float Reach => Half.magnitude + Edge + Rim; }
+
     public readonly struct NodeSpawn
     {
         public readonly string Model; public readonly ResourceKind Kind; public readonly Vector3 Position; public readonly float Amount;
@@ -63,7 +67,7 @@ namespace HearthAndDominion
         public readonly Vector3[] Starts;
         public readonly float[] Heights;
         /// <summary>Every place that was levelled for a building, in this order. With the seed this gives the same land again.</summary>
-        public readonly List<(Vector3 center, float radius, float height)> Works = new();
+        public readonly List<Terrace> Terraces = new();
         /// <summary>Some heights of the untouched land, to notice when another version of the game would make other islands from the same seed.</summary>
         public readonly float[] Sample = new float[512];
         /// <summary>What covers the ground at every height sample. Red: forest floor, green: dry meadow and heath, blue: wet marsh, alpha: gravel and bare rock.</summary>
@@ -227,24 +231,32 @@ namespace HearthAndDominion
             return bd < margin ? best : null;
         }
 
-        /// <summary>Levels the ground for a building and refreshes the walkable cells around it.</summary>
-        public void Flatten(Vector3 center, float radius, float height)
+        /// <summary>Levels the ground for a building: level all over it and a little beyond, and from there a slope. Refreshes the walkable cells around it.</summary>
+        public void Flatten(Terrace t)
         {
-            Works.Add((center, radius, height)); float outer = radius * 1.45f; int r = Mathf.CeilToInt(outer / Step), cx = Mathf.RoundToInt((center.x + Half) / Step), cz = Mathf.RoundToInt((center.z + Half) / Step);
-            for (int z = Mathf.Max(0, cz - r); z <= Mathf.Min(Resolution - 1, cz + r); z++)
-                for (int x = Mathf.Max(0, cx - r); x <= Mathf.Min(Resolution - 1, cx + r); x++)
-                {
-                    float d = Vector2.Distance(new Vector2(x * Step - Half, z * Step - Half), new Vector2(center.x, center.z));
-                    if (d > outer) continue;
-                    ref float h = ref Heights[z * Resolution + x];
-                    if (h < -.3f) continue; // keep the sea open in front of the pier
-                    h = Mathf.Lerp(height, h, Mathf.SmoothStep(0, 1, (d - radius) / (outer - radius)));
-                }
-            Nav.Refresh(center, outer + 6);
+            Terraces.Add(t); float far = t.Reach, cos = Mathf.Cos(t.Turn * Mathf.Deg2Rad), sin = Mathf.Sin(t.Turn * Mathf.Deg2Rad); int r = Mathf.CeilToInt(far / Step), cx = Mathf.RoundToInt((t.At.x + Half) / Step), cz = Mathf.RoundToInt((t.At.z + Half) / Step);
+            for (int z = Mathf.Max(0, cz - r); z <= Mathf.Min(Resolution - 1, cz + r); z++) for (int x = Mathf.Max(0, cx - r); x <= Mathf.Min(Resolution - 1, cx + r); x++)
+            {
+                float dx = x * Step - Half - t.At.x, dz = z * Step - Half - t.At.z, away = new Vector2(Mathf.Max(0, Mathf.Abs(dx * cos - dz * sin) - t.Half.x), Mathf.Max(0, Mathf.Abs(dx * sin + dz * cos) - t.Half.y)).magnitude - t.Edge; if (away > t.Rim) continue; ref float h = ref Heights[z * Resolution + x]; if (h < -.3f) continue;
+                h = Mathf.Lerp(t.Height, h, t.Rim > 0 ? Mathf.SmoothStep(0, 1, away / t.Rim) : 0);
+            }
+            Nav.Refresh(t.At, far + 6);
         }
 
         // ---------- Hearth sites ----------
-        public bool TryHearthSite(Vector3 p, out HearthSite site)
+        /// <summary>A place on the squares where a Hearth looks out to sea, in one of four directions. Quarter: only this direction counts.</summary>
+        public bool TryHearthSite(Vector3 near, out HearthSite site, int quarter = -1)
+        {
+            site = default; float best = 0; Vector3 at = default, dir = default; var size = Balance.Buildings[BuildingKind.Hearth].Plot; for (int i = 0; i < 4; i++)
+            {
+                if (quarter >= 0 && i != quarter) continue; var d = Raster.Turn(i * 2) * Vector3.forward; var side = new Vector3(d.z, 0, -d.x); var p = Raster.Snap(near, size, i); float h = HeightAt(p); if (h < .9f || h > 8 || OnBridge(p, 13)) continue;
+                float close = HeightAt(p + d * 22), mid = HeightAt(p + d * 30), far = HeightAt(p + d * 40); if (close > -.5f || mid > -1.4f || far > -2.2f || HeightAt(p + d * 8) < .2f) continue; float score = 10 - Mathf.Max(close, -4) - Mathf.Max(mid, -6); if (score <= best) continue;
+                bool good = true; foreach (var q in new[] { p - d * 12, p + side * 11, p - side * 11, p - d * 9 + side * 10, p - d * 9 - side * 10 }) { float g = HeightAt(q); good &= g >= .5f && g <= 11; } if (good) (best, at, dir) = (score, p, d);
+            }
+            if (best <= 0 || !Nav.Nearest(at + dir * 52, true, 30, out var anchorage)) return false; at.y = HearthLevel; site = new HearthSite(at, Quaternion.LookRotation(dir), anchorage); return true;
+        }
+        /// <summary>The same for the making of the world, in 24 directions and beside the squares. Forests, stone and gold depend on it, so it has to stay as it is.</summary>
+        bool TryHarbour(Vector3 p, out HearthSite site)
         {
             site = default;
             float h = HeightAt(p); if (h < .9f || h > 8 || OnBridge(p, 13)) return false;
@@ -273,37 +285,44 @@ namespace HearthAndDominion
             return false;
         }
 
-        public List<HearthSite> HearthSites(Island island)
+        delegate bool SiteTest(Vector3 near, out HearthSite site);
+        /// <summary>Places for a Hearth all around an island.</summary>
+        public List<HearthSite> HearthSites(Island island) => Shores(island, (Vector3 p, out HearthSite s) => TryHearthSite(p, out s));
+        List<HearthSite> Harbours(Island island) => Shores(island, TryHarbour);
+        List<HearthSite> Shores(Island island, SiteTest test)
         {
             var list = new List<HearthSite>();
             for (int i = 0; i < 32; i++)
             {
                 float a = i * Mathf.PI / 16; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); var c = new Vector3(island.Center.x, 0, island.Center.y);
                 for (float r = island.Radius * 1.5f; r > 20; r -= 3)
-                    if (HeightAt(c + d * r) > .3f) { for (float k = 10; k <= 19; k += 3) if (TryHearthSite(c + d * (r - k), out var s)) { list.Add(s); break; } break; }
+                    if (HeightAt(c + d * r) > .3f) { for (float k = 10; k <= 19; k += 3) if (test(c + d * (r - k), out var s)) { list.Add(s); break; } break; }
             }
             return list;
         }
 
-        /// <summary>A place at the waterline: solid ground here and deeper water a few steps ahead. The rotation looks out to sea.</summary>
-        public bool TryShoreSite(Vector3 p, out Quaternion rotation)
+        /// <summary>A place on the squares at the waterline: solid ground here and deeper water a few steps ahead. The rotation looks out to sea, in one of four directions.</summary>
+        public bool TryShoreSite(BuildingKind kind, Vector3 near, out Vector3 position, out Quaternion rotation, int quarter = -1)
         {
-            rotation = Quaternion.identity; float h = HeightAt(p); if (h < .7f || h > 4.5f) return false; float best = float.MaxValue; Vector3 dir = default;
-            for (int i = 0; i < 24; i++)
+            position = OnGround(near); rotation = Quaternion.identity; float best = float.MaxValue; var size = Balance.Buildings[kind].Plot; for (int i = 0; i < 4; i++)
             {
-                float a = i * Mathf.PI / 12; var d = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)); float near = HeightAt(p + d * 7), far = HeightAt(p + d * 12);
-                if (near > -.1f || far > -1.1f || HeightAt(p - d * 5) < .9f || HeightAt(p - d * 9) < .9f) continue; float score = Mathf.Max(near, -2) + Mathf.Max(far, -4); if (score < best) { best = score; dir = d; }
+                if (quarter >= 0 && i != quarter) continue; var d = Raster.Turn(i * 2) * Vector3.forward; var p = Raster.Snap(near, size, i); float h = HeightAt(p + d * ShoreFoot); if (h < .7f || h > 4.5f) continue; float close = HeightAt(p + d * (ShoreFoot + 7)), far = HeightAt(p + d * (ShoreFoot + 12));
+                if (close > -.1f || far > -1.1f || HeightAt(p + d * (ShoreFoot - 5)) < .9f || HeightAt(p + d * (ShoreFoot - 9)) < .9f) continue; float score = Mathf.Max(close, -2) + Mathf.Max(far, -4); if (score < best) { best = score; position = OnGround(p); rotation = Raster.Turn(i * 2); }
             }
-            if (best == float.MaxValue) return false; rotation = Quaternion.LookRotation(dir); return true;
+            return best < float.MaxValue;
         }
-        public bool FindShoreSite(Vector3 near, float search, out Vector3 position, out Quaternion rotation)
+        /// <summary>So far in front of its middle a building at the shore should stand on low ground.</summary>
+        const float ShoreFoot = 1.6f;
+        /// <summary>The closest such place around a point. Fits: what else has to be right there.</summary>
+        public bool FindShoreSite(BuildingKind kind, Vector3 near, float search, out Vector3 position, out Quaternion rotation, System.Func<Vector3, Quaternion, bool> fits = null)
         {
-            position = OnGround(near); if (TryShoreSite(near, out rotation)) return true;
-            for (float r = 2; r <= search; r += 2) for (int i = 0; i < 20; i++) { float a = i * Mathf.PI / 10; var p = near + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r; if (TryShoreSite(p, out rotation)) { position = OnGround(p); return true; } }
-            return false;
+            for (int r = 0; r * Raster.Side <= search; r++) { float best = float.MaxValue; Vector3 at = default; Quaternion turn = default; for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z += x == -r || x == r ? 1 : Mathf.Max(1, 2 * r)) for (int i = 0; i < 4; i++) { var p = near + new Vector3(x, 0, z) * Raster.Side; if (!TryShoreSite(kind, p, out p, out var q, i) || fits != null && !fits(p, q)) continue; float d = Game.Flat(p, near) + Mathf.Clamp(HeightAt(p + q * Vector3.forward * (ShoreFoot + 12)) + 4, 0, 4) * .5f; if (d < best) (best, at, turn) = (d, p, q); } if (best < float.MaxValue) { position = at; rotation = turn; return true; } }
+            position = OnGround(near); rotation = Quaternion.identity; return false;
         }
 
         // ---------- resources ----------
+        /// <summary>Can people walk here? Asked while the world is made, always in cells of 2.5 m: with others the same seed would give another world.</summary>
+        bool Dry(Vector3 p) { const float cell = 2.5f; int n = Mathf.CeilToInt(Size / cell); float x = (Mathf.Clamp((int)((p.x + Half) / cell), 0, n - 1) + .5f) * cell - Half, z = (Mathf.Clamp((int)((p.z + Half) / cell), 0, n - 1) + .5f) * cell - Half; return HeightAt(x, z) > NavGrid.Shore && SlopeAt(x, z) < NavGrid.Steep; }
         void PlaceResources(Island island, System.Random r)
         {
             var c = new Vector3(island.Center.x, 0, island.Center.y); var taken = new List<(Vector3 p, float r)>();
@@ -314,7 +333,7 @@ namespace HearthAndDominion
                 for (int i = 0; i < 300; i++)
                 {
                     float a = turn + (i < 220 ? (sector + (float)r.NextDouble()) / sectors : (float)r.NextDouble()) * Mathf.PI * 2, d = Mathf.Sqrt((float)r.NextDouble()) * island.Radius * 1.15f; p = OnGround(c + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d);
-                    if (p.y > minH && p.y < maxH && SlopeAt(p.x, p.z) < slope && Nav.IsWalkable(p) && Free(p, radius)) return true;
+                    if (p.y > minH && p.y < maxH && SlopeAt(p.x, p.z) < slope && Dry(p) && Free(p, radius)) return true;
                 }
                 p = default; return false;
             }
@@ -335,23 +354,23 @@ namespace HearthAndDominion
             Cluster(5, 3, 9, "StoneDeposit", ResourceKind.Stone, 450, 2.8f, 16);
             Cluster(4, 2, 8, "GoldDeposit", ResourceKind.Gold, 600, 3.2f, 20);
             // fill the gaps: berries, stone and gold within a short walk of every possible harbour
-            foreach (var s in HearthSites(island))
+            foreach (var s in Harbours(island))
                 foreach (var kind in new[] { ResourceKind.Food, ResourceKind.Stone, ResourceKind.Gold })
                 {
                     if (Nodes.Exists(n => n.Kind == kind && Vector3.Distance(n.Position, s.Position) < 95 && Nav.SameRegion(n.Position, s.Position))) continue;
                     for (int i = 0, n = 0; i < 400 && n < (kind == ResourceKind.Gold ? 2 : 3); i++)
                     {
                         float a = Range(r, 0, Mathf.PI * 2), gap = 3f; var p = OnGround(s.Position + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * Range(r, 28, 85));
-                        if (p.y < 1.8f || p.y > 18 || SlopeAt(p.x, p.z) > .45f || !Nav.IsWalkable(p) || !Nav.SameRegion(p, s.Position) || !Free(p, gap)) continue;
+                        if (p.y < 1.8f || p.y > 18 || SlopeAt(p.x, p.z) > .45f || !Dry(p) || !Nav.SameRegion(p, s.Position) || !Free(p, gap)) continue;
                         Nodes.Add(kind == ResourceKind.Food ? new NodeSpawn("BerryBush", kind, p, 150) : kind == ResourceKind.Stone ? new NodeSpawn("StoneDeposit", kind, p, 450) : new NodeSpawn("GoldDeposit", kind, p, 600)); taken.Add((p, gap)); n++;
                     }
                 }
             for (int k = 0; k < 4; k++) if (Spot(9, 2.6f, 10, .32f, out var m, k, 4)) { Herds.Add(new HerdSpawn(AnimalKind.Deer, m, 4 + r.Next(2))); taken.Add((m, 5)); }
             if (Spot(8, 3, 16, .4f, out var b)) { Herds.Add(new HerdSpawn(AnimalKind.Boar, b, 2)); taken.Add((b, 4)); }
             // wolves live in the hills, away from every possible harbour
-            var harbours = HearthSites(island); for (int k = 0; k < 40; k++) if (Spot(8, 5, 30, .6f, out var w) && !harbours.Exists(h => (h.Position - w).sqrMagnitude < 62 * 62)) { Herds.Add(new HerdSpawn(AnimalKind.Wolf, w, 2 + r.Next(2))); break; }
+            var harbours = Harbours(island); for (int k = 0; k < 40; k++) if (Spot(8, 5, 30, .6f, out var w) && !harbours.Exists(h => (h.Position - w).sqrMagnitude < 62 * 62)) { Herds.Add(new HerdSpawn(AnimalKind.Wolf, w, 2 + r.Next(2))); break; }
             if (Relics.Count < 5 && Spot(5, 3, 24, .4f, out var holy)) { Relics.Add(holy); taken.Add((holy, 4.5f)); }
-            PlaceForests(island, taken, harbours); PlaceRemains(island, taken, harbours);
+            PlaceForests(island, taken, harbours); PlaceRemains(island, taken, harbours.Concat(HearthSites(island)).ToList());
         }
 
         // ---------- forests and undergrowth ----------

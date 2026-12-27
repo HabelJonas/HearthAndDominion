@@ -26,7 +26,7 @@ namespace HearthAndDominion
             var info = Balance.Buildings[BuildingKind.Tavern]; if (!Affords(info.Cost)) return false; float reach = Me.TavernReach; var homes = Me.Buildings.Where(b => b.Complete && b.Info.Housing > 0).ToList(); if (homes.Count == 0) return false; var taverns = Me.Buildings.Where(b => b.Info.Serves > 0).ToList();
             var dry = homes.Where(h => taverns.All(t => Game.Flat(t.transform.position, h.transform.position) > reach)).ToList(); if (dry.Count == 0) return false; Vector3 best = default; int most = 0; for (int i = 0; i < 40; i++)
             {
-                var h = dry[random.Next(dry.Count)]; float a = Range(0, 6.28f); var p = game.Map.OnGround(h.transform.position + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * Range(13, 36)); int n = dry.Count(d => Game.Flat(d.transform.position, p) < reach); if (n <= most || OnRing(p, info.Radius) || !AtHome(p) || !game.CanPlace(Me, BuildingKind.Tavern, p, Look(p), out _)) continue; most = n; best = p;
+                var h = dry[random.Next(dry.Count)]; float a = Range(0, 6.28f); var p = game.Map.OnGround(h.transform.position + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * Range(13, 36)); int n = dry.Count(d => Game.Flat(d.transform.position, p) < reach); var turn = Look(p); if (n <= most || !Suits(BuildingKind.Tavern, ref p, ref turn)) continue; most = n; best = p;
             }
             return most > 0 && TryPut(BuildingKind.Tavern, best, Look(best));
         }
