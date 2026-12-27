@@ -87,8 +87,6 @@ namespace HearthAndDominion
         }
         /// <summary>Everything that stands less than a square away, without walls.</summary>
         IEnumerable<Building> Beside(Footprint foot) { foreach (var o in Players) foreach (var b in o.Buildings) if (!b.IsWall && Flat(b.Foot.Center, foot.Center) < b.Foot.X + b.Foot.Z + foot.X + foot.Z + 4 && foot.Overlaps(b.Foot, Raster.Side - .1f)) yield return b; }
-        /// <summary>Between two others the ground may be steeper, because it goes from the level of one to that of the other.</summary>
-        bool Wedged(Footprint foot) => Beside(foot).Skip(1).Any();
         /// <summary>Levels the ground below a building, and keeps that of its neighbours as it is.</summary>
         void Grade(BuildingKind kind, Vector3 p, Quaternion turn, float level)
         {
