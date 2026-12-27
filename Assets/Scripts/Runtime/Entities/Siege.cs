@@ -17,17 +17,25 @@ namespace HearthAndDominion
 
         protected override void DropOrders() { base.DropOrders(); berth = Docked = null; }
         public override void Assault(Entity e) { if (!Info.Docks) { base.Assault(e); return; } if (e is Building { Info: { Walk: > 0 } } wall && wall.Here()) Dock(wall); else if (e.Here()) MoveTo(e.transform.position); }
-        /// <summary>Rolls up to a wall and lets down the bridge.</summary>
-        public void Dock(Building wall)
+        /// <summary>Rolls up to a wall and lets down the bridge. Beside a tower, a gate or a corner there is no room for it, then it takes the closest piece where there is.</summary>
+        public bool Dock(Building wall) { detoured = 0; return FindBerth(wall); }
+        [Unsaved] int detoured;
+        bool FindBerth(Building wall)
         {
-            DropOrders(); berth = wall; lowered = 0; flank = wall.Foot.Inside(transform.position).y < 0 ? -1 : 1; for (int i = 0; i < 2; i++, flank = -flank) if (Route(BerthAt(out _)) && !(Shut && Game.Flat(Destination, BerthAt(out _)) > 2)) return; berth = null; Halt(); // at the end of a wall the other side can be the one to come from
+            DropOrders(); lowered = 0; float side = wall.Foot.Inside(transform.position).y < 0 ? -1 : 1; var from = transform.position; foreach (var piece in Game.BerthsAt(wall)) for (int i = 0; i < 2; i++) // at the end of a wall the other side can be the one to come from
+            {
+                berth = piece; flank = i == 0 ? piece == wall ? side : piece.Foot.Inside(from).y < 0 ? -1 : 1 : -flank; var at = BerthAt(out var turn); if (Game.Roomy(piece, at, turn) && !Taken(at) && Route(at) && !(Shut && Game.Flat(Destination, at) > 1.6f)) return true;
+            }
+            berth = null; Halt(); return false;
         }
-        Vector3 BerthAt(out Quaternion turn) { var f = berth.Foot; var l = f.Inside(transform.position); float side = flank, half = berth.Info.Part == WallPart.Gate ? 1.2f : Mathf.Max(0, f.X - 2.4f); turn = Quaternion.LookRotation(-side * f.Forward); return f.World(Mathf.Clamp(l.x, -half, half), side * (f.Z - 1.55f + Beside)); }
+        /// <summary>Another machine of your own stands there, or is on its way there.</summary>
+        bool Taken(Vector3 at) { foreach (var e in Owner.Entities) if (e is Soldier { IsSiege: true, Present: true } s && s != this && Game.Flat(s.berth ? s.BerthAt(out _) : s.transform.position, at) < (s.IsMoving && !s.berth ? 0 : 4.4f)) return true; return false; }
+        Vector3 BerthAt(out Quaternion turn) { var f = berth.Foot; var l = f.Inside(transform.position); float side = flank, half = berth.Info.Part == WallPart.Gate ? 1.2f : 0; turn = Quaternion.LookRotation(-side * f.Forward); return f.World(Mathf.Clamp(l.x, -half, half), side * (f.Z - 1.55f + Beside)); }
         /// <summary>True while the tower has something to do at a wall.</summary>
         bool TickDock(float dt)
         {
             entry -= dt; if (Docked) { if (Docked.Here()) return Errands.Count == 0; Docked = null; Stop(); return false; } if (berth is null || IsBoarding) return false; if (!berth.Here()) { berth = null; Stop(); return false; }
-            var at = BerthAt(out var turn); if (Game.Flat(transform.position, at) > 1.6f) { if (Advance(dt) && Game.Flat(transform.position, at) > 1.6f) { Game.Notify(Owner, "The siege tower cannot get to this wall."); berth = null; } return true; }
+            var at = BerthAt(out var turn); if (Game.Flat(transform.position, at) > 1.6f) { if (Advance(dt) && Game.Flat(transform.position, at) > 1.6f && !(detoured++ < 3 && FindBerth(berth))) { Game.Notify(Owner, "The siege tower cannot get to this wall."); berth = null; } return true; }
             Halt(); var p = Vector3.MoveTowards(transform.position, new Vector3(at.x, transform.position.y, at.z), 1.5f * dt); transform.position = Place(p); transform.rotation = Quaternion.RotateTowards(transform.rotation, turn, 60 * dt); if (Game.Flat(p, at) > .05f || Quaternion.Angle(transform.rotation, turn) > 1) return true;
             if ((lowered += dt) < 1.6f) return true; Docked = berth; berth = null; post = transform.position; Game.Notify(Owner, "The bridge is down. Your troops can climb over the wall."); return true;
         }
@@ -44,6 +52,16 @@ namespace HearthAndDominion
 
     public sealed partial class Game
     {
+        /// <summary>Where a siege tower could lean on this wall: here, or on the pieces that follow to both sides, the closest first. Corners come last, because their front looks to two sides.</summary>
+        internal System.Collections.Generic.IEnumerable<Building> BerthsAt(Building wall)
+        {
+            var all = new System.Collections.Generic.List<Building> { wall }; for (int i = 0, far = 0; far < 5 && i < all.Count; far++) for (int end = all.Count; i < end; i++) foreach (var o in TopsBeside(all[i])) if (o.Info.Walk > 0 && !all.Contains(o)) all.Add(o); foreach (var b in all) if (b.Even) yield return b; foreach (var b in all) if (!b.Even) yield return b;
+        }
+        /// <summary>Does a siege tower fit here, without standing in a building or in a tower beside it?</summary>
+        internal bool Roomy(Building wall, Vector3 at, Quaternion turn)
+        {
+            if (Map.Nav.InWall(at, 0, null, wall.Owner.Index)) return false; var foot = new Footprint(at, turn, new BuildingInfo { Foot = new Vector2(2.1f, 2.3f) }, true); foreach (var p in Players) foreach (var b in p.Buildings) if (b != wall && Flat(b.transform.position, at) < 30 && b.Foot.Overlaps(foot, 0)) return false; return true;
+        }
         /// <summary>A siege tower at a wall whose bridge leads closer to the goal.</summary>
         internal Soldier BridgeFor(Unit u, Vector3 from, Vector3 goal, Footprint to)
         {

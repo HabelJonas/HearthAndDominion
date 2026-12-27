@@ -21,7 +21,8 @@ namespace HearthAndDominion
     /// <summary>The folder with saved games. A file is first written completely under another name, so a crash or a full disk never damages the old one.</summary>
     public static class Saves
     {
-        const int Version = 1; const string Ending = ".save", Quick = "Quick save"; const int Autosaves = 3; static readonly byte[] Mark = { (byte)'H', (byte)'D', (byte)'S', (byte)'A', (byte)'V', (byte)'E', 13, 10 };
+        /// <summary>2: everything stands on squares.</summary>
+        const int Version = 2; const string Ending = ".save", Quick = "Quick save"; const int Autosaves = 3; static readonly byte[] Mark = { (byte)'H', (byte)'D', (byte)'S', (byte)'A', (byte)'V', (byte)'E', 13, 10 };
         static string folder;
         /// <summary>Tests use a folder of their own.</summary>
         public static string Folder { get => folder ??= Path.Combine(Application.persistentDataPath, "Saves"); set { Finish(); folder = value; } }
@@ -73,7 +74,7 @@ namespace HearthAndDominion
         }
         static SavedGame Head(BinaryReader r, string path)
         {
-            if (!r.ReadBytes(Mark.Length).SequenceEqual(Mark)) throw new InvalidDataException("not a saved game"); int version = r.ReadInt32(); if (version > Version) throw new NotSupportedException("This game was saved by a newer version."); if (version < Version) throw new NotSupportedException("This game was saved by an older version.");
+            if (!r.ReadBytes(Mark.Length).SequenceEqual(Mark)) throw new InvalidDataException("not a saved game"); int version = r.ReadInt32(); if (version > Version) throw new NotSupportedException("This game was saved by a newer version."); if (version < Version) throw new NotSupportedException("Saved before buildings stood on squares. Only the older version of the game can load it.");
             var game = new SaveReader(r.ReadBytes(r.ReadInt32()), null).Get<SavedGame>(); game.Path = path; return game;
         }
 

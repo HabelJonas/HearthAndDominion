@@ -202,13 +202,14 @@ def g_house2(g):
 def g_well(g):
     ring(g); tim = '#6b4a30'
     for s in (-1, 1): g.box(.28, .28, 3.1, tim, (s*1.62, 0, 1.3)); g.beam((s*1.62, 0, 3.4), (s*.9, 0, 4.2), .09, tim)
-    g.beam((-1.75, 0, 2.95), (1.95, 0, 2.95), .17, '#8a6238', 8); g.beam((1.95, 0, 2.95), (1.95, -.55, 2.7), .06, '#555b62'); g.beam((1.95, -.55, 2.7), (2.35, -.55, 2.7), .07, '#caa06a'); g.gable(3.9, 2.9, 1.6, TEAM, (0, 0, 4.1), .35, PLASTER[0], .2); pail(g, 2.7, 1.3, .1); pail(g, -2.6, -1.5, .1)
+    g.beam((-1.75, 0, 2.95), (1.95, 0, 2.95), .17, '#8a6238', 8); g.beam((1.95, 0, 2.95), (1.95, -.55, 2.7), .06, '#555b62'); g.beam((1.95, -.55, 2.7), (2.35, -.55, 2.7), .07, '#caa06a'); g.gable(3.9, 2.9, 1.6, TEAM, (0, 0, 4.1), .35, PLASTER[0], .2); pail(g, 2.4, 1.2, .1); pail(g, -2.35, -1.5, .1)
 def g_store(g):
     slab(g, 11, 9, '#a08a68', h=.1); fach(g, 9, 6.4, 1, (0, .8, 0), stone=False, fh=3.3, front_door=None, shut=None, pitch=.7, wins=False); g.box(3.4, .3, 2.9, '#6b4426', (0, -2.5, .4)); g.beam((-1.7, -2.7, .5), (1.7, -2.7, 3.2), .1, TIM); g.beam((1.7, -2.7, .5), (-1.7, -2.7, 3.2), .1, TIM)
     g.box(1.6, 1., 1.6, '#6b4426', (0, -2.6, 4.6)); g.beam((0, -2.2, 7.2), (0, -4.2, 7.2), .13, TIM); g.beam((0, -4., 7.2), (0, -4., 4.6), .03, '#d9c79a'); crate(g, 0, -4., 3.6, .95, .2)
     for q in ((-3.6, -3.5, 1.2, .1), (-2.4, -3.8, .9, .5), (3.7, -3.4, 1.3, .2), (3.6, -3.5, .9, .5)): crate(g, *q[:2], .1+(1.3 if q[0] == 3.6 else 0), *q[2:])
     sacks(g, 1.8, -3.7); barrel(g, -4.8, -2.7, .1, 1.1)
-def g_farm(g): beds(g, '#e8c04a', '#dcae3c', '#8fbf45'); fach(g, 5, 3.8, 1, (5.3, 4.3, .1), stone=False, fh=2.3, shut=None, front_door=0, deep=1); fence(g, ((-8.4, -6.8), (8.4, -6.8), (8.4, 6.8), (-8.4, 6.8), (-8.4, -6.8))); scare(g, -5.4, 4.6); hay(g, 1.3, 5.2)
+def g_farm(g):
+    import plots; beds(g, '#e8c04a', '#dcae3c', '#8fbf45'); fach(g, 5, 3.8, 1, (5.3, 4.3, .1), stone=False, fh=2.3, shut=None, front_door=0, deep=1); fence(g, ((-8.8, -7.3), (8.8, -7.3), (8.8, 7.3), (-8.8, 7.3), (-8.8, -7.3))); scare(g, -5.4, 4.6); hay(g, 1.3, 5.6); plots.tufts(g, (-8.3, 3., .8, True, .2), (-8.3, -1.6, .7, True, .2), (8.2, 1.4, .8, True, .2), (8.3, -3.6, .7, True, .2), (-1.2, 6.8, .8, True, .2)); plots.bed(g, -5., 6.6, 4.4, .8, 'cabbage')
 def g_fisher(g):
     g.box(7.4, 6, 3, STONE[1], (0, 1.6, -2.8), .98); fach(g, 5.8, 4., 1, (0, 2.3, 0), stone=False, fh=2.4, shut=None, front_door=0); planks(g)
     for s in (-1, 1): fishrack(g, s*2.5, -.8)
@@ -372,15 +373,15 @@ def h_house2(g):
 def h_well(g):
     ring(g, MARB);
     for i in range(4): a = PI/4+i*PI/2; col(g, 1.75*math.cos(a), 1.75*math.sin(a), .1, 3.3, .2)
-    g.box(3.5, 3.5, .3, MARB[2], (0, 0, 3.4)); g.box(3.56, 3.56, .12, TEAM, (0, 0, 3.5)); dome(g, 1.5, (0, 0, 3.7), TEAM, .2); pail(g, 2.7, 1.3, .1); pot(g, -2.7, -1.5, .1, .9); pot(g, -2.9, -.6, .1, .7)
+    g.box(3.5, 3.5, .3, MARB[2], (0, 0, 3.4)); g.box(3.56, 3.56, .12, TEAM, (0, 0, 3.5)); dome(g, 1.5, (0, 0, 3.7), TEAM, .2); pail(g, 2.4, 1.2, .1); pot(g, -2.35, -1.5, .1, .9); pot(g, -2.45, -.6, .1, .7)
 def h_store(g):
     slab(g, 11, 9, '#d8ccb4', h=.1); stoa(g, 9.4, 6.4, 3.4, 5, (0, .9, .1), steps=1, cella=.55, r=.32); [pot(g, x, y, .1, s) for x, y, s in ((-4.6, -3.4, 1.3), (-3.7, -3.7, 1.1), (-4.2, -2.7, 1.), (-2.9, -3.3, 1.2))]; crate(g, 3.8, -3.4, .1, 1.3, .2); crate(g, 2.4, -3.7, .1, 1., .5); crate(g, 3.7, -3.4, 1.4, .9, .5); sacks(g, .2, -3.6)
 def h_farm(g):
-    g.box(17, 14, 3.2, '#a8784a', (0, 0, -3), .99)
+    g.box(17.95, 14.95, 3.2, '#a8784a', (0, 0, -3), .998); import plots; plots.tufts(g, (-8.2, 3., .8, True, .2), (-8.2, -1.6, .7, True, .2), (8.2, 1.4, .8, True, .2), (8.2, -3.6, .7, True, .2))
     for i in range(8): y = -5.7+i*1.42; g.beam((-7.7, y, .16), (7.7 if i < 5 else 2.4, y, .16), .26, '#a06f42' if i % 2 else '#936338', 5) # furrows; the game plants them
     for k in range(3): olive(g, -6.6+k*3., 5.3, .2, .8)
     cube(g, 4.4, 3.6, 2.7, (5.5, 4.4, .1), front_door=0, wins=1); W = WHITE[1]
-    for a, b in (((-8.4, -6.9), (8.4, -6.9)), ((8.4, -6.9), (8.4, 6.9)), ((8.4, 6.9), (-8.4, 6.9)), ((-8.4, 6.9), (-8.4, -6.9))): d = math.dist(a, b); g.box(d if a[1] == b[1] else .4, .4 if a[1] == b[1] else d, .75, '#d6c8ac', ((a[0]+b[0])/2, (a[1]+b[1])/2, 0))
+    for a, b in (((-8.75, -7.25), (8.75, -7.25)), ((8.75, -7.25), (8.75, 7.25)), ((8.75, 7.25), (-8.75, 7.25)), ((-8.75, 7.25), (-8.75, -7.25))): d = math.dist(a, b); g.box(d if a[1] == b[1] else .4, .4 if a[1] == b[1] else d, .75, '#d6c8ac', ((a[0]+b[0])/2, (a[1]+b[1])/2, 0))
     [pot(g, 3.4+.8*i, 1.6, .2, .9) for i in range(3)]
 def h_fisher(g):
     g.box(7.4, 6, 3, MARB[1], (0, 1.6, -2.8), .98); cube(g, 4.6, 3.8, 2.9, (-.9, 2.5, .2), front_door=.9, wins=1); cube(g, 2.2, 3., 2.2, (2.5, 2.8, .2), wins=1); planks(g); awning(g, 2.5, 1.2, 2.1, 2.1, 1.4); fishrack(g, -2.6, -.8); pot(g, 3.3, -.4, .2, .9); pot(g, 2.6, -.8, .2, .7); crate(g, .7, -9.6, .26, .8, .3)
@@ -488,8 +489,8 @@ def bowl(g, x, y, z, s=1., c=STONE):
 def jetty(g, x, L, w=5.):
     with g.at(0, 0, -2): pier(g, x, -9, L, -PI/2, 1.75, w)
 def ring(g, c=STONE):
-    for r, n, z in ((3.3, 15, .02), (2.5, 11, .05)):
-        for i in range(n): a = 2*PI*(i+.5*(n == 11))/n; g.box(1.05, .72, .2, c[(i*2) % 3], (r*math.cos(a), r*math.sin(a), z-.1), .86, a+PI/2)
+    for r, n, z in ((2.52, 13, .05), ):
+        for i in range(n): a = 2*PI*(i+.5)/n; g.box(1.05, .68, .2, c[(i*2) % 3], (r*math.cos(a), r*math.sin(a), z-.1), .86, a+PI/2)
     g.cyl(2.1, 2.1, .1, 14, '#8d8272')
     for k in range(3):
         for i in range(11): a = 2*PI*(i+.5*(k % 2))/11; g.box(.94, .5, .44, c[(i+k*2) % 3], (1.55*math.cos(a), 1.55*math.sin(a), k*.42), .95, a+PI/2)
@@ -500,7 +501,7 @@ def pail(g, x, y, z, s=1.):
         g.cyl(.3, .4, .62, 9, '#a87a4c', cap=False); g.cyl(.37, .39, .08, 9, '#4a4f55', (0, 0, .14), cap=False); g.cyl(.4, .41, .08, 9, '#4a4f55', (0, 0, .46), cap=False)
         g.cyl(.37, .37, .05, 9, '#5b8793', (0, 0, .5))
 def beds(g, a, b, c):
-    g.box(17, 14, 3.2, '#8a6238', (0, 0, -3), .99)
+    g.box(17.95, 14.95, 3.2, '#8a6238', (0, 0, -3), .998)
     for i in range(8):
         y = -5.7+i*1.42
         g.beam((-7.7, y, .16), (7.7 if i < 5 else 2.4, y, .16), .26, '#7a5532' if i % 2 else '#6e4b2c', 5) # furrows; the game plants them
@@ -552,8 +553,8 @@ GERMAN = dict(zip(KINDS, (g_hearth1, g_hearth2, g_hearth3, g_house1, g_house2, g
 GREEK = dict(zip(KINDS, (h_hearth1, h_hearth2, h_hearth3, h_house1, h_house2, h_well, h_store, h_farm, h_fisher, h_forester, h_hunter, h_workshop, h_lookout, h_barracks, h_archery, h_stable, h_smithy, h_temple, h_dock)))
 LANDMARKS = dict(Palatinate=g_palatinate, Corvey=g_corvey, Marksburg=g_marksburg, Kontor=g_kontor, Armoury=g_zeughaus, CologneCathedral=g_cologne, AachenCathedral=g_aachen, SwanCastle=g_swan,
     Agora=h_agora, Delphi=h_delphi, LionGate=h_lion, Pharos=h_pharos, Parthenon=h_parthenon, Theatre=h_theatre, Colossus=h_colossus, ZeusOlympia=h_zeus)
-def build(fn, name, seed=3):
-    g = Geo(seed, .06); fn(g); return g.obj(name, False)
+def build(fn, name, seed=3): # on the squares of its plot, see plots.py
+    import plots; g = Geo(seed, .06); plots.place(g, fn, name); return g.obj(name, False)
 def buildings(): return {**{'German'+k: build(f, 'German'+k) for k, f in GERMAN.items()}, **{'Greek'+k: build(f, 'Greek'+k) for k, f in GREEK.items()}, **{k: build(f, k) for k, f in LANDMARKS.items()}}
 
 if __name__ == '__main__': # contact sheet: blender -b --factory-startup -P civ_buildings.py -- out.png german|greek|landmarks

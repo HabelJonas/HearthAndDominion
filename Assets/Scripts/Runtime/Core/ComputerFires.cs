@@ -17,8 +17,8 @@ namespace HearthAndDominion
             var bare = Guards ? Me.Buildings.Where(b => Worth(b) > 0 && !Game.HasWell(Me, b.transform.position) && AtHome(b.transform.position)).ToList() : new(); if (!thirsty && bare.Sum(Worth) < 3) return false;
             float area = Game.WellArea(Me) - 4, bs = float.MinValue; Vector3 best = default; bool found = false; for (int i = 0; i < 60; i++)
             {
-                float a = Range(0, Mathf.PI * 2); var mid = bare.Count > 0 && i % 4 > 0 ? bare[random.Next(bare.Count)].transform.position : Me.Home.transform.position; var p = game.Map.OnGround(mid + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (mid == Me.Home.transform.position ? Range(19, 48) : Range(8, 34)));
-                if (OnRing(p, info.Radius) || !Within(p) || !game.CanPlace(Me, BuildingKind.Well, p, Look(p), out _)) continue; float score = game.Map.WellAt(p) * 14 + bare.Where(b => Game.Flat(b.transform.position, p) < area).Sum(Worth) * 1.5f - Game.Flat(p, Me.Home.transform.position) * (thirsty ? .22f : .06f); if (score > bs) { bs = score; best = p; found = true; }
+                float a = Range(0, Mathf.PI * 2); var mid = bare.Count > 0 && i % 4 > 0 ? bare[random.Next(bare.Count)].transform.position : Me.Home.transform.position; var turn = Quaternion.identity; var p = game.Map.OnGround(mid + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (mid == Me.Home.transform.position ? Range(19, 48) : Range(8, 34)));
+                if (!Within(p) || !Suits(BuildingKind.Well, ref p, ref turn)) continue; float score = game.Map.WellAt(p) * 14 + bare.Where(b => Game.Flat(b.transform.position, p) < area).Sum(Worth) * 1.5f - Game.Flat(p, Me.Home.transform.position) * (thirsty ? .22f : .06f); if (score > bs) { bs = score; best = p; found = true; }
             }
             return found && TryPut(BuildingKind.Well, best, Look(best));
         }

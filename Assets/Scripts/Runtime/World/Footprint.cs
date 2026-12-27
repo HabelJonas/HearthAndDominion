@@ -6,20 +6,19 @@ namespace HearthAndDominion
     /// <summary>The rectangle a building stands on. People walk to its closest side instead of to one door.</summary>
     public sealed class Footprint
     {
-        public readonly Vector3 Center, Right, Forward; public readonly float X, Z; public readonly bool Solid;
+        public Vector3 Center { get; private set; } public Vector3 Right { get; private set; } public Vector3 Forward { get; private set; } public float X { get; private set; } public float Z { get; private set; } public readonly bool Solid;
         /// <summary>Who has to walk around it: one bit for each side, the last one for the wild. The door of a gate leaves out its own people and their allies.</summary>
         public int Shuts = NavGrid.All;
         /// <summary>Whose wall this is. Others can break through it. -1 for everything that is not a wall.</summary>
         public int Side = -1;
         public bool Bars(int side) => Solid && (Shuts >> side & 1) != 0;
 
-        /// <param name="length">For pieces of a wall, which are not all equally long.</param>
-        public Footprint(Vector3 position, Quaternion turn, BuildingInfo info, bool solid, float length = 0)
-        {
-            Forward = turn * Vector3.forward; Forward.y = 0; Forward.Normalize(); Right = new Vector3(Forward.z, 0, -Forward.x); position.y = 0; Center = position - Forward * info.FootBack; X = length > 0 ? length / 2 : info.Foot.x; Z = info.Foot.y; Solid = solid;
-        }
-        /// <summary>A part of a larger one, such as the tower beside a gate.</summary>
-        public Footprint(Footprint whole, float x, float halfX, float halfZ, int side) { Forward = whole.Forward; Right = whole.Right; Center = whole.World(x, 0); X = halfX; Z = halfZ; Solid = whole.Solid; Side = side; }
+        /// <param name="length">For gates, which are longer when they stand at 45 degrees.</param>
+        public Footprint(Vector3 position, Quaternion turn, BuildingInfo info, bool solid, float length = 0) { Solid = solid; Lie(position, turn, length > 0 ? length / 2 : info.Foot.x, info.Foot.y); }
+        /// <summary>Gives it another place and size. Only while nobody has to walk around it.</summary>
+        public void Lie(Vector3 position, Quaternion turn, float x, float z) { var f = turn * Vector3.forward; f.y = 0; f.Normalize(); Forward = f; Right = new Vector3(f.z, 0, -f.x); position.y = 0; Center = position; X = x; Z = z; }
+        /// <summary>A part of a larger one, such as the tower beside a gate, the house behind a yard, or the arm of a wall that goes on to a corner. Turn: in degrees, against the whole.</summary>
+        public Footprint(Footprint whole, float x, float halfX, float halfZ, int side, float turn = 0, float z = 0) { Solid = whole.Solid; Side = side; var way = Quaternion.LookRotation(whole.Forward) * Quaternion.Euler(0, turn, 0); Lie(whole.Center + way * new Vector3(x, 0, z), way, halfX, halfZ); }
 
         /// <summary>Do two buildings stand in each other's way? Gap: how far apart they have to be. Ends: how much of the length of both does not count, for walls that meet.</summary>
         public bool Overlaps(Footprint o, float gap = 0, float ends = 0, float otherEnds = 0)

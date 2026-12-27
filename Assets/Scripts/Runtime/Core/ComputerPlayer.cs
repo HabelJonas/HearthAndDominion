@@ -131,16 +131,20 @@ namespace HearthAndDominion
             closed = 0; searched ??= new(); int failed = searched.GetValueOrDefault(kind); far = Mathf.Max(far, Mathf.Min(far * (1 + failed * .04f), 240)); int tries = info.Landmark ? 200 : info.Radius > 9 ? 90 : 26; for (int i = 0; i < tries && closed < 4; i++)
             {
                 float a = Range(0, Mathf.PI * 2), d = Mathf.Lerp(near, far, Mathf.Pow((float)random.NextDouble(), 1.4f)); var p = game.Map.OnGround(Me.Home.transform.position + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d);
-                var turn = Look(p); if (Balance.AtShore(kind) && !game.Map.FindShoreSite(p, 22, out p, out turn) || i < tries * .7f && !Balance.AtShore(kind) && !Within(p) || IsHole(p, info.Radius + 6)) continue; if (TryPut(kind, p, turn)) { searched.Remove(kind); return true; }
+                var turn = Look(p); if (Balance.AtShore(kind) && !game.Map.FindShoreSite(kind, p, 22, out p, out turn) || i < tries * .7f && !Balance.AtShore(kind) && !Within(p) || IsHole(p, info.Radius + 6)) continue; if (TryPut(kind, p, turn)) { searched.Remove(kind); return true; }
             }
             searched[kind] = failed + 1; return false;
         }
         bool TryPut(BuildingKind kind, Vector3 p, Quaternion turn)
         {
-            if (!Balance.AtShore(kind) && OnRing(p, Balance.Buildings[kind].Radius) || !game.CanPlace(Me, kind, p, turn, out _) || !AtHome(p)) return false; if (!Way(Me.Home.Doorstep, p)) { closed++; return false; } var b = game.PlaceBuilding(Me, kind, p, turn); if (!b) return false; int n = b.Info.Landmark ? Mathf.Clamp(Me.VillagerCount / 4, 2, 6) : 2;
+            if (!Suits(kind, ref p, ref turn)) return false; if (!Way(Me.Home.Doorstep, p)) { closed++; return false; } var b = game.PlaceBuilding(Me, kind, p, turn); if (!b) return false; int n = b.Info.Landmark ? Mathf.Clamp(Me.VillagerCount / 4, 2, 6) : 2;
             foreach (var v in Me.Villagers.Where(v => v.Present && !v.IsHunter && v.Task is VillagerTask.Idle or VillagerTask.Gathering && game.SameShore(v.transform.position, p)).OrderBy(v => Game.Flat(v.transform.position, p) + v.Carrying * 2).Take(n).ToList()) v.Build(b);
             if (b.Trains.Any()) b.RallyPoint = kind == BuildingKind.Dock || b.Trains.Contains(UnitKind.Villager) || b.Info.Prayers || kind == BuildingKind.HunterLodge ? null : Muster(); return true;
         }
+        /// <summary>Puts it on its squares and asks whether it is a good place.</summary>
+        bool Suits(BuildingKind kind, ref Vector3 p, ref Quaternion turn) { Game.Fit(kind, ref p, ref turn); return (Balance.AtShore(kind) || !OnRing(kind, p, turn)) && AtHome(p) && !Crammed(kind, p, turn) && game.CanPlace(Me, kind, p, turn, out _); }
+        /// <summary>The rival leaves a way between its buildings, a wider one around the large ones.</summary>
+        bool Crammed(BuildingKind kind, Vector3 p, Quaternion turn) { var foot = Game.FootOf(kind, p, turn); foreach (var b in Me.Buildings) if (foot.Overlaps(b.Foot, Raster.Side * (InfoOf(kind).Radius > 7 && b.Info.Radius > 7 ? 2 : 1) - .1f)) return true; return false; }
         Vector3 Muster() { var h = Me.Home; game.Map.Nav.NearestOn(h.Doorstep + (h.Doorstep - h.transform.position).normalized * 14, h.Doorstep, 40, out var p); return game.Map.OnGround(p); }
 
         // ---------- improvements ----------

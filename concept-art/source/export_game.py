@@ -6,7 +6,7 @@ from hd_kit import *; import hd_ships, hd_world
 import hd_kit; real_person = hd_world.person; nothing = lambda *a, **k: None
 for m in (hd_ships, hd_world): m.smoke = nothing
 from hd_ships import *; from hd_world import *
-hd_world.person = hd_ships.person = nothing; import civ_buildings, civ_goods, civ_units, nature, remains, fortress, siege, troops; from civ_units import *
+hd_world.person = hd_ships.person = nothing; import civ_buildings, civ_goods, civ_units, nature, remains, fortress, ramparts, siege, troops; from civ_units import *
 ROOT = os.path.join(HERE, '..', '..', 'Assets'); mode = sys.argv[sys.argv.index('--')+1]; ONLY = os.environ.get('ONLY', '').split() # a few models or icons by name, all without it
 reset(); look(sun=(-.5, -.6, .7), sky_e=1., light_e=1., fog=1e-7); TEAM = '#c23b2c'
 
@@ -78,7 +78,7 @@ def flotsam(g): # floats, the waterline is z=0
     for a, b in (((-2.8, -1.3), (.2, -2.3)), ((-1.6, 2.2), (2.2, 2.5))): g.beam((*a, .05), (*b, .12), .17, '#96693e')
     g.beam((-.2, 1.2, -.4), (-.6, 1.5, 2.6), .1, '#5d4028', 6); g.face([(-.35, 1.3, 1.1), (-.55, 1.45, 2.5), (.9, 1.7, 2.1), (.8, 1.6, 1.2)], '#f1e6d2')
 
-def walls(): return {**{'German'+k: civ_buildings.build(f, 'German'+k) for k, f in fortress.GERMAN_WALLS.items()}, **{'Greek'+k: civ_buildings.build(f, 'Greek'+k) for k, f in fortress.GREEK_WALLS.items()}}
+def walls(): return {side+k: civ_buildings.build(f, side+k) for side, d in (('German', {**fortress.GERMAN_WALLS, **ramparts.GERMAN_PIECES}), ('Greek', {**fortress.GREEK_WALLS, **ramparts.GREEK_PIECES})) for k, f in d.items()}
 def plants(): return {**nature.nature(), **remains.remains()}
 def models():
     N = plants(); hd_kit.AGE = 1. # plants have their own late colours
@@ -316,10 +316,11 @@ else:
     for k in U:
         if not k[-1].isdigit(): ic(k.lower(), person_i(k)) # of the villagers only the first one has a portrait
     ic('gamekeeping', person_i('Deer'))
-    for k, o in {**civ_buildings.buildings(), **civ_goods.goods(), **ships(), 'Hearthbearer': ship()}.items(): S['icon-'+k.lower()] = o
     # walls, towers with their weapons, siege weapons, and what they can learn
     def above(o): # nothing below the ground
         import bmesh; b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.bisect_plane(b, geom=b.verts[:]+b.edges[:]+b.faces[:], plane_co=(0, 0, -.05), plane_no=(0, 0, 1), clear_inner=True); b.to_mesh(o.data); b.free(); return o
+    for k, o in {**civ_buildings.buildings(), **civ_goods.goods()}.items(): S['icon-'+k.lower()] = o if any(q in k for q in ('Hearth', 'Dock', 'FisherHut')) else above(o)
+    for k, o in {**ships(), 'Hearthbearer': ship()}.items(): S['icon-'+k.lower()] = o
     WEAPON = dict(BallistaTower=('TowerBallista', 9.5, 9.5), CatapultTower=('TowerCatapult', 9., 9.), FireTower=('TowerFire', 9.1, 9.5))
     def fort(side, k, f):
         def h(g):
@@ -328,9 +329,8 @@ else:
                 w, a, b = WEAPON[k]
                 with g.at(0, 0, a if side == 'German' else b): siege.ENGINES[side+w](g)
         return h
-    for side, d in (('German', fortress.GERMAN_WALLS), ('Greek', fortress.GREEK_WALLS)):
-        for k, f in d.items():
-            if k not in ('PalisadeB', 'WallB', 'WallC'): S['icon-'+(side+k).lower()] = above(geo(fort(side, k, f), 'icon-'+side+k))
+    for side, d in (('German', {**fortress.GERMAN_WALLS, 'Wall': ramparts.g_piece(-7.5, 1), 'Palisade': ramparts.g_fence(-7., 1)}), ('Greek', {**fortress.GREEK_WALLS, 'Wall': ramparts.h_piece(-7.5, 1), 'Palisade': ramparts.h_fence(-7., 1)})):
+        for k, f in d.items(): S['icon-'+(side+k).lower()] = above(geo(fort(side, k, f), 'icon-'+side+k))
     for k, f in siege.ENGINES.items():
         if 'Tower' not in k or 'SiegeTower' in k: ic(k.lower(), f)
     def thick(g): [g.box(1.3, 1., .6, STONE[(i+k) % 3], (-.7+1.4*i+.35*(k % 2)-.1, y, k*.64), .96) for k in range(3) for i in range(2) for y in (-.55, .55)]; g.box(3.3, .3, .3, IRON, (.05, -1.15, .8)); [g.cyl(.2, .2, .1, 6, GOLD, (x, -1.35, .95)) for x in (-1.1, 0, 1.1)]

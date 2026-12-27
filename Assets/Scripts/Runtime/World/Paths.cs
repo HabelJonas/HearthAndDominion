@@ -24,13 +24,12 @@ namespace HearthAndDominion
         /// <summary>After loading: the ground shows the old paths again.</summary>
         public void Restored() { dirty = true; next = 0; Upload(); }
 
-        /// <summary>Bare earth around a building.</summary>
-        public void Yard(Vector3 center, float radius)
+        /// <summary>Bare earth around a building, up to 3 m from it.</summary>
+        public void Yard(Footprint foot, float worn)
         {
-            int r = Mathf.CeilToInt(radius * 1.4f / Cell), c = Index(center), cx = c % N, cz = c / N;
-            for (int z = Mathf.Max(0, cz - r); z <= Mathf.Min(N - 1, cz + r); z++) for (int x = Mathf.Max(0, cx - r); x <= Mathf.Min(N - 1, cx + r); x++)
+            if (worn <= 0) return; const float wide = 3; int r = Mathf.CeilToInt((new Vector2(foot.X, foot.Z).magnitude + wide) / Cell), c = Index(foot.Center), cx = c % N, cz = c / N; for (int z = Mathf.Max(0, cz - r); z <= Mathf.Min(N - 1, cz + r); z++) for (int x = Mathf.Max(0, cx - r); x <= Mathf.Min(N - 1, cx + r); x++)
             {
-                float d = new Vector2((x + .5f) * Cell - IslandMap.Half - center.x, (z + .5f) * Cell - IslandMap.Half - center.z).magnitude / radius; ref float w = ref wear[z * N + x]; w = Mathf.Max(w, Mathf.Clamp01((1.35f - d) / .6f) * .8f);
+                float d = foot.Distance(new Vector3((x + .5f) * Cell - IslandMap.Half, 0, (z + .5f) * Cell - IslandMap.Half)); ref float w = ref wear[z * N + x]; w = Mathf.Max(w, Mathf.Clamp01(1.25f - d / wide) * worn);
             }
             dirty = true;
         }

@@ -105,8 +105,8 @@ namespace HearthAndDominion
                 var (e, by) = fallen[i]; var owner = e.Owner; if (!everyone.ContainsKey(e.Id)) continue; Lay(e); if (by && by.Owner != owner) { if (!owner.IsWild) by.Owner.Defeats++; owner.Losses++; } owner.Mourn(e);
                 if (e is Building b) { if (!owner.Defeated) Notify(owner, b.Burning ? $"{b.Title} has burned to the ground." : $"{b.Title} lies in ruins."); foreach (var p in Players) if (!owner.Defeated && p != owner && (p == Human ? b.Shown : b.Seen)) Notify(p, $"{owner.Called}'s {b.Title} has fallen."); owner.Recount(); }
             }
-            fallen.Clear(); foreach (var u in lost) Vanish(u); lost.Clear();
-            foreach (var (u, to) in won) { if (!u.Here()) continue; var before = u.Owner; Echo?.Won(u, to); Join(u, to); Notify(to, $"A {u.Title.ToLowerInvariant()} has left the enemy and serves you now."); Notify(before, $"One of your people has been won over: {u.Title}."); } won.Clear();
+            fallen.Clear(); for (int i = 0; i < lost.Count; i++) Vanish(lost[i]); lost.Clear(); // a ship that goes takes the people on board along
+            for (int i = 0; i < won.Count; i++) { var (u, to) = won[i]; if (!u.Here()) continue; var before = u.Owner; Echo?.Won(u, to); Join(u, to); Notify(to, $"A {u.Title.ToLowerInvariant()} has left the enemy and serves you now."); Notify(before, $"One of your people has been won over: {u.Title}."); } won.Clear();
         }
         /// <summary>Somebody has died or something has been destroyed: it falls down where everybody can see it.</summary>
         void Lay(Entity e)
@@ -115,7 +115,7 @@ namespace HearthAndDominion
             else if (e is Ship && e.Shown) Effects.Sink(e.Visual); else if (e is Unit && e.Shown && Swims(e.transform.position)) Effects.Drown(e.Visual); else if (e is Unit dead and not Animal && e.Shown) { Effects.Fell(dead); Crows.Died(dead.transform.position); }
             Destroy(e.gameObject);
         }
-        void Vanish(Unit u) { if (!u) return; u.Owner.Entities.Remove(u); everyone.Remove(u.Id); if (u is not Villager { IsLeaving: true }) { u.Owner.Losses++; u.Owner.Mourn(u); } u.Fall(); Echo?.Gone(u); Destroy(u.gameObject); }
+        void Vanish(Unit u) { if (!u || !everyone.ContainsKey(u.Id)) return; u.Owner.Entities.Remove(u); everyone.Remove(u.Id); if (u is not Villager { IsLeaving: true }) { u.Owner.Losses++; u.Owner.Mourn(u); } u.Fall(); Echo?.Gone(u); Destroy(u.gameObject); }
         void Join(Unit u, Player to) { Sounds.At("convert", u.transform.position); u.Owner.Entities.Remove(u); u.Forget(); u.ChangeOwner(to); to.Entities.Add(u); if (u is Fighter f) f.Stop(); else if (u is Villager v) v.Stop(); Effects.Rise(u.transform.position + Vector3.up, new Color(1, .85f, .3f), 14); }
 
         readonly float[] alarmAt = { -99, -99, -99, -99 }; readonly Vector3[] alarmed = new Vector3[MatchSetup.Most];

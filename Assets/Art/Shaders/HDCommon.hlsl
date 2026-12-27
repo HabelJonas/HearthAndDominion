@@ -62,9 +62,9 @@ float4 _HDYear; // how white the land is, how far the leaves have turned, how ma
 float _HDDry; // how yellow the grass is
 float4 _HDIce; // how far the ice reaches from the shores in metres, how thin it is, how far its broken floes have melted, and how hard the winter is
 float4 _HDWarm[8]; // a warm place: x, z, radius, and 1 when it also melts what lies on roofs and trees
-TEXTURE2D(_HDShoreTex); SAMPLER(sampler_HDShoreTex);
+TEXTURE2D(_HDShoreTex); SAMPLER(sampler_HDShoreTex); float _HDShoreSpan; // 1 / width of that picture: it holds whole squares and can be a little wider than the world
 static const half3 HDWhite = half3(.585, .630, .680);
-float HDShore(float2 xz) { return SAMPLE_TEXTURE2D_LOD(_HDShoreTex, sampler_HDShoreTex, (xz + _HDHeightParams.y) * _HDHeightParams.x, 0).r; } // metres to the closest shore
+float HDShore(float2 xz) { return SAMPLE_TEXTURE2D_LOD(_HDShoreTex, sampler_HDShoreTex, xz * _HDShoreSpan + .5, 0).r; } // metres to the closest shore
 half HDThaw(float2 xz, half high)
 {
     half t = 0; int n = (int)_HDYear.w; [loop] for (int i = 0; i < n; i++) { float4 w = _HDWarm[i]; t = max(t, (1 - smoothstep(w.z * .62, w.z, length(xz - w.xy))) * max(w.w, 1 - high)); } return t;

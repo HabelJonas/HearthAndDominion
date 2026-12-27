@@ -28,23 +28,24 @@ namespace HearthAndDominion
         public override float Distance(Vector3 p) => Foot.Distance(p);
         public bool Accepts(ResourceKind k) => Complete && Array.IndexOf(Info.Stores, k) >= 0;
         /// <summary>The front of the building; for the Hearth that is the land side.</summary>
-        public Vector3 Doorstep => Kind == BuildingKind.FisherHut ? transform.position + transform.forward * 2.2f : Kind == BuildingKind.Dock ? transform.position - transform.forward * (Info.Foot.y + Info.FootBack + 1.5f) : transform.position + (Kind == BuildingKind.Hearth ? -transform.forward : transform.forward) * (Info.Foot.y + 1.5f);
-        protected override Bounds Body => new(new Vector3(0, height / 2, -Info.FootBack), new Vector3(Foot.X * (Info.Closes ? 2 : 1.9f), height, Foot.Z * (Info.Closes ? 2.2f : 1.9f)));
+        public Vector3 Doorstep => Kind == BuildingKind.FisherHut ? transform.position + transform.forward * (Info.Foot.y + 1.2f) : Kind == BuildingKind.Dock ? transform.position - transform.forward * (Info.Foot.y + 1.5f) : transform.position + (Kind == BuildingKind.Hearth ? -transform.forward : transform.forward) * (Info.Foot.y + 1.5f);
+        protected override Bounds Body => new(new Vector3(0, height / 2, 0), Info.Part == WallPart.Piece ? new Vector3(Raster.Side, height, Raster.Side) : new Vector3(Foot.X * 2, height, Foot.Z * 2));
         [Unsaved] float height = 6; Transform model, scaffold, bucket; bool seen; float plantTimer; [Unsaved] float crank; Dice random; readonly List<GameObject> banners = new(); [Unsaved] string shape; [Unsaved] bool smokes;
 
-        public void Setup(BuildingKind kind, float length = 0)
+        public void Setup(BuildingKind kind)
         {
-            Kind = kind; Info = Balance.Buildings[kind]; Length = !Info.Closes ? 0 : length > 0 ? length : Info.Foot.x * 2; Foot = new Footprint(transform.position, transform.rotation, Info, kind != BuildingKind.Farm, Length) { Side = Info.Closes ? Owner.Index : -1 }; Divide(); random = new Dice(unchecked((int)((uint)((int)(transform.position.x * 31 + transform.position.z)) * 2654435761u >> 1))); if (kind != BuildingKind.Hearth) Life = .1f; if (kind == BuildingKind.Well) Yield = Game.Map.WellAt(transform.position); ShowAge();
-            scaffold = Game.Assets.Spawn("ConstructionSite", Visual, Owner).transform; Game.World.Forest.Paint(scaffold.gameObject, "ConstructionSite"); scaffold.localScale = new Vector3(Foot.X / 3.9f, Mathf.Clamp(height / 8, .6f, 2.2f), Info.Foot.y / 3.9f); scaffold.localPosition = Vector3.back * Info.FootBack; ShowProgress();
+            Kind = kind; Info = Balance.Buildings[kind]; Foot = Game.FootOf(kind, transform.position, transform.rotation); Foot.Side = Owner.Index; Divide(); random = new Dice(unchecked((int)((uint)((int)(transform.position.x * 31 + transform.position.z)) * 2654435761u >> 1))); if (kind != BuildingKind.Hearth) Life = .1f; if (kind == BuildingKind.Well) Yield = Game.Map.WellAt(transform.position); if (Info.Part != WallPart.Piece) ShowAge();
+            scaffold = Game.Assets.Spawn("ConstructionSite", Visual, Owner).transform; Game.World.Forest.Paint(scaffold.gameObject, "ConstructionSite"); ShowScaffold(); ShowProgress();
         }
+        void ShowScaffold() { scaffold.localScale = new Vector3(Foot.X / 3.9f, Mathf.Clamp(height / 8, .6f, 2.2f), Foot.Z / 3.9f); scaffold.localRotation = Quaternion.Inverse(transform.rotation) * Quaternion.LookRotation(Foot.Forward); }
 
         // ---------- shape ----------
         public static string ModelOf(BuildingKind kind, Civilization civ, Age age) => kind switch { BuildingKind.Hearth => civ.Prefix + "Hearth" + (age == Age.Landfall ? 1 : age < Age.Kingdom ? 2 : 3), BuildingKind.House => civ.Prefix + "House" + (age < Age.Stronghold ? 1 : 2), _ => Balance.Buildings[kind].Landmark ? kind.ToString() : civ.Prefix + kind };
         /// <summary>The Hearth and houses grow with every age.</summary>
         public void ShowAge()
         {
-            string wanted = ModelOf(Kind, Owner.Civ, Owner.Age) + Variant; if (wanted == shape) return; bool first = shape == null; shape = wanted; if (model) { if (Application.isPlaying) Destroy(model.gameObject); else DestroyImmediate(model.gameObject); }
-            model = Game.Assets.Spawn(wanted, Visual, Owner).transform; var points = ModelPoints.All[wanted]; height = Mathf.Min(points.Height * .8f, 24); if (Info.Closes) { height = Mathf.Min(points.Height, Info.Part == WallPart.Gate ? 11 : 8); model.localScale = new Vector3(Length / (Info.Foot.x * 2), 1, 1); } ShowDoors(); ShowProgress(); if (!first && Shown) Game.Effects.Burst(transform.position + Vector3.up * 4, new Color(.95f, .9f, .8f), 26, 9);
+            if (Info.Part == WallPart.Piece && Links < 0) return; string wanted = ModelOf(Kind, Owner.Civ, Owner.Age) + Variant; if (wanted == shape) { if (Info.Part == WallPart.Piece) model.localRotation = Raster.Turn(facing); return; } bool first = shape == null; shape = wanted; if (model) { if (Application.isPlaying) Destroy(model.gameObject); else DestroyImmediate(model.gameObject); }
+            model = Game.Assets.Spawn(wanted, Visual, Owner).transform; var points = ModelPoints.All[wanted]; height = Mathf.Min(points.Height * .8f, 24); if (Info.Closes) { height = Mathf.Min(points.Height, Info.Part == WallPart.Gate ? 11 : 8); model.localScale = new Vector3(Stretch, 1, 1); if (Info.Part == WallPart.Piece) model.localRotation = Raster.Turn(facing); } ShowDoors(); ShowProgress(); if (!first && Shown && !IsWall) Game.Effects.Burst(transform.position + Vector3.up * 4, new Color(.95f, .9f, .8f), 26, 9);
             foreach (var p in GetComponentsInChildren<Puffs>(true)) Destroy(p.gameObject); smokes = Kind == BuildingKind.Weaver && smokes; Smoke(); if (!first) DropFlames();
         }
         void Smoke()
@@ -76,7 +77,7 @@ namespace HearthAndDominion
         public void ShowBanner()
         {
             if (!Complete) return; int n = Mathf.Min(3, Owner.Upgrades.Count(u => Balance.Upgrades[u].At == Kind));
-            while (banners.Count < n) { var b = Game.Assets.Spawn(Owner.Civ.Prefix + "Banner", Visual, Owner); b.transform.localPosition = new Vector3(Info.Foot.x - .5f - banners.Count * 1.7f, -.1f, Info.Foot.y - .4f - Info.FootBack); b.transform.localScale = Vector3.one * .85f; banners.Add(b); }
+            while (banners.Count < n) { var b = Game.Assets.Spawn(Owner.Civ.Prefix + "Banner", Visual, Owner); b.transform.localPosition = new Vector3(Info.Foot.x - .5f - banners.Count * 1.7f, -.1f, Info.Foot.y - .4f); b.transform.localScale = Vector3.one * .85f; banners.Add(b); }
         }
 
         // ---------- building and repairing ----------
@@ -87,7 +88,7 @@ namespace HearthAndDominion
         {
             int best = -1; float bd = float.MaxValue; for (int i = 0; i < Foot.Slots; i++)
             {
-                if (builders.ContainsValue(i)) continue; var p = Foot.Slot(i, .7f); float d = Game.Flat(p, near); if (d < bd && Game.Map.HeightAt(p) > .3f && !(IsWall && Game.Map.Nav.InWall(p, .35f, Foot, Owner.Index))) { bd = d; best = i; }
+                if (builders.ContainsValue(i)) continue; var p = Foot.Slot(i, .7f); float d = Game.Flat(p, near); if (d < bd && Game.Map.HeightAt(p) > .3f && !Game.Map.Nav.InWall(p, .35f, Foot, Owner.Index)) { bd = d; best = i; }
             }
             builders[v] = best; return best;
         }
@@ -120,9 +121,9 @@ namespace HearthAndDominion
             scaffold.gameObject.SetActive(false); ShowArm(); Vector3 At(float x, float z) => new(x, 0, z);
             switch (Kind)
             {
-                case BuildingKind.Well: AddSource(ResourceKind.Water, Balance.GatherRate(ResourceKind.Water), 2.6f, "Drawing water", null, null, At(1.75f, 1.75f), At(-1.75f, 1.75f), At(1.75f, -1.75f), At(-1.75f, -1.75f)); bucket = Game.Assets.Spawn("WellBucket", Visual).transform; bucket.localPosition = new Vector3(0, 2.2f, 0); break;
+                case BuildingKind.Well: AddSource(ResourceKind.Water, Balance.GatherRate(ResourceKind.Water), 2.6f, "Drawing water", null, null, At(1.75f, 1.75f), At(-1.75f, 1.75f), At(1.75f, -1.75f), At(-1.75f, -1.75f)); if (Hemmed != 0) FindPlaces(); bucket = Game.Assets.Spawn("WellBucket", Visual).transform; bucket.localPosition = new Vector3(0, 2.2f, 0); break;
                 case BuildingKind.Farm: AddSource(ResourceKind.Food, Balance.FarmRate, 4.5f, "Farming", null, Stat.Farm, At(3.4f, 4.9f), At(-3.4f, 2.1f), At(3.4f, -.7f), At(3f, -3.5f)); Field = gameObject.AddComponent<Field>(); Field.Setup(this, Game.Assets); break;
-                case BuildingKind.FisherHut: Game.AddDeck(new Deck(this, Doorstep, transform.forward, 3.4f, 11, transform.position.y + .3f)); AddSource(ResourceKind.Food, Balance.FishRate, 1, "Fishing", "ToolRod", Stat.Fish, At(-.8f, 7), At(.8f, 8.6f), At(-.6f, 11.2f)); Source.transform.position = Doorstep; break;
+                case BuildingKind.FisherHut: Game.AddDeck(new Deck(this, Doorstep, transform.forward, 3.4f, 11, transform.position.y + .3f)); AddSource(ResourceKind.Food, Balance.FishRate, 1, "Fishing", "ToolRod", Stat.Fish, At(-.8f, 9), At(.8f, 10.6f), At(-.6f, 13.2f)); Source.transform.position = Doorstep; break;
                 case BuildingKind.Bakery: AddShop("Baking bread", Stat.Baking); break; case BuildingKind.Brewery: AddShop(Owner.Civ.Kind == CivKind.Germans ? "Brewing ale" : "Making wine", Stat.Brewing); break; case BuildingKind.Weaver: AddShop("Making cloth", Stat.Weaving); break;
             }
         }
@@ -142,7 +143,7 @@ namespace HearthAndDominion
         Vector3 ViewFrom(Vector3 at) { int best = 0; float bd = float.MaxValue; for (int i = 0; i < views.Length; i++) { float d = Game.Flat(Source.PlaceAt(i), at); if (d < bd) { bd = d; best = i; } } return views[best]; }
         static readonly List<Vector3> way = new();
         /// <summary>The way from outside to a work spot, around the walls.</summary>
-        public void WayIn(Vector3 from, Vector3 spot, Action<Vector3> add) { way.Clear(); if (Kind == BuildingKind.FisherHut) { Foot.Around(from, Doorstep, way); way.Add(spot); } else Foot.Around(from, spot, way); foreach (var p in way) add(p); }
+        public void WayIn(Vector3 from, Vector3 spot, Action<Vector3> add) { way.Clear(); if (Kind == BuildingKind.FisherHut) { Foot.Around(from, Doorstep, way); way.Add(spot); } else House.Around(from, spot, way); foreach (var p in way) add(p); }
         public Vector3 WorkView(Vector3 at, float lean) => views != null ? ViewFrom(at) : Kind == BuildingKind.FisherHut ? at + transform.right * (transform.InverseTransformPoint(at).x < 0 ? -1 : 1) + transform.forward * (lean * .5f) : transform.position;
 
         // ---------- improvements ----------

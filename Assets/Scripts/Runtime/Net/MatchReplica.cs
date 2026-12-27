@@ -80,7 +80,7 @@ namespace HearthAndDominion
                 case Told.Nothing: return false;
                 case Told.Unit: { int id = Id(); var side = Side(); var kind = r.Pick<UnitKind>(); int look = r.Byte(); var at = r.Spot(); if (now) g.Enter(id, side, kind, Civilization.All[look % Civilization.All.Length], at); break; }
                 case Told.Beast: { int id = Id(), herd = Id(); var at = r.Spot(); if (now) g.Enter(id, g.Herds[herd], at); break; }
-                case Told.House: { int id = Id(); var side = Side(); var kind = r.Pick<BuildingKind>(); var at = r.Vector(); float turn = r.Real(), level = r.Real(), length = r.Real(); if (now) g.Enter(id, side, kind, at, turn, level, Mathf.Clamp(length, 0, 30)); break; }
+                case Told.House: { int id = Id(); var side = Side(); var kind = r.Pick<BuildingKind>(); var at = r.Vector(); float turn = r.Real(), level = r.Real(); if (now) g.Enter(id, side, kind, at, turn, level); break; }
                 case Told.Source: { int id = Id(); string model = r.Text(40); var kind = r.Pick<ResourceKind>(); var at = r.Vector(); float much = r.Real(), growth = r.Real(); if (now) g.Enter(id, new NodeSpawn(model, kind, at, much), growth); break; }
                 case Told.Decor: { var d = new DecorSpawn(r.Text(40), r.Vector(), r.Real(), r.Real()); if (now) g.AddDecor(d); break; }
                 case Told.Crate: { int id = Id(); var kind = r.Pick<ResourceKind>(); int much = Id(); var at = r.Spot(); if (now) g.Enter(id, kind, much, at); break; }
@@ -124,7 +124,7 @@ namespace HearthAndDominion
 
         internal void Enter(int id, Player side, UnitKind kind, Civilization look, Vector3 at) { if (Find(id)) return; lastId = id - 1; SpawnUnit(side, kind, kind is UnitKind.Transport or UnitKind.Warship or UnitKind.Hearthbearer ? at : OnFloor(at), look[kind]).UpdateSeen(side == Human || Fog.IsVisible(at)); }
         internal void Enter(int id, Herd herd, Vector3 at) { if (Find(id)) return; lastId = id - 1; var a = Animal.Revive(this, herd.Kind, Map.OnGround(at)); a.Join(herd); herd.Members.Add(a); a.UpdateSeen(Fog.IsVisible(at)); }
-        internal void Enter(int id, Player side, BuildingKind kind, Vector3 at, float turn, float level, float length) { if (Find(id)) return; lastId = id - 1; var b = Balance.Buildings[kind].Part != WallPart.None ? RaiseWall(side, kind, at, Quaternion.Euler(0, turn, 0), length, level) : Construct(side, kind, at, Quaternion.Euler(0, turn, 0), level); if (kind == BuildingKind.Hearth) side.Hearth = b; if (side != Human) b.UpdateSeen(Fog.IsVisible(at)); }
+        internal void Enter(int id, Player side, BuildingKind kind, Vector3 at, float turn, float level) { if (Find(id)) return; lastId = id - 1; var b = Balance.Buildings[kind].Part != WallPart.None ? RaiseWall(side, kind, at, Quaternion.Euler(0, turn, 0), level) : Construct(side, kind, at, Quaternion.Euler(0, turn, 0), level); if (kind == BuildingKind.Hearth) side.Hearth = b; if (side != Human) b.UpdateSeen(Fog.IsVisible(at)); }
         internal void Enter(int id, NodeSpawn spawn, float growth) { if (FindSource(id)) return; lastThing = id - 1; AddNode(spawn, growth).SetShown(Fog.IsExplored(spawn.Position)); }
         internal void Enter(int id, ResourceKind kind, int amount, Vector3 at) { if (Flotsam.Exists(f => f.Id == id)) return; lastThing = id - 1; AddFlotsam(at, kind, amount); }
         internal void Leave(Entity e, int meat) { if (!e) return; if (meat > 0) lastThing = meat - 1; Lay(e); if (e is Building) e.Owner.Recount(); }

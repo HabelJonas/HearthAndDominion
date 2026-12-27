@@ -20,7 +20,7 @@ namespace HearthAndDominion
             var me = Game.Human; shown.Clear(); edges.Clear(); bool places = Placing is { } k && k != BuildingKind.Hearth, digs = Placing == BuildingKind.Well;
             if (places)
             {
-                Building.AreasOf(Placing.Value, me, null, planned); if (Balance.Buildings[Placing.Value].Part != WallPart.Piece) { var foot = new Footprint(ghostPoint, ghost ? ghost.transform.rotation : Quaternion.identity, Balance.Buildings[Placing.Value], false); foreach (var a in planned) Ring(a, ghostPoint, foot, true, false); }
+                Building.AreasOf(Placing.Value, me, null, planned); if (Balance.Buildings[Placing.Value].Part != WallPart.Piece) { var foot = Game.FootOf(Placing.Value, ghostPoint, ghost ? ghost.transform.rotation : Quaternion.identity); foreach (var a in planned) Ring(a, ghostPoint, foot, true, false); }
                 foreach (var b in me.Buildings) { Building.AreasOf(b.Kind, me, b, areas); foreach (var a in areas) if (a.Zone == Zone.Water || planned.Exists(p => p.Zone == a.Zone || a.Zone is Zone.Arrows or Zone.Weapon && p.Zone is Zone.Arrows or Zone.Weapon)) Ring(a, b.transform.position, b.Foot, false, true); }
             }
             else
@@ -29,7 +29,7 @@ namespace HearthAndDominion
                 foreach (var b in me.Buildings) { bool strong = bright.Contains(b); if (strong || Settings.Ranges) Around(b, strong); } foreach (var b in bright) if (b.Owner != me) Around(b, true); // always in the same order, so nothing has to be drawn anew that stays the same
                 if (Selection.Count == 1 && Selection[0] is Unit { Present: true, Reach: > 6 } u && u.Info.Attack > 0) Ring(new Area(u.Class == UnitClass.Siege ? Zone.Weapon : Zone.Arrows, u.Reach, u.Info.Near), u.transform.position, null, true, false);
             }
-            DrawLines(); if (soil && soil.activeSelf != digs) soil.SetActive(digs); if (digs) DrawSoil();
+            DrawLines(); DrawSquares(); if (soil && soil.activeSelf != digs) soil.SetActive(digs); if (digs) DrawSoil();
             void Around(Building b, bool strong) { Building.AreasOf(b.Kind, b.Owner, b, areas); foreach (var a in areas) if ((b.Owner == me || a.Zone is Zone.Arrows or Zone.Weapon) && (strong || a.Far < 100)) Ring(a, b.transform.position, b.Foot, strong, Settings.Ranges && b.Owner == me && a.Far < 100); }
         }
         /// <summary>Joins: belongs to the outline of the whole town.</summary>

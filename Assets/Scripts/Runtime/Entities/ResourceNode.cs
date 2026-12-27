@@ -82,11 +82,15 @@ namespace HearthAndDominion
         public bool TryBounds(out Bounds b) { b = default; if (!shown || Owner) return false; if (planted >= 0) { b = new Bounds(Position + Vector3.up * (high * size * .5f), new Vector3(4.4f, high, 4.4f) * size); return true; } if (body) b = body.bounds; return body; }
         void Resize() { if (stem) { stem.localScale = new Vector3(size, size, size * Mathf.Lerp(.22f, 1, Amount / (full * FallsAt))); return; } if (model) model.localScale = Vector3.one * (size * (.12f + .88f * Growth) * (Endless || Kind == ResourceKind.Wood ? 1 : Mathf.Lerp(.55f, 1, Amount / full))); }
 
+        /// <summary>The places around it have changed.</summary>
+        internal void Move(Vector3[] places) { if (places.Length == workers.Length) spots = places; }
+        /// <summary>At a well between two houses some places can only be reached from the other side.</summary>
+        bool Gets(Villager v, int i) => Owner.Hemmed == 0 || game.Map.Nav.FindPath(v.transform.position, spots[i], false, trip, null, .8f, v.Owner.Index) && game.Map.Nav.Arrives; static readonly System.Collections.Generic.List<Vector3> trip = new();
         /// <summary>Takes the free place that is closest to the villager.</summary>
         public bool Join(Villager v)
         {
             foreach (var w in workers) if (w == v) return true; if (!HasRoom) return false; int best = -1; float bd = float.MaxValue;
-            for (int i = 0; i < workers.Length; i++) if (!workers[i]) { float d = spots != null ? Game.Flat(spots[i], v.transform.position) : i; if (d < bd) { bd = d; best = i; } }
+            for (int i = 0; i < workers.Length; i++) if (!workers[i]) { float d = spots != null ? Game.Flat(spots[i], v.transform.position) : i; if (Owner && Owner.Hemmed != 0 && !Gets(v, i)) d += 1000; if (d < bd) { bd = d; best = i; } }
             workers[best] = v; angles[best] = float.NaN; return true;
         }
         /// <summary>The felled tree is cut up where it lies.</summary>

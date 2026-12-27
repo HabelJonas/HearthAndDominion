@@ -25,14 +25,14 @@ namespace HearthAndDominion
             if (OpenWall(lost, home, p => Way(lost, p))) { Rescues++; return; }
             if (game.Clock - torn < 6) return; torn = game.Clock; if (game.Map.Nav.Fence(lost, Me.Index) is not { } fence) return; if (fence.Count == 0) { if (game.Map.Nav.Beyond(lost, home, Me.Index, out var outside)) { who.Scramble(outside); Rescues++; } torn = -99; return; } // nothing but steep ground around them: they climb over it
             float Worth(Building b) => b.Info.Cost.Wood + b.Info.Cost.Stone + b.Info.Cost.Gold * 1.5f + (b.Info.Part == WallPart.Gate ? 9999 : 0);
-            var around = Me.Buildings.Where(b => b != Me.Home && !b.Info.Landmark && b.Kind != BuildingKind.Hearth && fence.Exists(b.Is)).OrderBy(Worth).ToList(); foreach (var b in around) { b.Block(false); bool free = Way(lost, home); b.Block(true); if (free) { Leave(b); Rescues++; return; } }
+            var around = Me.Buildings.Where(b => b != Me.Home && !b.Info.Landmark && b.Kind != BuildingKind.Hearth && fence.Exists(b.Is)).OrderBy(Worth).ToList(); foreach (var b in around) { b.Fence(false); bool free = Way(lost, home); b.Fence(true); if (free) { Leave(b); Rescues++; return; } }
             if (around.OrderBy(b => b.Info.Part == WallPart.Piece ? 0 : 1).FirstOrDefault(b => b.Info.Part is WallPart.Piece or WallPart.Tower) is { } wall) { Leave(wall); Rescues++; } // one yard lies inside another: the next one comes later
         }
 
         /// <summary>Opens a piece of the wall that has home on one side and the lost ones on the other.</summary>
         bool OpenWall(Vector3 lost, Vector3 home, System.Func<Vector3, bool> meets)
         {
-            foreach (var w in Me.Buildings.Where(b => b.Info.Part == WallPart.Piece).OrderBy(b => b.Foot.Distance(lost)).Take(14).ToList()) foreach (float far in Sides)
+            foreach (var w in Me.Buildings.Where(b => b.Info.Part == WallPart.Piece).OrderBy(b => b.Foot.Distance(lost)).Take(24).ToList()) foreach (float far in Sides)
             {
                 Vector3 p = w.Foot.Center + w.Foot.Forward * far, q = w.Foot.Center - w.Foot.Forward * far; if (!Free(p) || !Free(q)) continue; bool inside = Way(p, home); if (inside == Way(q, home) || !meets(inside ? q : p)) continue;
                 var gate = Affords(InfoOf(BuildingKind.Gate).Cost) ? game.PlaceGate(Me, BuildingKind.Gate, w.transform.position, Outward(w.transform.position)) : null; if (gate) Send(gate, 3); else Leave(w); return true;

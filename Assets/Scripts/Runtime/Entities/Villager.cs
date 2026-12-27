@@ -150,7 +150,7 @@ namespace HearthAndDominion
         void WalkToNode()
         {
             step = Step.ToNode; if (!node.Owner) { WorkPoint = node.StandFor(this, transform.position); Route(WorkPoint); return; }
-            WorkPoint = node.SpotOf(this) ?? node.transform.position; var hut = node.Owner; if (hut.Foot.Distance(transform.position) < 8 || !hut.Foot.Solid) { Follow(); hut.WayIn(transform.position, WorkPoint, Waypoint); return; }
+            WorkPoint = node.SpotOf(this) ?? node.transform.position; var hut = node.Owner; if (hut.Hemmed != 0) { Route(WorkPoint); return; } if (hut.Foot.Distance(transform.position) < 8 || !hut.Foot.Solid) { Follow(); hut.WayIn(transform.position, WorkPoint, Waypoint); return; }
             Route(hut.transform.position, hut.Foot); if (Shut) return; var from = Destination; hut.WayIn(from, WorkPoint, Then);
         }
         void Waypoint(Vector3 p) => Then(p);

@@ -86,7 +86,7 @@ namespace HearthAndDominion
         public void Setup(Game game, Vector3 at) { transform.position = Shrine = at; shrine = game.Assets.Spawn("Shrine", transform); game.World.Forest.Paint(shrine, "Shrine"); shrine.transform.SetParent(transform.parent, true); model = game.Assets.Spawn("Relic", transform).transform; model.localPosition = Vector3.up * .8f; }
         public void Take(Monk m) { Carrier = m; }
         public void Drop(Vector3 at) { Carrier = null; Home = null; transform.position = at; }
-        public void Rest(Building b) { Carrier = null; Home = b; transform.position = b.transform.position + b.transform.forward * (b.Info.Foot.y + .8f - b.Info.FootBack); }
+        public void Rest(Building b) { Carrier = null; Home = b; transform.position = b.transform.position + b.transform.forward * (b.Info.Foot.y + .8f); }
         public void SetShown(bool explored, bool visible) { if (shrine.activeSelf != explored) shrine.SetActive(explored); shown = Carrier ? visible : explored; if (model.gameObject.activeSelf != shown) model.gameObject.SetActive(shown); }
         void Update() { if (!shown) return; model.localPosition = new Vector3(0, Carrier ? 4.3f : Home ? 1.6f : .85f + Mathf.Sin(Time.time * 1.6f) * .12f, 0); model.localRotation = Quaternion.Euler(0, Time.time * 25 % 360, 0); model.localScale = Vector3.one * (Carrier ? .7f : 1); }
     }

@@ -49,14 +49,15 @@ namespace HearthAndDominion.Tests
         protected static void Rich(Player p) { foreach (var k in Balance.Resources) p.Stock.Add(k, 20000); }
 
         protected static Quaternion Toward(Vector3 from, Vector3 to) { var d = to - from; d.y = 0; return Quaternion.LookRotation(d); }
-        /// <summary>Finds a legal place around the Hearth the way a player would and pays for the building.</summary>
-        protected Building Put(Player p, BuildingKind kind, float near = 24, bool done = false)
+        static float Near(Player p, BuildingKind kind, Vector3 q, Quaternion turn) { Game.Fit(kind, ref q, ref turn); var foot = Game.FootOf(kind, q, turn); return p.Buildings.Min(b => b.Foot.Gap(foot)); }
+        /// <summary>Finds a legal place around the Hearth the way a player would and pays for the building. With a street, there is room for one on all sides.</summary>
+        protected Building Put(Player p, BuildingKind kind, float near = 24, bool done = false, float street = 0)
         {
             string why = "", last = ""; var reasons = new Dictionary<string, int>(); var home = p.Home.transform.position;
             for (int i = 0; i < 2600; i++)
             {
-                var q = game.Map.OnGround(home + Quaternion.Euler(0, i * 37, 0) * Vector3.forward * (near + i * .05f)); if (q.x == home.x && q.z == home.z) continue; var turn = Toward(q, home); if (Balance.AtShore(kind) && !game.Map.FindShoreSite(q, 14, out q, out turn)) continue;
-                if (!game.CanPlace(p, kind, q, turn, out why)) { last = why; reasons[why] = reasons.GetValueOrDefault(why) + 1; continue; }
+                var q = game.Map.OnGround(home + Quaternion.Euler(0, i * 37, 0) * Vector3.forward * (near + i * .05f)); if (q.x == home.x && q.z == home.z) continue; var turn = Toward(q, home); if (Balance.AtShore(kind) && !game.Map.FindShoreSite(kind, q, 14, out q, out turn)) continue;
+                if (!game.CanPlace(p, kind, q, turn, out why) || street > 0 && Near(p, kind, q, turn) < street) { last = why ??= "no street"; reasons[why] = reasons.GetValueOrDefault(why) + 1; continue; }
                 var b = game.PlaceBuilding(p, kind, q, turn); Assert.IsNotNull(b, "placed " + kind); if (done) { b.Work(1000); Assert.IsTrue(b.Complete, kind + " done"); } return b;
             }
             Assert.Fail($"no place for {kind}: {string.Join(", ", reasons.Select(r => r.Key + " x" + r.Value))}"); return null;
@@ -74,13 +75,13 @@ namespace HearthAndDominion.Tests
         {
             var c = new[] { new Vector3(-half, 0, -half), new Vector3(half, 0, -half), new Vector3(half, 0, half), new Vector3(-half, 0, half) }; var made = new List<Building>(); for (int i = 0; i < 4; i++) { var line = game.WallLine(p, kind, at + c[i], at + c[(i + 1) % 4]); Assert.IsTrue(line.All(s => s.Problem == null), "side " + i + ": " + string.Join(", ", line.Select(s => s.Problem ?? "ok").Distinct())); made.AddRange(game.PlaceWall(p, kind, at + c[i], at + c[(i + 1) % 4])); } Finish(made); return made;
         }
-        /// <summary>Open ground of the own island where a ring of walls can stand, with room around it.</summary>
+        /// <summary>Open ground of the own island where a ring of walls can stand, with room around it. The middle of a square.</summary>
         protected Vector3 Site(float half, float room, float near = 45, Player who = null)
         {
             who ??= Me;
             for (int i = 0; i < 5000; i++)
             {
-                var q = who.Home.Doorstep + Quaternion.Euler(0, i * 41, 0) * Vector3.forward * (near + i * .03f); q.y = 0; bool ok = true; for (int a = 0; a < 24 && ok; a++) { var e = q + Quaternion.Euler(0, a * 45, 0) * Vector3.forward * room * (1 - a / 8 * .3f); ok = game.Map.Nav.IsWalkable(e) && game.Map.Nav.SameRegion(e, who.Home.Doorstep); }
+                var q = who.Home.Doorstep + Quaternion.Euler(0, i * 41, 0) * Vector3.forward * (near + i * .03f); q = Raster.Middle(Raster.At(q)); bool ok = true; for (int a = 0; a < 24 && ok; a++) { var e = q + Quaternion.Euler(0, a * 45, 0) * Vector3.forward * room * (1 - a / 8 * .3f); ok = game.Map.Nav.IsWalkable(e) && game.Map.Nav.SameRegion(e, who.Home.Doorstep); }
                 var c = new[] { new Vector3(-half, 0, -half), new Vector3(half, 0, -half), new Vector3(half, 0, half), new Vector3(-half, 0, half) }; for (int k = 0; k < 4 && ok; k++) ok = game.WallLine(who, BuildingKind.Palisade, q + c[k], q + c[(k + 1) % 4]).All(s => s.Problem == null); for (int k = -1; k <= 1 && ok; k++) ok = game.WallLine(who, BuildingKind.Palisade, q + new Vector3(-half - 3, 0, k * 6), q + new Vector3(half + 3, 0, k * 6)).All(s => s.Problem == null); if (ok) return game.Map.OnGround(q);
             }
             Assert.Fail("no place for a ring"); return default;
@@ -93,7 +94,7 @@ namespace HearthAndDominion.Tests
             yield return Settled(seed, Civs[seed % 2], Civs[(seed + 1) % 2]); Calm(); game.Fog.Revealed = true; foreach (var p in game.Players) { p.Reach(Age.Dominion); p.KnowsMap = true; } var at = Site(15, 30, 75); var ring = Ring(Me, BuildingKind.Wall, at, 15); Finish(new[] { game.PlaceGate(Me, BuildingKind.Gate, at + new Vector3(15, 0, 2), Quaternion.identity), game.PlaceGate(Me, BuildingKind.BallistaTower, at + new Vector3(15, 0, 15), Quaternion.identity), game.PlaceGate(Me, BuildingKind.FireTower, at + new Vector3(-15, 0, -15), Quaternion.identity) });
             Building Side(float x) => ring.First(b => b && b.transform.position.z > at.z + 14 && Mathf.Abs(b.transform.position.x - at.x - x) < 1); for (int i = 0; i < 3; i++) Assert.IsTrue(At<Soldier>(Me, UnitKind.Archer, at + new Vector3(i * 1.5f - 4, 0, 5)).Man(Side(6))); Assert.IsTrue(At<Villager>(Me, UnitKind.Hunter, at + new Vector3(-9, 0, 4)).Guard(Side(-6))); for (int i = 0; i < 4; i++) At<Soldier>(Me, UnitKind.Spearman, at + new Vector3(i * 2 - 3, 0, 0));
             var belfry = At<Soldier>(Foe, UnitKind.SiegeTower, at + new Vector3(0, 0, 25)); belfry.Assault(Side(0)); Assert.IsTrue(Run(40, () => belfry.Docked), "docks: " + belfry.Status); for (int i = 0; i < 9; i++) { var s = At<Soldier>(Foe, UnitKind.Spearman, at + new Vector3(i - 4, 0, 24)); if (i % 3 == 0) s.AttackMove(at); else s.MoveTo(at); } for (int i = 0; i < 2; i++) At<Soldier>(Foe, UnitKind.Ram, at + new Vector3(-9 - i * 5, 0, 23)).Assault(Side(-6 - i * 6)); Assert.IsTrue(game.Map.Nav.NearestOn(at + new Vector3(12, 0, 58), at, 40, out var dry)); At<Soldier>(Foe, UnitKind.Catapult, dry).Assault(Side(12)); At<Soldier>(Foe, UnitKind.Ballista, at + new Vector3(4, 0, 40)).Assault(belfry.Docked);
-            for (int i = 0; i < 2; i++) Assert.IsTrue(At<Soldier>(Me, UnitKind.Archer, at + new Vector3(8 + i, 0, -9)).Man(ring.First(b => b && b.transform.position.z < at.z - 14))); for (int i = 0; i < 400; i++) { game.Tick(.1f); if (Foe.Soldiers.Any(s => s.Climbs)) break; } Assert.IsTrue(Foe.Soldiers.Any(s => s.Climbs), "someone is on the bridge: " + string.Join(", ", Foe.Soldiers.Select(s => s.Status)));
+            for (int i = 0; i < 2; i++) { var bow = At<Soldier>(Me, UnitKind.Archer, at + new Vector3(8 + i, 0, -9)); var post = ring.First(b => b.Here() && b.transform.position.z < at.z - 14); Assert.IsTrue(bow.Man(post), $"{bow.transform.position - at} to {post.transform.position - at}, {post.Shape}, free {post.FreePost(bow, bow.transform.position)}, walkable {game.Map.Nav.IsWalkable(bow.transform.position)}"); } for (int i = 0; i < 400; i++) { game.Tick(.1f); if (Foe.Soldiers.Any(s => s.Climbs)) break; } Assert.IsTrue(Foe.Soldiers.Any(s => s.Climbs), "someone is on the bridge: " + string.Join(", ", Foe.Soldiers.Select(s => s.Status)));
         }
         /// <summary>What somebody says they are doing.</summary>
         protected static string Doing(Unit u) => u switch { Villager v => v.Status, Soldier s => s.Status, Monk m => m.Status, Ship s => s.Status, _ => "" };

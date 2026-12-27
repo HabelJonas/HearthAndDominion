@@ -8,7 +8,8 @@ namespace HearthAndDominion
     {
         /// <summary>Where someone is who is not simply standing on the ground.</summary>
         protected enum Rung { Ground, Up, Top, Down, Over }
-        protected Rung rung; int place; Building bound; Soldier bridge; readonly List<Vector3> stroll = new(); bool leaves, off; [Unsaved] GameObject ladder;
+        protected Rung rung; int place; Building bound; Soldier bridge; readonly List<Vector3> stroll = new(); /// <summary>The piece somebody is on after each point of the stroll.</summary>
+        readonly List<Building> tops = new(); bool leaves, off; [Unsaved] GameObject ladder;
         /// <summary>The piece of wall someone climbs or stands on.</summary>
         public Building Wall { get; private set; }
         /// <summary>The piece where someone has a place on top, also while they are still on their way.</summary>
@@ -41,17 +42,17 @@ namespace HearthAndDominion
         {
             var p = bound.Post(place); float side = bound.Foot.Inside(transform.position).y < 0 ? -1 : 1; for (int i = 0; i < 2; i++, side = -side) { var at = LadderFoot(bound, p, side); if (Game.Map.HeightAt(at) < .4f || Game.Map.Nav.InWall(at, .3f, null, Owner.Index)) continue; if (Route(at) && Game.Flat(Destination, at) < 1.6f) return true; } Halt(); Unbind(); return false;
         }
-        static Vector3 LadderFoot(Building wall, Vector3 post, float side) { var l = wall.Foot.Inside(post); float x = wall.Info.Part == WallPart.Gate ? Mathf.Sign(l.x) * (wall.Foot.X - 1.6f) : Mathf.Clamp(l.x, 2.1f - wall.Foot.X, wall.Foot.X - 2.1f); return wall.Foot.World(x, side * (wall.Foot.Z + Foothold)); }
+        static Vector3 LadderFoot(Building wall, Vector3 post, float side) { var l = wall.Foot.Inside(post); float x = wall.Info.Part == WallPart.Gate ? Mathf.Sign(l.x) * (wall.Foot.X - 1.6f) : Mathf.Clamp(l.x, .7f - wall.Foot.X, wall.Foot.X - .7f); return wall.Foot.World(x, side * (wall.Foot.Z + Foothold)); }
         const float Foothold = 1.35f;
         void Unbind() { if (bound) bound.Release(this); bound = null; }
         /// <summary>Along the tops of the walls to the new place. False when the walls do not hang together.</summary>
         bool Walk()
         {
-            stroll.Clear(); if (Wall != bound) { var way = Game.AlongTheTop(Wall, bound); if (way.Count == 0) return false; for (int i = 0; i + 1 < way.Count; i++) { Vector3 a = way[i].Joint(0), b = way[i].Joint(1); stroll.Add(Mathf.Min(Game.Flat(a, way[i + 1].Joint(0)), Game.Flat(a, way[i + 1].Joint(1))) < Mathf.Min(Game.Flat(b, way[i + 1].Joint(0)), Game.Flat(b, way[i + 1].Joint(1))) ? a : b); } } stroll.Add(bound.Post(place)); return true;
+            stroll.Clear(); tops.Clear(); if (Wall != bound) { var way = Game.AlongTheTop(Wall, bound); if (way.Count == 0) return false; for (int i = 0; i + 1 < way.Count; i++) { stroll.Add(Game.Between(way[i], way[i + 1])); tops.Add(way[i + 1]); } } stroll.Add(bound.Post(place)); tops.Add(bound); return true;
         }
 
         // ---------- coming down ----------
-        void Descend() { leaves = true; stroll.Clear(); if (rung != Rung.Top) return; var l = Wall.Foot.Inside(LadderFoot(Wall, transform.position, 1)); stroll.Add(Wall.Foot.World(l.x, Wall.Foot.Inside(transform.position).y)); off = true; }
+        void Descend() { leaves = true; stroll.Clear(); tops.Clear(); if (rung != Rung.Top) return; var l = Wall.Foot.Inside(LadderFoot(Wall, transform.position, 1)); stroll.Add(Wall.Foot.World(l.x, Wall.Foot.Inside(transform.position).y)); off = true; }
         /// <summary>Down on the side where the way goes on.</summary>
         float DownSide()
         {
@@ -90,7 +91,7 @@ namespace HearthAndDominion
                     Wall = bound; rung = Rung.Up; var l = bound.Foot.Inside(bound.Post(place)); var at = LadderFoot(bound, bound.Post(place), bound.Foot.Inside(transform.position).y < 0 ? -1 : 1); transform.position = Place(at); Mount(bound.Foot.Inside(at).y < 0 ? -1 : 1); return true;
                 case Rung.Up or Rung.Down:
                     climb = Mathf.Clamp01(climb + dt / Balance.ClimbSeconds * (rung == Rung.Up ? 1 : -1.25f)); var p = Vector3.Lerp(step0, step1, climb); var wall = Wall.Foot.World(Wall.Foot.Inside(p).x, 0); transform.position = Place(p); Face(wall); if (rung == Rung.Up && climb >= 1) { rung = Rung.Top; if (!bound || !Walk()) Descend(); } else if (rung == Rung.Down && climb <= 0) Land(); return true;
-                case Rung.Top: if (stroll.Count == 0 && off) { off = false; rung = Rung.Down; Mount(DownSide()); return true; } if (stroll.Count == 0) return false; float budget = Speed * dt; while (budget > 0 && stroll.Count > 0) { var to = stroll[0] - transform.position; to.y = 0; float d = to.magnitude; if (d <= budget + .02f) { budget -= d; transform.position = Place(stroll[0]); stroll.RemoveAt(0); if (off) { } else if (stroll.Count == 0) { Wall = bound; Face(bound.Foot.World(bound.Foot.Inside(transform.position).x, bound.Foot.Inside(transform.position).y * 20)); } else foreach (var b in Game.AlongTheTop(Wall, bound)) if (b != Wall) { Wall = b; break; } continue; } Face(transform.position + to); transform.position = Place(transform.position + to / d * budget); budget = 0; } return true;
+                case Rung.Top: if (stroll.Count == 0 && off) { off = false; rung = Rung.Down; Mount(DownSide()); return true; } if (stroll.Count == 0) return false; float budget = Speed * dt; while (budget > 0 && stroll.Count > 0) { var to = stroll[0] - transform.position; to.y = 0; float d = to.magnitude; if (d <= budget + .02f) { budget -= d; transform.position = Place(stroll[0]); stroll.RemoveAt(0); if (tops.Count > 0) { if (tops[0].Here()) Wall = tops[0]; else { stroll.Clear(); tops.Clear(); if (!bound || !Walk()) Descend(); continue; } tops.RemoveAt(0); } if (!off && stroll.Count == 0) Face(bound.Foot.World(bound.Foot.Inside(transform.position).x, bound.Foot.Inside(transform.position).y * 20)); continue; } Face(transform.position + to); transform.position = Place(transform.position + to / d * budget); budget = 0; } return true;
                 default:
                     if (!bridge.Here() || !Wall.Here()) { Tumble(); return true; } float z = Vector3.Dot(transform.position - bridge.transform.position, bridge.transform.forward); if (climb == 0) { var foot = BeforeBridge(bridge); if (Game.Flat(transform.position, foot) > Speed * dt) { var step = Vector3.MoveTowards(transform.position, new Vector3(foot.x, transform.position.y, foot.z), Speed * dt); step.y = Game.FloorAt(step); Face(foot); transform.position = step; return true; } z = Over[0].z; climb = 1; } float v = Over[^1].speed; for (int i = 1; i < Over.Length; i++) if (z < Over[i].z) { v = Over[i].speed; break; }
                     z += v * dt; transform.rotation = bridge.transform.rotation; transform.position = Place(bridge.transform.position + bridge.transform.forward * z); if (z >= Over[^1].z) { bridge = null; Land(); } return true;
@@ -103,7 +104,7 @@ namespace HearthAndDominion
         }
         /// <summary>The wall or the tower under the feet is gone.</summary>
         internal void LoseWall(Building wall) { if (bound == wall) { bound.Release(this); bound = null; if (rung == Rung.Ground) Halt(); } if (Wall == wall && rung != Rung.Ground) Tumble(); }
-        void Tumble() { rung = Rung.Ground; Wall = null; bridge = null; climb = 0; off = false; stroll.Clear(); heading = default; Unbind(); Halt(); var p = transform.position; if (!Game.Map.Nav.Nearest(p, false, 20, out var q, Owner.Index)) q = p; transform.position = Place(q); if (!Game.IsReplica) Hurt(Balance.TumbleDamage, null); }
+        void Tumble() { rung = Rung.Ground; Wall = null; bridge = null; climb = 0; off = false; stroll.Clear(); tops.Clear(); heading = default; Unbind(); Halt(); var p = transform.position; if (!Game.Map.Nav.Nearest(p, false, 20, out var q, Owner.Index)) q = p; transform.position = Place(q); if (!Game.IsReplica) Hurt(Balance.TumbleDamage, null); }
         /// <summary>Gives up the place on a wall that somebody has not reached yet.</summary>
         protected void ForgetWall() { if (rung == Rung.Ground) Unbind(); else if (rung == Rung.Up) { leaves = false; } }
 
