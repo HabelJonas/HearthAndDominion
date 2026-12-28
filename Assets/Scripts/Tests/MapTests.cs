@@ -82,6 +82,24 @@ namespace HearthAndDominion.Tests
                 Debug.Log($"PLAYTEST world {size} {isles} seed {seed}: {map.Islands.Count} islands of {map.Islands.Min(i => i.Radius):0} to {map.Islands.Max(i => i.Radius):0} m, {map.Bridges.Count} bridges, {map.Nodes.Count} things to gather, narrows {map.Nav.Narrows:0} m");
             }
         }
+        /// <summary>A number always gives the same land, on every system and in every version. Saved games and friends count on it.</summary>
+        [Test]
+        [TestCase(1, MapSize.Small, Isles.Some, false, "aea86f9cb92dd73f")]
+        [TestCase(7, MapSize.Small, Isles.Many, false, "f0f2abcd21f55356")]
+        [TestCase(9, MapSize.Medium, Isles.Some, false, "bef237d8b653e600")]
+        [TestCase(10, MapSize.Small, Isles.Some, true, "8a828fdee3a3617f")]
+        public void TheLandStaysAsItWas(int seed, MapSize size, Isles isles, bool broad, string sum)
+        {
+            ulong h = 14695981039346656037; foreach (float v in new IslandMap(seed, 2 + seed % 3, size, isles, broad).Heights) foreach (byte b in System.BitConverter.GetBytes(v)) h = unchecked((h ^ b) * 1099511628211); Assert.AreEqual(sum, h.ToString("x16"));
+        }
+
+        /// <summary>The sine for the making of the world gives what that of Linux gives.</summary>
+        [Test]
+        public void TheSteadySineIsTheUsualOne()
+        {
+            var r = new System.Random(1); int other = 0; for (int i = 0; i < 1000000; i++) { float x = ((float)r.NextDouble() - .5f) * (i % 2 == 0 ? 13 : 1400); if (Steady.Sin(x) != (float)System.Math.Sin(x) || Steady.Cos(x) != (float)System.Math.Cos(x)) other++; } Assert.LessOrEqual(other, Application.platform == RuntimePlatform.LinuxEditor ? 0 : 5);
+        }
+
         /// <summary>The point of the broad worlds: at least twice as much flat land for houses on an island.</summary>
         [Test]
         public void BroadIslandsHaveMoreRoomForHouses([Values(3, 5, 8)] int seed)

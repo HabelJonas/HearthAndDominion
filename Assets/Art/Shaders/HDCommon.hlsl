@@ -91,7 +91,7 @@ half3 HDSky(float3 d)
 // What nobody has seen yet looks exactly like the mist or the sky behind it, so that no tree and no hill gives it away.
 half3 HDUnknown(float3 ws)
 {
-    float3 d = normalize(ws - _WorldSpaceCameraPos); if (d.y >= 0) return HDSky(d); return lerp(HDMist(_WorldSpaceCameraPos + d * min(_WorldSpaceCameraPos.y / max(-d.y, .001), 4000)), HDAir(d), smoothstep(.27, 0, -d.y));
+    float3 d = normalize(ws - _WorldSpaceCameraPos); half3 c = 0; if (d.y >= 0) c = HDSky(d); else c = lerp(HDMist(_WorldSpaceCameraPos + d * min(_WorldSpaceCameraPos.y / max(-d.y, .001), 4000)), HDAir(d), 1 - smoothstep(0, .27, -d.y)); return c;
 }
 // A place somebody has seen, but where nobody is now.
 half3 HDRemember(half3 c) { return lerp(dot(c, half3(.2126, .7152, .0722)).xxx, c, .35) * half3(.40, .45, .52); }

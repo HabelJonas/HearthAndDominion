@@ -23,8 +23,11 @@ namespace HearthAndDominion
     {
         const int MostMatch = 48 << 20; const float LoadPatience = 60;
         public static Session Current { get; private set; }
-        /// <summary>Both sides must run exactly the same build. In the editor all are the same.</summary>
-        public static int Build { get; } = Sign(Application.buildGUID + Application.version);
+        /// <summary>Both sides must run a build of the same files, on Windows or Linux. In the editor all are the same.</summary>
+        public static int Build { get; } = Sign(Stamp() + Application.version);
+        /// <summary>GameBuild leaves this file beside the data of the game. It says what the build was made from, while the engine's own number is another one for every build.</summary>
+        public const string StampFile = "stamp.txt";
+        static string Stamp() { try { return File.ReadAllText(Path.Combine(Application.dataPath, StampFile)).Trim(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Application.buildGUID; } }
         static int Sign(string s) { int h = 5381; foreach (char c in s ?? "") h = unchecked(h * 33 + c); return h; }
 
         public bool IsHost { get; private set; }

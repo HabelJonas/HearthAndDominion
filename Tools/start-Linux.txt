@@ -1,0 +1,10 @@
+Hearth & Dominion for Linux
+
+1. Unpack the archive: tar xzf HearthAndDominion-*-Linux.tar.gz
+2. Start HearthAndDominion.x86_64 in the new folder.
+
+It needs a 64-bit system and a graphics card with Vulkan or OpenGL 4.5.
+If something looks wrong or it does not start, use start-with-opengl.sh.
+
+Saved games are in ~/.config/unity3d/DefaultCompany/HearthAndDominion/Saves
+To play together, everybody needs the same version of the game.

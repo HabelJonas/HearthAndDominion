@@ -195,8 +195,8 @@ namespace HearthAndDominion
         {
             var found = new List<Lake>(); int want = More(i, 1) + r.Next(2); for (int k = 0; k < 260 && found.Count < want; k++)
             {
-                float a = Range(r, 0, Mathf.PI * 2), d = Range(r, .1f, .72f) * i.Radius, radius = Range(r, 13, 21); var c = i.Center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d; if (found.Exists(l => Vector2.Distance(l.Center, c) < 90)) continue;
-                bool flat = true; for (int s = 0; s < 12 && flat; s++) { float b = s * Mathf.PI / 6; float h = Generate(c.x + Mathf.Cos(b) * radius * 1.6f, c.y + Mathf.Sin(b) * radius * 1.6f), far = Generate(c.x + Mathf.Cos(b) * (radius + 32), c.y + Mathf.Sin(b) * (radius + 32)); flat = h > 2.6f && h < 9 && far > 1.6f; } if (flat) found.Add(new Lake(c, radius));
+                float a = Range(r, 0, Mathf.PI * 2), d = Range(r, .1f, .72f) * i.Radius, radius = Range(r, 13, 21); var c = i.Center + new Vector2(Steady.Cos(a), Steady.Sin(a)) * d; if (found.Exists(l => Vector2.Distance(l.Center, c) < 90)) continue;
+                bool flat = true; for (int s = 0; s < 12 && flat; s++) { float b = s * Mathf.PI / 6; float h = Generate(c.x + Steady.Cos(b) * radius * 1.6f, c.y + Steady.Sin(b) * radius * 1.6f), far = Generate(c.x + Steady.Cos(b) * (radius + 32), c.y + Steady.Sin(b) * (radius + 32)); flat = h > 2.6f && h < 9 && far > 1.6f; } if (flat) found.Add(new Lake(c, radius));
             }
             i.Lakes.AddRange(found);
         }
@@ -249,7 +249,7 @@ namespace HearthAndDominion
         /// <summary>Levels the ground for a building: level all over it and a little beyond, and from there a slope. Refreshes the walkable cells around it.</summary>
         public void Flatten(Terrace t)
         {
-            Terraces.Add(t); float far = t.Reach, cos = Mathf.Cos(t.Turn * Mathf.Deg2Rad), sin = Mathf.Sin(t.Turn * Mathf.Deg2Rad); int r = Mathf.CeilToInt(far / Step), cx = Mathf.RoundToInt((t.At.x + Half) / Step), cz = Mathf.RoundToInt((t.At.z + Half) / Step);
+            Terraces.Add(t); float far = t.Reach, cos = Steady.Cos(t.Turn * Mathf.Deg2Rad), sin = Steady.Sin(t.Turn * Mathf.Deg2Rad); int r = Mathf.CeilToInt(far / Step), cx = Mathf.RoundToInt((t.At.x + Half) / Step), cz = Mathf.RoundToInt((t.At.z + Half) / Step);
             for (int z = Mathf.Max(0, cz - r); z <= Mathf.Min(Resolution - 1, cz + r); z++) for (int x = Mathf.Max(0, cx - r); x <= Mathf.Min(Resolution - 1, cx + r); x++)
             {
                 float dx = x * Step - Half - t.At.x, dz = z * Step - Half - t.At.z, away = new Vector2(Mathf.Max(0, Mathf.Abs(dx * cos - dz * sin) - t.Half.x), Mathf.Max(0, Mathf.Abs(dx * sin + dz * cos) - t.Half.y)).magnitude - t.Edge; if (away > t.Rim) continue; ref float h = ref Heights[z * Resolution + x]; if (h < -.3f) continue;
@@ -278,7 +278,7 @@ namespace HearthAndDominion
             float best = 0; Vector3 dir = default;
             for (int i = 0; i < 24; i++)
             {
-                float a = i * Mathf.PI / 12; var d = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
+                float a = i * Mathf.PI / 12; var d = new Vector3(Steady.Sin(a), 0, Steady.Cos(a));
                 float near = HeightAt(p + d * 22), mid = HeightAt(p + d * 30), far = HeightAt(p + d * 40);
                 if (near > -.5f || mid > -1.4f || far > -2.2f || HeightAt(p + d * 8) < .2f) continue;
                 float score = 10 - Mathf.Max(near, -4) - Mathf.Max(mid, -6);
@@ -296,7 +296,7 @@ namespace HearthAndDominion
         {
             if (TryHearthSite(near, out site)) return true;
             for (float r = 4; r <= search; r += 4)
-                for (int i = 0; i < 16; i++) { float a = i * Mathf.PI / 8; if (TryHearthSite(near + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r, out site)) return true; }
+                for (int i = 0; i < 16; i++) { float a = i * Mathf.PI / 8; if (TryHearthSite(near + new Vector3(Steady.Cos(a), 0, Steady.Sin(a)) * r, out site)) return true; }
             return false;
         }
 
@@ -309,7 +309,7 @@ namespace HearthAndDominion
             var list = new List<HearthSite>();
             for (int i = 0; i < 32; i++)
             {
-                float a = i * Mathf.PI / 16; var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); var c = new Vector3(island.Center.x, 0, island.Center.y);
+                float a = i * Mathf.PI / 16; var d = new Vector3(Steady.Cos(a), 0, Steady.Sin(a)); var c = new Vector3(island.Center.x, 0, island.Center.y);
                 for (float r = island.Radius * 1.5f; r > 20; r -= 3)
                     if (HeightAt(c + d * r) > .3f) { for (float k = 10; k <= 19; k += 3) if (test(c + d * (r - k), out var s)) { list.Add(s); break; } break; }
             }
@@ -347,7 +347,7 @@ namespace HearthAndDominion
             {
                 for (int i = 0; i < 300; i++)
                 {
-                    float a = turn + (i < 220 ? (sector + (float)r.NextDouble()) / sectors : (float)r.NextDouble()) * Mathf.PI * 2, d = Mathf.Sqrt((float)r.NextDouble()) * island.Radius * 1.15f; p = OnGround(c + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d);
+                    float a = turn + (i < 220 ? (sector + (float)r.NextDouble()) / sectors : (float)r.NextDouble()) * Mathf.PI * 2, d = Mathf.Sqrt((float)r.NextDouble()) * island.Radius * 1.15f; p = OnGround(c + new Vector3(Steady.Cos(a), 0, Steady.Sin(a)) * d);
                     if (p.y > minH && p.y < maxH && SlopeAt(p.x, p.z) < slope && Dry(p) && Free(p, radius)) return true;
                 }
                 p = default; return false;
@@ -375,7 +375,7 @@ namespace HearthAndDominion
                     if (Nodes.Exists(n => n.Kind == kind && Vector3.Distance(n.Position, s.Position) < 95 && Nav.SameRegion(n.Position, s.Position))) continue;
                     for (int i = 0, n = 0; i < 400 && n < (kind == ResourceKind.Gold ? 2 : 3); i++)
                     {
-                        float a = Range(r, 0, Mathf.PI * 2), gap = 3f; var p = OnGround(s.Position + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * Range(r, 28, 85));
+                        float a = Range(r, 0, Mathf.PI * 2), gap = 3f; var p = OnGround(s.Position + new Vector3(Steady.Cos(a), 0, Steady.Sin(a)) * Range(r, 28, 85));
                         if (p.y < 1.8f || p.y > 18 || SlopeAt(p.x, p.z) > .45f || !Dry(p) || !Nav.SameRegion(p, s.Position) || !Free(p, gap)) continue;
                         Nodes.Add(kind == ResourceKind.Food ? new NodeSpawn("BerryBush", kind, p, 150) : kind == ResourceKind.Stone ? new NodeSpawn("StoneDeposit", kind, p, 450) : new NodeSpawn("GoldDeposit", kind, p, 600)); taken.Add((p, gap)); n++;
                     }
@@ -434,7 +434,7 @@ namespace HearthAndDominion
             {
                 count = More(island, count); float crown = room + (room < 2.5f ? .7f : 4), landing = room + (shore ? 20 : 29); for (int i = 0; i < 400 && count > 0; i++)
                 {
-                    float a = Range(r, 0, Mathf.PI * 2), d = Mathf.Sqrt((float)r.NextDouble()) * island.Radius * 1.2f, size = Range(r, .9f, 1.12f), turn = Range(r, 0, 360); var way = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); if (shore) for (d = island.Radius * 1.5f; d > 20 && HeightAt(c + way * d) < -.1f;) d -= 1.5f;
+                    float a = Range(r, 0, Mathf.PI * 2), d = Mathf.Sqrt((float)r.NextDouble()) * island.Radius * 1.2f, size = Range(r, .9f, 1.12f), turn = Range(r, 0, 360); var way = new Vector3(Steady.Cos(a), 0, Steady.Sin(a)); if (shore) for (d = island.Radius * 1.5f; d > 20 && HeightAt(c + way * d) < -.1f;) d -= 1.5f;
                     var p = OnGround(c + way * d); if (p.y < low || p.y > high || IslandAt(p, 9) != island || OnBridge(p, room + 3)) continue; bool good = true; for (int k = 0; k < 8 && good; k++) good = Mathf.Abs(HeightAt(p + Quaternion.Euler(0, k * 45, 0) * Vector3.forward * room) - p.y) < uneven;
                     foreach (var h in harbours) good &= Game.Flat(h.Position, p) > landing; if (good) foreach (var t in trees) if ((t - p).sqrMagnitude < crown * crown) { good = false; break; } if (good) foreach (var t in kept) if ((t.p - p).sqrMagnitude < (t.r + room) * (t.r + room)) { good = false; break; } if (!good) continue;
                     if (shore) turn = Quaternion.LookRotation(new Vector3(HeightAt(p.x, p.z - 5) - HeightAt(p.x, p.z + 5), 0, HeightAt(p.x + 5, p.z) - HeightAt(p.x - 5, p.z)) + Vector3.right * .001f).eulerAngles.y + Range(r, -22, 22); // wrecks lie along the beach
@@ -464,7 +464,7 @@ namespace HearthAndDominion
 
         float ShoreDistance(Vector3 p)
         {
-            for (float r = 10; r < 130; r += 8) for (int i = 0; i < 16; i++) { float a = i * Mathf.PI / 8; if (HeightAt(p + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r) > 0) return r; }
+            for (float r = 10; r < 130; r += 8) for (int i = 0; i < 16; i++) { float a = i * Mathf.PI / 8; if (HeightAt(p + new Vector3(Steady.Cos(a), 0, Steady.Sin(a)) * r) > 0) return r; }
             return 130;
         }
     }

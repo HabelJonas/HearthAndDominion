@@ -1,0 +1,12 @@
+Hearth & Dominion for Windows
+
+1. Unpack the whole archive first (right click the zip, "Extract All"). The game does not start from inside the zip.
+2. Start HearthAndDominion.exe.
+3. Windows may say "Windows protected your PC", because the game is not signed. Click "More info", then "Run anyway".
+4. If the firewall asks: allow it for private networks if you want to play with a friend in the same network.
+
+It needs 64-bit Windows 10 or 11 and a graphics card with DirectX 11 or newer.
+If something looks wrong, start it from a command line with -force-vulkan or -force-d3d11.
+
+Saved games are in %USERPROFILE%\AppData\LocalLow\DefaultCompany\HearthAndDominion\Saves
+To play together, everybody needs the same version of the game.
