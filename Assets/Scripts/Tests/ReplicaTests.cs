@@ -77,6 +77,32 @@ namespace HearthAndDominion.Tests
             yield return Follow(match); foreach (var f in frames) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); Assert.IsNull(game.Replica.Trouble); Same(host, Picture(), 0); Assert.AreEqual(stumps, Stumps()); Assert.AreEqual(decor, Decor); CollectionAssert.AreEqual(grown, game.Players.Select(p => p.Buildings.Single(b => b.Kind == BuildingKind.ForesterLodge).TreesAround)); Assert.AreEqual(4, game.Players[1].Buildings.Single(b => b.Kind == BuildingKind.ForesterLodge).Tenders); yield return null;
         }
 
+        /// <summary>An animal that dies on the move lies a step further on at the friend's than at the host's. A building beside it takes it away on both sides or on none.</summary>
+        [UnityTest]
+        public IEnumerator AFriendKeepsTheMeatBesideAHouse([Values(false, true)] bool wall)
+        {
+            yield return Settled(3, CivKind.Greeks, CivKind.Germans); game.Occupy(1, true); var kind = wall ? BuildingKind.Palisade : BuildingKind.House; var me = game.Players[0]; me.Reach(Age.Stronghold); me.Stock.Add(ResourceKind.Wood, 500); var at = Site(12, 24, 70, me); var turn = Quaternion.identity; Game.Fit(kind, ref at, ref turn); var foot = Game.FootOf(kind, at, turn);
+            var deer = game.Wild.Entities.OfType<Animal>().Take(2).ToList(); Vector3 Beside(int side, float far) => game.Map.OnGround(foot.World(side * (foot.X + far), 0)); for (int i = 0; i < 2; i++) deer[i].transform.position = Beside(i * 2 - 1, i == 0 ? 1.2f : 2.8f); var match = game.Save(); Tell(1);
+            for (int i = 0; i < 2; i++) { deer[i].transform.position = Beside(i * 2 - 1, i == 0 ? 2.8f : 1.2f); deer[i].Hurt(1e9f, null); } game.Tick(.1f); var meat = deer.Select(d => d.Carcass).ToList(); Assert.IsTrue(meat.All(m => m)); Assert.IsTrue(game.PlaceBuilding(me, kind, at, turn, true)); Assert.Greater(meat[0].Amount, 0, "beside it"); Assert.AreEqual(0, meat[1].Amount, "under it");
+            for (int i = 0; i < 4; i++) game.Echo.Flush(); var host = Picture(); yield return Follow(match); foreach (var f in frames) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); Assert.IsNull(game.Replica.Trouble); Same(host, Picture(), 0); yield return null;
+        }
+
+        /// <summary>The moment in which a tree is used up: nobody works at it any more, on both sides.</summary>
+        [UnityTest]
+        public IEnumerator AFriendForgetsAUsedUpBush()
+        {
+            yield return Settled(3, CivKind.Greeks, CivKind.Germans); game.Occupy(1, true); var me = game.Players[0]; var bush = game.FindNode(me, ResourceKind.Food, me.Home.Doorstep, 200); var v = Make<Villager>(me, UnitKind.Villager, me.Home.Doorstep); Assert.IsTrue(v.Gather(bush)); Run(1);
+            var match = game.Save(); Tell(1); bush.Take(1e9f); for (int i = 0; i < 4; i++) game.Echo.Flush(); var host = new Wire(4096); v.Write(host, game.Players[1]); int who = v.Id; yield return Follow(match); foreach (var f in frames) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); Assert.IsNull(game.Replica.Trouble); var friend = new Wire(4096); game.Find(who).Write(friend, game.Players[1]); CollectionAssert.AreEqual(host.ToArray(), friend.ToArray()); yield return null;
+        }
+
+        /// <summary>One goes and another takes the place in the same moment, whoever of the two is told first.</summary>
+        [UnityTest]
+        public IEnumerator AFriendSeesWhoTakesAPlace([Values(false, true)] bool first)
+        {
+            yield return Settled(3, CivKind.Greeks, CivKind.Germans); game.Occupy(1, true); var me = game.Players[0]; Villager New() => Make<Villager>(me, UnitKind.Villager, me.Home.Doorstep); var early = first ? New() : null; var bush = game.FindNode(me, ResourceKind.Food, me.Home.Doorstep, 200); var crew = new List<Villager>(); while (bush.HasRoom) { crew.Add(New()); Assert.IsTrue(crew[^1].Gather(bush)); } var next = early ?? New(); Run(1);
+            var match = game.Save(); Tell(1); crew[0].Stop(); Assert.IsTrue(next.Gather(bush)); Assert.IsFalse(bush.HasRoom); for (int i = 0; i < 4; i++) game.Echo.Flush(); int place = bush.Id, who = next.Id, all = bush.Workers; yield return Follow(match); foreach (var f in frames) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); Assert.IsNull(game.Replica.Trouble); Assert.AreEqual(all, game.FindSource(place).Workers); Assert.GreaterOrEqual(game.FindSource(place).PlaceOf((Villager)game.Find(who)), 0); yield return null;
+        }
+
         /// <summary>A whole hard winter with two computers: snow, ice, people on it, and the day when it breaks. Both sides walk over the same ice.</summary>
         [UnityTest]
         public IEnumerator AFriendSeesTheWinter()

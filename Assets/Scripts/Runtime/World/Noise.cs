@@ -23,7 +23,7 @@ namespace HearthAndDominion
             float Corner(int a, int b)
             {
                 float t = Hash(ix + a, iy + b, seed) * Mathf.PI * 2;
-                return Mathf.Cos(t) * (fx - a) + Mathf.Sin(t) * (fy - b);
+                return Steady.Cos(t) * (fx - a) + Steady.Sin(t) * (fy - b);
             }
             return 1.5f * Mathf.Lerp(Mathf.Lerp(Corner(0, 0), Corner(1, 0), u), Mathf.Lerp(Corner(0, 1), Corner(1, 1), u), v);
         }

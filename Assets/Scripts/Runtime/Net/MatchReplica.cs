@@ -61,10 +61,12 @@ namespace HearthAndDominion
         }
 
         // ---------- one report ----------
+        /// <summary>Whoever came to a place that was still taken, because the one who leaves it is only told later in the same report.</summary>
+        internal readonly List<Villager> Standing = new();
         void Apply(Frame f)
         {
             var r = f.Data; shown = f.Clock; Played++; game.At(f.Clock); while (Event(r, true)) { } int moves = r.At; for (int n = r.Number(100000, "moves"); n > 0; n--) Move(r);
-            for (int n = r.Number(100000, "states"); n > 0; n--) { var e = r.Who<Entity>(game); int size = r.Number(4096, "state"), end = r.At + size; if (size > r.Left) throw new InvalidDataException("state too short"); if (e) { e.Read(r); if (r.At != end) throw new InvalidDataException($"{e.GetType().Name} has the wrong length"); } r.At = end; }
+            for (int n = r.Number(100000, "states"); n > 0; n--) { var e = r.Who<Entity>(game); int size = r.Number(4096, "state"), end = r.At + size; if (size > r.Left) throw new InvalidDataException("state too short"); if (e) { e.Read(r); if (r.At != end) throw new InvalidDataException($"{e.GetType().Name} has the wrong length"); } r.At = end; } foreach (var v in Standing) if (v) v.Sit(); Standing.Clear();
             int rest = r.At; r.At = moves; for (int n = r.Number(100000, "moves"); n > 0; n--) { var (u, at, turn) = Move(r); if (u.Here()) u.Stand(at, turn); } r.At = rest;
             for (int n = r.Number(100000, "sources"); n > 0; n--) { var s = game.FindSource(r.Number(int.MaxValue, "source")); float much = r.Number(int.MaxValue, "amount") / 2f; if (s) s.Told(much); }
             foreach (var p in game.Players) if (r.Bool()) p.Read(r); for (int n = r.Number(game.Relics.Count, "relics"); n > 0; n--) game.Relics[r.Number(game.Relics.Count - 1, "relic")].Read(r, game);
