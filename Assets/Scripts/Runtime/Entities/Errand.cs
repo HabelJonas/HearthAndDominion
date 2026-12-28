@@ -41,6 +41,6 @@ namespace HearthAndDominion
             if (!Who.Here()) return false; if (u is Fighter f) f.Assault(Who); else if (u is Villager w) w.Fight(Who); return true;
         }
         /// <summary>Builds or repairs, and works there once it stands.</summary>
-        static bool Work(Villager v, Building b) { if (!b.Here()) return false; if (b.Burning) return v.Douse(b, true); if (b.Complete && b.Life >= 1) return b.Source && v.Gather(b.Source); v.Build(b); return v.Task == VillagerTask.Building; }
+        static bool Work(Villager v, Building b) { if (!b.Here()) return false; if (b.Burning) return v.Douse(b, true); if (b.Complete && b.Life >= 1) return b.Source ? v.Gather(b.Source) : v.Tend(b); v.Build(b); return v.Task == VillagerTask.Building; }
     }
 }

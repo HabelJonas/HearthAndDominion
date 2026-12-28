@@ -14,9 +14,12 @@ namespace HearthAndDominion
         /// <summary>Two people every second, so that even in a big town nobody waits for long.</summary>
         void Rescue()
         {
-            if (!Me.Home || !Me.Home.Complete) return; var home = Me.Home.Doorstep; var all = Me.Entities.Where(e => e is Unit { Present: true } u and not Ship && !u.OnTop && !u.Climbs && game.SameShore(u.transform.position, home)).ToList(); if (all.Count == 0) return;
+            if (!Me.Home || !Me.Home.Complete) return; var home = Door(); var all = Me.Entities.Where(e => e is Unit { Present: true } u and not Ship && !u.OnTop && !u.Climbs && game.SameShore(u.transform.position, home)).ToList(); if (all.Count == 0) return;
             for (int i = 0; i < 2; i++) { var who = (Unit)all[asked++ % all.Count]; if (Way(who.transform.position, home)) continue; LetOut(who, home); return; }
         }
+
+        /// <summary>The doorstep, or the closest open place if a steep bank lies there. Otherwise everybody would count as shut in, and buildings would be torn down for nothing.</summary>
+        Vector3 Door() { var d = Me.Home.Doorstep; return game.Map.Nav.IsWalkable(d, Me.Index) || !game.Map.Nav.Nearest(d, false, 16, out var p, Me.Index) ? d : game.Map.OnGround(p); }
 
         /// <summary>First a gate or a hole in the wall beside them. When no wall can be opened, the cheapest building around them has to go that would give them their way back.</summary>
         void LetOut(Unit who, Vector3 home)

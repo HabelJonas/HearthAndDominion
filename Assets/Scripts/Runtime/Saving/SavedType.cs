@@ -17,7 +17,7 @@ namespace HearthAndDominion
     static class SavedType
     {
         public enum Form { Bool, Byte, Int, Long, Float, Double, Text, Enum, Vector2, Vector3, Turn, Maybe, Array, List, Set, Map, Struct, Reference, Unknown }
-        public readonly struct Slot { public readonly string Key; public readonly FieldInfo Field; public readonly Type Type; public Slot(string key, FieldInfo field) { Key = key; Field = field; Type = field.FieldType; } }
+        public sealed class Slot { public readonly string Key; public readonly FieldInfo Field; public readonly Type Type; public readonly Form Form; public Slot(string key, FieldInfo field) { Key = key; Field = field; Type = field.FieldType; Form = FormOf(Type); } }
 
         static readonly Dictionary<Type, Slot[]> slots = new(); static readonly Dictionary<Type, Form> forms = new();
         /// <summary>Things that stand in the world. They are built first and filled afterwards.</summary>

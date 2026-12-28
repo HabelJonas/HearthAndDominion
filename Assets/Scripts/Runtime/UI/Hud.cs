@@ -44,7 +44,7 @@ namespace HearthAndDominion
             tooltip = Box(game, "panel tooltip"); tipTitle = Text(tooltip, "title"); tipText = Text(tooltip, "status"); tipCosts = Box(tooltip, "costs"); tipWhy = Text(tooltip, "why"); Show(tooltip, false);
             var mapPanel = Box(game, "panel map", true); mapImage = Box(mapPanel, "map-image", true);
             mapImage.RegisterCallback<PointerDownEvent>(e => MapClick(e.localPosition, e.button)); mapImage.RegisterCallback<PointerMoveEvent>(e => { if ((e.pressedButtons & 1) != 0) MapClick(e.localPosition, 0); });
-            Text(game, "panel hint", "Shift + right click: do this next  |  H: Hearth\nFull stop: idle villager  |  T: all troops  |  X: stop\nF: attack on the way  |  G: hold  |  V: all ranges  |  Z: last alarm\nM: music  |  F5: save  |  F9: load  |  Esc: menu");
+            BuildView(); Text(game, "panel hint", "Q and E, or drag with the middle button: turn the camera\nPage Up and Down: tilt  |  Home: usual view\nShift + right click: do this next  |  H: Hearth\nFull stop: idle villager  |  T: all troops  |  X: stop\nF: attack on the way  |  G: hold  |  V: all ranges  |  Z: last alarm\nM: music  |  F5: save  |  F9: load  |  Esc: menu");
             floats = Box(game, "root"); floats.SendToBack(); toasts = Box(game, "toasts"); box = Box(game, "box"); Show(box, false); hover = Text(game, "panel hover"); Show(hover, false); paused = Text(game, "panel paused", "Paused"); Show(paused, false);
             var menu = Box(game, "menu"); Add(menu, "small", new Button(TogglePause) { text = "Pause", focusable = false }); Add(menu, "small", new Button(ToggleMenu) { text = "Menu", focusable = false }); line.BringToFront(); Show(game, false);
         }
@@ -137,7 +137,7 @@ namespace HearthAndDominion
         {
             SettingKeys(); TickSaves(); TickFriends(); if (!Game.Running) return; Measure(); Rig.Free = Blocking;
             if (Controls.DragBox is { } r) { var a = Panel(new Vector2(r.xMin, r.yMax)); var b = Panel(new Vector2(r.xMax, r.yMin)); box.style.left = a.x; box.style.top = a.y; box.style.width = b.x - a.x; box.style.height = b.y - a.y; Show(box, true); } else Show(box, false);
-            var hint = Controls.PlacementHint ?? Controls.HoverText; Show(hover, hint != null); if (hint != null && UnityEngine.InputSystem.Mouse.current is { } mouse) { hover.text = hint; var p = Panel(mouse.position.ReadValue()); hover.style.left = p.x + 20; hover.style.top = p.y + 16; }
+            TurnCompass(); var hint = Controls.PlacementHint ?? viewHint ?? Controls.HoverText; Show(hover, hint != null); if (hint != null && UnityEngine.InputSystem.Mouse.current is { } mouse) { hover.text = hint; var p = Panel(mouse.position.ReadValue()); hover.style.left = p.x + 20; hover.style.top = p.y + 16; }
             MoveFloats(); MoveTags();
             if ((timer -= Time.unscaledDeltaTime) < 0) { timer = .12f; Refresh(); }
             if ((mapTimer -= Time.unscaledDeltaTime) < 0) { mapTimer = .2f; DrawMap(); }
@@ -199,7 +199,7 @@ namespace HearthAndDominion
                     else if (InWinter(b) is { } cold) text = cold;
                     else if (b.Queued > 0) { progress = b.TrainProgress; text = b.HousingFull ? "Build a house to make room" : $"{me.Info(b.Queue[0]).Name} in training, {b.Queued} in queue"; }
                     else if (b.Making is { } u) { progress = b.MakeProgress; text = $"Working on {Balance.Upgrades[u].Name}"; }
-                    else if (b.Info.Prayers) text = $"{Praying(b)}{(b.Relics.Count > 0 ? $", {b.Relics.Count} relic{(b.Relics.Count == 1 ? "" : "s")}" : "")}: {b.FaithRate * 60:0} faith a minute. {(b.Praying == 0 ? "Right click it with villagers or monks, and they pray" : me.Patrons > 0 ? me.Civ.Patrons[me.Patrons - 1].Name + " is with you" : "More prayers bring help from heaven")}"; else if (b.Kind == BuildingKind.ForesterLodge) text = $"{b.TreesAround} trees around. New ones are planted and grow by themselves";
+                    else if (b.Info.Prayers) text = $"{Praying(b)}{(b.Relics.Count > 0 ? $", {b.Relics.Count} relic{(b.Relics.Count == 1 ? "" : "s")}" : "")}: {b.FaithRate * 60:0} faith a minute. {(b.Praying == 0 ? "Right click it with villagers or monks, and they pray" : me.Patrons > 0 ? me.Civ.Patrons[me.Patrons - 1].Name + " is with you" : "More prayers bring help from heaven")}"; else if (b.Kind == BuildingKind.ForesterLodge) text = GroveText(b);
                     else if (b.Info.Walk > 0) text = $"{b.Guards.Count(g => g.Here() && g.OnTop)}/{b.Posts} archers on top. Select archers and right click the wall to send them up"; else if (b.Kind == BuildingKind.Well) text = $"{b.Source.Workers}/{b.Source.Slots} villagers draw water here and put out fires up to {Game.WellArea(me):0} m away.{WaterHere(b.Yield)}"; else if (b.Info.Serves > 0) text = TavernText(b); else if (b.Source && b.Source.Makes) text = ShopText(b); else if (b.Source) text = $"{b.Source.Workers}/{b.Source.Slots} villagers working here"; else if (b.Kind == BuildingKind.Hearth) text = b.FlagText is { } goal ? $"New villagers {goal}" : "Right click a resource, a building site or a temple: new villagers go there"; else if (b.Trains.Any()) text = b.FlagText is { } goal ? $"New troops {goal}" : "Right click to set where new troops gather"; break;
                 default: return;
             }
@@ -241,8 +241,7 @@ namespace HearthAndDominion
             foreach (var f in Game.Flotsam) if (f.Shown) { Dot(f.transform.position, 2, new Color32(30, 24, 12, 255)); Dot(f.transform.position, 1, new Color32(255, 214, 110, 255)); }
             foreach (var g in Game.Relics) if (!g.Carrier && !g.Home && fog.IsExplored(g.transform.position)) { Dot(g.transform.position, 2, new Color32(60, 40, 0, 255)); Dot(g.transform.position, 1, new Color32(255, 240, 170, 255)); }
             foreach (var p in Game.Players) foreach (var e in p.Entities) if (e.Present && (p == Game.Human || e.Shown)) { int r = e is Ship ? 3 : e is Building b ? b.Kind == BuildingKind.Hearth ? 4 : b.Info.Landmark ? 3 : 2 : 1; Dot(e.transform.position, r + 1, new Color32(12, 18, 24, 255)); Dot(e.transform.position, r, Color.Lerp(p.Color, Color.white, .3f)); }
-            var eye = Rig.Pivot; float w = Rig.Distance * .55f; var turn = Quaternion.Euler(0, Rig.Yaw, 0); var q = new[] { new Vector3(-w, 0, -w * .6f), new(w, 0, -w * .6f), new(w * 1.4f, 0, w * .9f), new(-w * 1.4f, 0, w * .9f) };
-            for (int k = 0; k < 4; k++) { Vector3 a = eye + turn * q[k], b = eye + turn * q[(k + 1) % 4]; for (float t = 0; t < 1; t += .015f) Dot(Vector3.Lerp(a, b, t), 0, new Color32(246, 236, 214, 255)); }
+            var q = InView(); for (int k = 0; k < 4; k++) { Vector3 a = q[k], b = q[(k + 1) % 4]; for (float t = 0, step = 1 / Mathf.Max(8, (b - a).magnitude / FogOfWar.Cell); t < 1; t += step) Dot(Vector3.Lerp(a, b, t), 0, new Color32(246, 236, 214, 255)); }
             pings.RemoveAll(p => Time.unscaledTime - p.since > 9); foreach (var (at, since) in pings) if ((Time.unscaledTime - since) % .8f < .5f) for (int a = 0; a < 40; a++) { float s = a * Mathf.PI / 20; Dot(at + new Vector3(Mathf.Cos(s), 0, Mathf.Sin(s)) * 34, 1, new Color32(255, 70, 50, 255)); }
             map.SetPixels32(mapPixels); map.Apply(false);
         }

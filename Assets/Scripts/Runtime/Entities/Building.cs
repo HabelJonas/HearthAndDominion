@@ -227,22 +227,6 @@ namespace HearthAndDominion
             if (!Game.IsReplica) foreach (var u in Queue) Owner.Stock.Refund(Owner.CostOf(u)); Queue.Clear(); foreach (var r in Relics) r.Drop(Game.Map.OnGround(Foot.Edge(transform.position + UnityEngine.Random.insideUnitSphere, 2))); Relics.Clear(); if (Source) Source.Remove(); ThrowDown(); Game.RemoveBuilding(this);
         }
 
-        // ---------- forester ----------
-        public int TreesAround { get { int n = 0; foreach (var x in Game.Nodes) if (x.Kind == ResourceKind.Wood && Game.Flat(x.transform.position, transform.position) < TreeRange) n++; return n; } }
-        void TickForester(float dt)
-        {
-            if ((plantTimer += dt * Owner.Of(Stat.Planting)) < 9) return; plantTimer = 0; if (TreesAround >= 16) return;
-            for (int i = 0; i < 12; i++)
-            {
-                float a = (float)random.NextDouble() * Mathf.PI * 2, d = 10 + (float)random.NextDouble() * 15; var p = Game.Map.OnGround(transform.position + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d);
-                if (p.y < 1.9f || Game.Map.SlopeAt(p.x, p.z) > .6f || !Game.Map.Nav.IsWalkable(p) || Game.World.Paths.IsPath(p)) continue;
-                bool free = true; foreach (var n in Game.Nodes) if (Game.Flat(n.transform.position, p) < 3.4f) { free = false; break; }
-                if (free) foreach (var o in Game.Players) foreach (var b in o.Buildings) free &= b.Foot.Distance(p) > 4;
-                if (!free) continue;
-                Game.AddNode(new NodeSpawn(IslandMap.TreeFor(Game.Map.IslandAt(p)?.Biome ?? Biome.Temperate, p.y, (float)random.NextDouble() * .6f - .3f, (float)random.NextDouble()), ResourceKind.Wood, p, 50), .05f); return;
-            }
-        }
-
         /// <summary>Fields rest in winter, and when they can be worked again, their farmers come back by themselves.</summary>
         internal void TickField(float dt)
         {

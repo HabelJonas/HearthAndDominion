@@ -6,7 +6,7 @@ using UnityEngine;
 namespace HearthAndDominion
 {
     /// <summary>What the person at the screen had in front of them.</summary>
-    public sealed class Outlook { public Vector3 Pivot; public float Yaw = 25, Distance = 95; public int Goal; public List<Entity> Selection = new(); public Entity[][] Groups; }
+    public sealed class Outlook { public Vector3 Pivot; public float Yaw = 25, Distance = 95, Tilt; public int Goal; public List<Entity> Selection = new(); public Entity[][] Groups; }
 
     /// <summary>
     /// Writes the whole match down and builds it up again. First everything that stands in the world is made anew (Skeleton), then every object gets
@@ -14,7 +14,7 @@ namespace HearthAndDominion
     /// </summary>
     public sealed partial class Game
     {
-        struct NodePart { public NodeSpawn Spawn; public float Growth, Size, Turn; }
+        internal struct NodePart { public NodeSpawn Spawn; public float Growth, Size, Turn; }
         struct HousePart { public int Side, Id; public BuildingKind Kind; public bool Complete; public Vector3 At; public Quaternion Turn; }
         /// <summary>Look: the people this unit once came from. Whoever was won over keeps clothes and weapons.</summary>
         struct UnitPart { public int Side, Id; public UnitKind Kind; public CivKind Look; public AnimalKind? Beast; public Vector3 At; public Quaternion Turn; }
@@ -82,7 +82,7 @@ namespace HearthAndDominion
         public static string LoadProblem;
         void Start()
         {
-            if (Pending is not { } match) return; Pending = null; try { if (Session.Current) Session.Current.Prepare(this); Resume(match); if (!IsReplica && Setup.Versus && !(Session.Current && Session.Current.IsHost)) Occupy(1, false); if (!IsReplica) { var next = Setup.Copy(); next.Seed = 0; next.Versus = next.ComputerControlsHuman = false; next.Goods = true; next.Winters = MatchSetup.Next.Winters; MatchSetup.Next = next; } }
+            if (Pending is not { } match) return; Pending = null; try { if (Session.Current) Session.Current.Prepare(this); Resume(match); if (!IsReplica && Setup.Versus && !(Session.Current && Session.Current.IsHost)) Occupy(1, false); if (!IsReplica) { var next = Setup.Copy(); next.Seed = 0; next.Versus = next.ComputerControlsHuman = false; next.Goods = next.Broad = true; next.Winters = MatchSetup.Next.Winters; MatchSetup.Next = next; } }
             catch (Exception e) { Debug.LogWarning("Loading failed: " + e); LoadProblem = e is InvalidOperationException ? e.Message : "This game cannot be loaded."; if (IsReplica && Session.Current) { LoadProblem = null; Session.Current.Fail("The match of your friend cannot be shown here. Do you both have the same version of the game?"); } UnityEngine.SceneManagement.SceneManager.LoadScene(gameObject.scene.buildIndex); }
         }
 

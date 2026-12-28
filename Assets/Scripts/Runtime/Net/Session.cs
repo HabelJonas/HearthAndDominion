@@ -37,7 +37,7 @@ namespace HearthAndDominion
         NetPort port; NetLink link; Meeting meeting; RouterDoor router; readonly Queue<byte[]> later = new(); Task<byte[]> packing; Game game; byte[] token = Array.Empty<byte>(); int match;
 
         // ---------- what both have agreed on ----------
-        public MatchSetup Plan { get; private set; } = new() { Winters = true, Goods = true };
+        public MatchSetup Plan { get; private set; } = MatchSetup.Usual;
         /// <summary>The friend leads a people of their own, on the same side or on another one. Otherwise both lead the first people together.</summary>
         public bool Versus { get => Plan.Versus; private set => Plan.Versus = value; }
         public CivKind HostCiv => Plan.Human; public CivKind FriendCiv => Plan.Rival; public Difficulty Difficulty => Plan.Difficulty; public bool Winters => Plan.Winters;

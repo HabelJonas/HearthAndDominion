@@ -12,16 +12,16 @@ namespace HearthAndDominion
         static readonly Daylight autumn = new(new Color(1, .865f, .69f), 2, 29, .88f, new Color(.585f, .63f, .69f), new Color(.53f, .53f, .53f), new Color(.33f, .30f, .265f)), winter = new(new Color(1, .93f, .86f), 1.6f, 25, .80f, new Color(.50f, .575f, .68f), new Color(.46f, .505f, .565f), new Color(.40f, .42f, .445f)), great = new(new Color(.99f, .92f, .87f), 1.3f, 20, .74f, new Color(.44f, .515f, .63f), new Color(.40f, .445f, .51f), new Color(.35f, .37f, .40f));
         static readonly int YearId = Shader.PropertyToID("_HDYear"), IceId = Shader.PropertyToID("_HDIce"), WarmId = Shader.PropertyToID("_HDWarm"), DryId = Shader.PropertyToID("_HDDry"), ShoreId = Shader.PropertyToID("_HDShoreTex"), WindId = Shader.PropertyToID("_HDWind"), BoxId = Shader.PropertyToID("_HDBox");
         const int Warm = 8, Flakes = 9000; const float Box = 84, MildRadius = 150;
-        Daylight summer; Light sun; float turn; Texture2D shore; Mesh flakes; Material falling, snow; readonly Vector4[] warm = new Vector4[Warm]; readonly float[] mild = new float[MatchSetup.Most]; Vector3 blown; bool shown;
+        Daylight summer; Light sun; float turn; Texture2D shore; Mesh flakes; Material falling, snow, sky; readonly Vector4[] warm = new Vector4[Warm]; readonly float[] mild = new float[MatchSetup.Most]; Vector3 blown; bool shown;
         /// <summary>How much snow is in the air, from 0 to 1, for the sounds of the wind.</summary>
         public float Storm { get; private set; }
 
         public void Setup(IslandMap map, GameAssets assets)
         {
             var nav = map.Nav; shore = new Texture2D(nav.Cells, nav.Cells, TextureFormat.RFloat, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "Metres To The Shore" }; shore.SetPixelData(nav.Offshore, 0); shore.Apply(false, true); Shader.SetGlobalTexture(ShoreId, shore); Shader.SetGlobalFloat("_HDShoreSpan", 1 / (nav.Cells * NavGrid.Cell));
-            falling = assets.Flakes; snow = new Material(assets.Paint) { name = "HD_Snow", hideFlags = HideFlags.DontSave }; snow.SetFloat("_Cap", 1); snow.SetFloat("_Smoothness", .16f); sun = RenderSettings.sun; if (sun) { var a = sun.transform.eulerAngles; turn = a.y; summer = new Daylight(sun.color, sun.intensity, a.x, sun.shadowStrength, RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor); } Show(default);
+            falling = assets.Flakes; snow = new Material(assets.Paint) { name = "HD_Snow", hideFlags = HideFlags.DontSave }; snow.SetFloat("_Cap", 1); snow.SetFloat("_Smoothness", .16f); if (Camera.main is { } eye && Resources.Load<Shader>("Sky") is { } above) { sky = new Material(above) { name = "HD_Sky", hideFlags = HideFlags.DontSave }; (eye.GetComponent<Skybox>() is { } old && old ? old : eye.gameObject.AddComponent<Skybox>()).material = sky; eye.clearFlags = CameraClearFlags.Skybox; } sun = RenderSettings.sun; if (sun) { var a = sun.transform.eulerAngles; turn = a.y; summer = new Daylight(sun.color, sun.intensity, a.x, sun.shadowStrength, RenderSettings.ambientSkyColor, RenderSettings.ambientEquatorColor, RenderSettings.ambientGroundColor); } Show(default);
         }
-        void OnDestroy() { Show(default); if (shore) Destroy(shore); if (flakes) Destroy(flakes); if (snow) Destroy(snow); }
+        void OnDestroy() { Show(default); if (shore) Destroy(shore); if (flakes) Destroy(flakes); if (snow) Destroy(snow); if (sky) Destroy(sky); }
 
         void Update()
         {

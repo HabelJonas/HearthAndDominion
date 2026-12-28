@@ -144,7 +144,9 @@ namespace HearthAndDominion
         /// <summary>Puts it on its squares and asks whether it is a good place.</summary>
         bool Suits(BuildingKind kind, ref Vector3 p, ref Quaternion turn) { Game.Fit(kind, ref p, ref turn); return (Balance.AtShore(kind) || !OnRing(kind, p, turn)) && AtHome(p) && !Crammed(kind, p, turn) && game.CanPlace(Me, kind, p, turn, out _); }
         /// <summary>The rival leaves a way between its buildings, a wider one around the large ones.</summary>
-        bool Crammed(BuildingKind kind, Vector3 p, Quaternion turn) { var foot = Game.FootOf(kind, p, turn); foreach (var b in Me.Buildings) if (foot.Overlaps(b.Foot, Raster.Side * (InfoOf(kind).Radius > 7 && b.Info.Radius > 7 ? 2 : 1) - .1f)) return true; return false; }
+        bool Crammed(BuildingKind kind, Vector3 p, Quaternion turn) { var foot = Game.FootOf(kind, p, turn); foreach (var b in Me.Buildings) if (foot.Overlaps(b.Foot, Raster.Side * (InfoOf(kind).Radius > 7 && b.Info.Radius > 7 ? 2 : 1) - .1f)) return true; return Buries(kind, p, turn, foot); }
+        /// <summary>A building on a slope stands on levelled ground, and the bank of it must not bury the doorstep of the Hearth.</summary>
+        bool Buries(BuildingKind kind, Vector3 p, Quaternion turn, Footprint foot) { if (!Me.Home || foot.Distance(Me.Home.Doorstep) > 10) return false; game.Level(kind, p, turn, out float level); return Mathf.Abs(level - Me.Home.transform.position.y) > 1.5f; }
         Vector3 Muster() { var h = Me.Home; game.Map.Nav.NearestOn(h.Doorstep + (h.Doorstep - h.transform.position).normalized * 14, h.Doorstep, 40, out var p); return game.Map.OnGround(p); }
 
         // ---------- improvements ----------

@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    /// <summary>Started with "-benchmark": two computers play up to a big town, then the frame rate is measured at several places, and the game closes. Silent, and the settings of the player stay as they are. With "-match file" the town is kept in that file and used again by later runs, so that two versions of the game can be compared with the very same town. "-battle" measures only the battle in it, and "-winter 3" puts that town into the third winter.</summary>
+    /// <summary>Started with "-benchmark": two computers play up to a big town, then the frame rate is measured at several places, and the game closes. Silent, and the settings of the player stay as they are. With "-match file" the town is kept in that file and used again by later runs, so that two versions of the game can be compared with the very same town. "-narrow" makes the smaller islands of older versions. "-battle" measures only the battle in it, and "-winter 3" puts that town into the third winter.</summary>
     public sealed class Benchmark : MonoBehaviour
     {
         public static bool On { get; private set; }
@@ -27,7 +27,7 @@ namespace HearthAndDominion
                 Game.Pending = System.IO.File.ReadAllBytes(kept); UnityEngine.SceneManagement.SceneManager.LoadScene("Game"); yield return null; yield return null; game = Game.Current; if (!game || !game.Running) { Debug.LogError($"BENCHMARK loading failed: {Game.LoadProblem}"); Application.Quit(); yield break; }
                 rig = FindAnyObjectByType<RtsCamera>(); rig.enabled = false; game.Fog.Revealed = true; if (winter > 0) { game.Setup.Winters = true; game.TurnTo(Year.Begins(winter) + 90); foreach (var p in game.Players) p.Stock.Add(ResourceKind.Wood, 1e5f); } yield return words.Contains("-battle") ? Battle(game, rig) : Town(game, rig); Debug.Log("BENCHMARK done"); Application.Quit(); yield break;
             }
-            yield return Measure("menu", 3); var setup = new MatchSetup { Seed = 5, Human = CivKind.Greeks, Rival = CivKind.Germans, ComputerControlsHuman = true }; if (words.Contains("-four")) { setup.Put(2, CivKind.Germans); setup.Put(3, CivKind.Greeks); setup.Goods = true; } game.Begin(setup); yield return null; yield return Measure("start at sea", 4);
+            yield return Measure("menu", 3); var setup = new MatchSetup { Seed = 5, Human = CivKind.Greeks, Rival = CivKind.Germans, ComputerControlsHuman = true, Broad = !words.Contains("-narrow") }; if (words.Contains("-four")) { setup.Put(2, CivKind.Germans); setup.Put(3, CivKind.Greeks); setup.Goods = true; } game.Begin(setup); yield return null; yield return Measure("start at sea", 4);
             game.enabled = false; yield return Skip(game, 8); game.enabled = true; rig.Focus(game.Human.Home.transform.position, true); yield return Measure("small town, 8 min", 4);
             game.enabled = false; yield return Skip(game, 26); game.enabled = true; if (kept != null) System.IO.File.WriteAllBytes(kept, game.Save());
             yield return Town(game, rig); yield return LoadAgain(game); Debug.Log("BENCHMARK done"); Application.Quit();
@@ -37,9 +37,10 @@ namespace HearthAndDominion
         {
             game.Fog.Revealed = true; rig.Look(20, 130); var home = game.Human.Home.transform.position;
             rig.Focus(home, true); yield return Measure("big town, 26 min", 5); rig.Look(20, 60); rig.Focus(home, true); yield return Measure("big town, close", 5); rig.Look(20, rig.MaxDistance); rig.Focus(home, true); yield return Measure("big town, far away", 5);
+            rig.Look(200, 110, -99); rig.Focus(home, true); yield return Measure("big town, along the ground", 5); rig.Look(290, rig.MaxDistance, -99); rig.Focus(home, true); yield return Measure("big town, to the horizon", 5);
             rig.Look(20, 130); rig.Focus(home, true); foreach (var b in game.Human.Buildings.Where(b => b.Complete && !b.IsWall).OrderBy(b => Game.Flat(b.transform.position, home)).Take(20).ToList()) b.Ignite(-1); yield return Measure("20 fires", 6);
             for (int i = 0; i < 3; i++) { var watch = System.Diagnostics.Stopwatch.StartNew(); int size = game.Save().Length; Debug.Log($"BENCHMARK saving {watch.Elapsed.TotalMilliseconds:0.0} ms, {size / 1024} KB"); yield return null; }
-            rig.Look(20, 90); var wood = game.Nodes.Where(n => n.Kind == ResourceKind.Wood).OrderByDescending(n => game.Nodes.Count(o => o.Kind == ResourceKind.Wood && Game.Flat(o.Position, n.Position) < 25)).First(); rig.Focus(wood.Position, true); yield return Measure("deep forest", 5); yield return Battle(game, rig);
+            rig.Look(20, 90); var wood = game.Nodes.Where((n, i) => i % 16 == 0 && n.Kind == ResourceKind.Wood).OrderByDescending(n => game.Nodes.Count(o => o.Kind == ResourceKind.Wood && Game.Flat(o.Position, n.Position) < 25)).First(); rig.Focus(wood.Position, true); yield return Measure("deep forest", 5); yield return Battle(game, rig);
         }
 
         /// <summary>A hundred soldiers of each people in front of the Hearth, in a fight that nobody loses: everybody is healed at once, so the measure stays the same.</summary>

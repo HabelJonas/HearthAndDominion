@@ -17,7 +17,7 @@ namespace HearthAndDominion
             get
             {
                 bool folk = Trains.Contains(UnitKind.Villager); if (folk && RallyNode && RallyNode.Amount > 0) return Balance.NameOf(RallyNode.Kind) is var n && RallyNode.Owner ? $"work at the {RallyNode.Owner.Title}" : $"gather {n}"; if (!RallyTo.Here()) return null; string there = RallyTo.Title;
-                return folk && !RallyTo.Complete ? $"help to build the {there}" : folk && RallyTo.Life < .995f ? $"repair the {there}" : (folk || Trains.Contains(UnitKind.Monk)) && RallyTo.Complete && RallyTo.Info.Prayers ? $"pray in the {there}" : !folk && RallyTo.Complete && RallyTo.Info.Walk > 0 ? "climb the wall if they can shoot" : null;
+                return folk && !RallyTo.Complete ? $"help to build the {there}" : folk && RallyTo.Life < .995f ? $"repair the {there}" : (folk || Trains.Contains(UnitKind.Monk)) && RallyTo.Complete && RallyTo.Info.Prayers ? $"pray in the {there}" : !folk && RallyTo.Complete && RallyTo.Info.Walk > 0 ? "climb the wall if they can shoot" : folk && RallyTo.Kind == BuildingKind.ForesterLodge ? "plant and fell trees at the Forester" : null;
             }
         }
 
