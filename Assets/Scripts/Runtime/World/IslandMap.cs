@@ -54,12 +54,16 @@ namespace HearthAndDominion
         public const float Step = 2.5f;
         /// <summary>How wide the world is, in metres. There is only one at a time: the one that was made last.</summary>
         public static float Size = 1500, Half = 750; public static int Resolution = 601; readonly float half; readonly int wide; // every world knows its own size, even when another one has been made since
-        public static float WidthOf(MapSize size) => size switch { MapSize.Small => 1100, MapSize.Large => 1900, _ => 1500 };
+        public static float WidthOf(MapSize size, bool broad = false) => broad ? size switch { MapSize.Small => 1600, MapSize.Large => 2600, _ => 2200 } : size switch { MapSize.Small => 1100, MapSize.Large => 1900, _ => 1500 };
         /// <summary>Always at least four, so that everybody finds a home.</summary>
         public static int CountOf(MapSize size, Isles isles) => size switch { MapSize.Small => isles switch { Isles.Few => 4, Isles.Many => 6, _ => 5 }, MapSize.Large => isles switch { Isles.Few => 7, Isles.Many => 13, _ => 10 }, _ => isles switch { Isles.Few => 5, Isles.Many => 9, _ => 7 } };
         public const float HearthLevel = 2f, MinHearthDistance = 110;
 
         public readonly int Seed;
+        /// <summary>Wide islands with room for big towns. Matches from before there were any keep the narrow ones, so that they can still be loaded.</summary>
+        public readonly bool Broad;
+        /// <summary>How much wider an island is than a usual one of the narrow kind, and as many times more of something as fits on it. Both change nothing on narrow islands.</summary>
+        float Wider(Island i) => Broad ? i.Radius / 167 : 1; int More(Island i, int usual) => Broad ? Mathf.Max(usual, Mathf.RoundToInt(usual * Wider(i))) : usual;
         public readonly List<Island> Islands = new(); public readonly List<Bridge> Bridges = new();
         public readonly List<NodeSpawn> Nodes = new();
         public readonly List<HerdSpawn> Herds = new();
@@ -74,10 +78,10 @@ namespace HearthAndDominion
         public readonly Color32[] Cover;
         public NavGrid Nav { get; }
 
-        public IslandMap(MatchSetup setup) : this(setup.Seed, setup.Peoples, setup.Size, setup.Isles) { }
-        public IslandMap(int seed, int peoples = 2, MapSize size = MapSize.Medium, Isles isles = Isles.Some)
+        public IslandMap(MatchSetup setup) : this(setup.Seed, setup.Peoples, setup.Size, setup.Isles, setup.Broad) { }
+        public IslandMap(int seed, int peoples = 2, MapSize size = MapSize.Medium, Isles isles = Isles.Some, bool broad = false)
         {
-            Size = WidthOf(size); Half = half = Size / 2; Resolution = wide = Mathf.RoundToInt(Size / Step) + 1; FogOfWar.N = (int)(Size / FogOfWar.Cell); Wanted = CountOf(size, isles); Seed = seed; Starts = new Vector3[peoples];
+            Broad = broad; Size = WidthOf(size, broad); Half = half = Size / 2; Resolution = wide = Mathf.RoundToInt(Size / Step) + 1; FogOfWar.N = (int)(Size / FogOfWar.Cell); Wanted = CountOf(size, isles); Seed = seed; Starts = new Vector3[peoples];
             var random = new System.Random(seed);
             PlaceIslands(random); PlaceBridges(new System.Random(seed * 31 + 7));
             Heights = new float[Resolution * Resolution];
@@ -97,12 +101,22 @@ namespace HearthAndDominion
         /// <summary>The fewer islands share the sea, the bigger they are. Where none fits any more, smaller ones do.</summary>
         void PlaceIslands(System.Random r)
         {
-            float wide = Mathf.Clamp(Size / 1500 * Mathf.Sqrt(7f / Wanted), .78f, 1.2f); bool usual = Size == 1500 && Wanted == 7; if (usual) wide = 1; for (int attempt = 0; attempt < (usual ? 4000 : 9000) && Islands.Count < Wanted; attempt++)
+            if (Broad) { PlaceBroad(r); return; } float wide = Mathf.Clamp(Size / 1500 * Mathf.Sqrt(7f / Wanted), .78f, 1.2f); bool usual = Size == 1500 && Wanted == 7; if (usual) wide = 1; for (int attempt = 0; attempt < (usual ? 4000 : 9000) && Islands.Count < Wanted; attempt++)
             {
                 float radius = Mathf.Max(92, Range(r, 140, 195) * wide - attempt * .009f), edge = Half - radius - 50;
                 var c = new Vector2(Range(r, -edge, edge), Range(r, -edge, edge));
                 bool free = true;
                 foreach (var o in Islands) free &= Vector2.Distance(c, o.Center) > radius + o.Radius + 74;
+                if (free) Islands.Add(new Island { Center = c, Radius = radius, Biome = (Biome)((Islands.Count + Seed) % 4), Seed = r.Next(100000) });
+            }
+        }
+
+        /// <summary>The same for wide islands: about one and a half times as wide, so more than twice as much land.</summary>
+        void PlaceBroad(System.Random r)
+        {
+            float wide = Mathf.Clamp(Size / 2200 * Mathf.Sqrt(7f / Wanted), .78f, 1.2f); for (int attempt = 0; attempt < 12000 && Islands.Count < Wanted; attempt++)
+            {
+                float radius = Mathf.Max(150, Range(r, 215, 285) * wide - attempt * .012f), edge = Half - radius - 60; var c = new Vector2(Range(r, -edge, edge), Range(r, -edge, edge)); bool free = true; foreach (var o in Islands) free &= Vector2.Distance(c, o.Center) > radius + o.Radius + 80;
                 if (free) Islands.Add(new Island { Center = c, Radius = radius, Biome = (Biome)((Islands.Count + Seed) % 4), Seed = r.Next(100000) });
             }
         }
@@ -156,8 +170,9 @@ namespace HearthAndDominion
             {
                 float dx = (x - i.Center.x) / i.Radius, dz = (z - i.Center.y) / i.Radius;
                 float round = dx * dx + dz * dz; if (round > 3.2f) continue;
-                float warpX = .24f * Noise.Fbm(x / 120, z / 120, 3, i.Seed + 1), warpZ = .24f * Noise.Fbm(x / 120, z / 120, 3, i.Seed + 2);
-                float m = 1 - new Vector2(dx + warpX, dz + warpZ).magnitude + .3f * Noise.Fbm(x / 78, z / 78, 4, i.Seed);
+                float q = Wider(i), bend = 120 * q, coast = 78 * q; // the outline grows with the island, everything smaller stays as it is
+                float warpX = .24f * Noise.Fbm(x / bend, z / bend, 3, i.Seed + 1), warpZ = .24f * Noise.Fbm(x / bend, z / bend, 3, i.Seed + 2);
+                float m = 1 - new Vector2(dx + warpX, dz + warpZ).magnitude + .3f * Noise.Fbm(x / coast, z / coast, 4, i.Seed);
                 float h;
                 if (m <= 0) h = Mathf.Max(-26, Mathf.Lerp(m * i.Radius * .3f, -26, (round - 2.2f) / .9f));
                 else
@@ -165,7 +180,7 @@ namespace HearthAndDominion
                     float beach = m * i.Radius * .16f, low = 3.2f + 2.8f * Mathf.SmoothStep(0, 1, m / .3f) + 2.8f * Noise.Fbm(x / 60, z / 60, 3, i.Seed + 3) * Mathf.Clamp01(m * 5);
                     h = Mathf.Min(beach, Mathf.Lerp(beach, low, Mathf.Clamp01(beach / 5)));
                     float cliff = Mathf.SmoothStep(0, 1, (Noise.Fbm(x / 95, z / 95, 2, i.Seed + 9) - .1f) / .14f); if (cliff > 0) h += cliff * (3.4f + 2 * Noise.Fbm(x / 14, z / 14, 2, i.Seed + 10)) * Mathf.SmoothStep(0, 1, (m * i.Radius - 1.5f) / 5.5f); // steep coast
-                    float hills = Mathf.SmoothStep(0, 1, (m + .2f * Noise.Fbm(x / 70, z / 70, 3, i.Seed + 5) - .52f) / .3f);
+                    float hills = Mathf.SmoothStep(0, 1, (m + .2f * Noise.Fbm(x / 70, z / 70, 3, i.Seed + 5) - (Broad ? .63f : .52f)) / .3f); // wide islands have more flat land around their mountains
                     float ridge = Noise.Ridged(x / 100, z / 100, 4, i.Seed + 7);
                     h += hills * (5 + ridge * i.Biome switch { Biome.Highland => 70, Biome.Mediterranean => 40, Biome.Tropical => 46, _ => 34 });
                     foreach (var l in i.Lakes) { float d = Vector2.Distance(new Vector2(x, z), l.Center) / l.Radius + .3f * Noise.Fbm(x / 17, z / 17, 2, i.Seed + 13); if (d < 1.95f) h = Mathf.Min(h, Mathf.Lerp(-1.5f, h, Mathf.SmoothStep(0, 1, (d - .62f) / 1.3f))); }
@@ -178,7 +193,7 @@ namespace HearthAndDominion
         /// <summary>Lakes lie in flat land, far enough from the sea and the hills.</summary>
         void PlaceLakes(Island i, System.Random r)
         {
-            var found = new List<Lake>(); int want = 1 + r.Next(2); for (int k = 0; k < 260 && found.Count < want; k++)
+            var found = new List<Lake>(); int want = More(i, 1) + r.Next(2); for (int k = 0; k < 260 && found.Count < want; k++)
             {
                 float a = Range(r, 0, Mathf.PI * 2), d = Range(r, .1f, .72f) * i.Radius, radius = Range(r, 13, 21); var c = i.Center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d; if (found.Exists(l => Vector2.Distance(l.Center, c) < 90)) continue;
                 bool flat = true; for (int s = 0; s < 12 && flat; s++) { float b = s * Mathf.PI / 6; float h = Generate(c.x + Mathf.Cos(b) * radius * 1.6f, c.y + Mathf.Sin(b) * radius * 1.6f), far = Generate(c.x + Mathf.Cos(b) * (radius + 32), c.y + Mathf.Sin(b) * (radius + 32)); flat = h > 2.6f && h < 9 && far > 1.6f; } if (flat) found.Add(new Lake(c, radius));
@@ -350,9 +365,9 @@ namespace HearthAndDominion
                     }
                 }
             }
-            Cluster(5, 6, 8, "BerryBush", ResourceKind.Food, 150, 1.9f, 10);
-            Cluster(5, 3, 9, "StoneDeposit", ResourceKind.Stone, 450, 2.8f, 16);
-            Cluster(4, 2, 8, "GoldDeposit", ResourceKind.Gold, 600, 3.2f, 20);
+            Cluster(More(island, 5), 6, 8, "BerryBush", ResourceKind.Food, 150, 1.9f, 10);
+            Cluster(More(island, 5), 3, 9, "StoneDeposit", ResourceKind.Stone, 450, 2.8f, 16);
+            Cluster(More(island, 4), 2, 8, "GoldDeposit", ResourceKind.Gold, 600, 3.2f, 20);
             // fill the gaps: berries, stone and gold within a short walk of every possible harbour
             foreach (var s in Harbours(island))
                 foreach (var kind in new[] { ResourceKind.Food, ResourceKind.Stone, ResourceKind.Gold })
@@ -365,7 +380,7 @@ namespace HearthAndDominion
                         Nodes.Add(kind == ResourceKind.Food ? new NodeSpawn("BerryBush", kind, p, 150) : kind == ResourceKind.Stone ? new NodeSpawn("StoneDeposit", kind, p, 450) : new NodeSpawn("GoldDeposit", kind, p, 600)); taken.Add((p, gap)); n++;
                     }
                 }
-            for (int k = 0; k < 4; k++) if (Spot(9, 2.6f, 10, .32f, out var m, k, 4)) { Herds.Add(new HerdSpawn(AnimalKind.Deer, m, 4 + r.Next(2))); taken.Add((m, 5)); }
+            int herds = More(island, 4); for (int k = 0; k < herds; k++) if (Spot(9, 2.6f, 10, .32f, out var m, k, herds)) { Herds.Add(new HerdSpawn(AnimalKind.Deer, m, 4 + r.Next(2))); taken.Add((m, 5)); }
             if (Spot(8, 3, 16, .4f, out var b)) { Herds.Add(new HerdSpawn(AnimalKind.Boar, b, 2)); taken.Add((b, 4)); }
             // wolves live in the hills, away from every possible harbour
             var harbours = Harbours(island); for (int k = 0; k < 40; k++) if (Spot(8, 5, 30, .6f, out var w) && !harbours.Exists(h => (h.Position - w).sqrMagnitude < 62 * 62)) { Herds.Add(new HerdSpawn(AnimalKind.Wolf, w, 2 + r.Next(2))); break; }
@@ -417,7 +432,7 @@ namespace HearthAndDominion
             var r = new System.Random(island.Seed * 13 + 5); var c = new Vector3(island.Center.x, 0, island.Center.y); var kept = new List<(Vector3 p, float r)>(taken); var trees = new List<Vector3>(); foreach (var n in Nodes) if (Game.Flat(n.Position, c) < island.Radius * 1.5f) { if (n.Kind == ResourceKind.Wood) trees.Add(n.Position); else kept.Add((n.Position, 2)); }
             void Leave(string model, int count, float room, float low, float high, float uneven, bool shore = false)
             {
-                float crown = room + (room < 2.5f ? .7f : 4), landing = room + (shore ? 20 : 29); for (int i = 0; i < 400 && count > 0; i++)
+                count = More(island, count); float crown = room + (room < 2.5f ? .7f : 4), landing = room + (shore ? 20 : 29); for (int i = 0; i < 400 && count > 0; i++)
                 {
                     float a = Range(r, 0, Mathf.PI * 2), d = Mathf.Sqrt((float)r.NextDouble()) * island.Radius * 1.2f, size = Range(r, .9f, 1.12f), turn = Range(r, 0, 360); var way = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)); if (shore) for (d = island.Radius * 1.5f; d > 20 && HeightAt(c + way * d) < -.1f;) d -= 1.5f;
                     var p = OnGround(c + way * d); if (p.y < low || p.y > high || IslandAt(p, 9) != island || OnBridge(p, room + 3)) continue; bool good = true; for (int k = 0; k < 8 && good; k++) good = Mathf.Abs(HeightAt(p + Quaternion.Euler(0, k * 45, 0) * Vector3.forward * room) - p.y) < uneven;

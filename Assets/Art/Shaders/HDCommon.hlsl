@@ -74,17 +74,31 @@ half HDSnow(float2 xz, half high)
 {
     if (_HDYear.x <= 0) return 0; float n = HDNoise(xz * .055 + 3) * .52 + HDNoise(xz * .27) * .30 + HDNoise(xz * 1.3 + 11) * .18; return smoothstep(n - .13, n + .13, _HDYear.x * 1.32 - .16 - HDThaw(xz + (n - .5) * 7, high) * 1.4);
 }
+// The colour of the air towards the horizon, warmer below the sun.
+half3 HDAir(float3 d) { half glow = pow(saturate(dot(d, _MainLightPosition.xyz) * .5 + .5), 5); return lerp(lerp(half3(.27, .305, .325), half3(.37, .405, .435), _HDYear.x), half3(.55, .455, .35), glow * (.5 - .2 * _HDYear.x)); }
 // Heavy air between the camera and far places. It begins behind the middle of the picture, so that looking from high above stays clear.
 half3 HDHaze(half3 c, float3 ws)
 {
-    float3 d = ws - _WorldSpaceCameraPos; float l = length(d); half a = 1 - exp(-max(0, l - 1.3 * abs(_WorldSpaceCameraPos.y) - 25) * .0021); half glow = pow(saturate(dot(d / l, _MainLightPosition.xyz) * .5 + .5), 5);
-    return lerp(lerp(c, lerp(half3(.235, .262, .275), half3(.36, .39, .42), _HDYear.x), HDVapour(ws) * .26), lerp(lerp(half3(.27, .305, .325), half3(.37, .405, .435), _HDYear.x), half3(.55, .455, .35), glow * (.5 - .2 * _HDYear.x)), a * .78);
+    float3 d = ws - _WorldSpaceCameraPos; float l = length(d); half a = 1 - exp(-max(0, l - 1.3 * abs(_WorldSpaceCameraPos.y) - 25) * .0021);
+    return lerp(lerp(c, lerp(half3(.235, .262, .275), half3(.36, .39, .42), _HDYear.x), HDVapour(ws) * .26), HDAir(d / l), a * .78);
 }
+// The sky: the same heavy air at the horizon, bluer and deeper further up, with thin veils of cloud.
+half3 HDSky(float3 d)
+{
+    half up = saturate(d.y); half3 air = HDAir(d), high = lerp(half3(.115, .175, .245), half3(.245, .285, .335), _HDYear.x); float2 q = d.xz / (up + .16); float n = HDNoise(q * 1.7 + _Time.y * .012) * .6 + HDNoise(q * 4.3 - _Time.y * .009) * .4;
+    return lerp(lerp(air, high, 1 - exp(-up * 3.4)), air * 1.12, smoothstep(.48, .9, n) * smoothstep(.02, .16, up) * .55);
+}
+// What nobody has seen yet looks exactly like the mist or the sky behind it, so that no tree and no hill gives it away.
+half3 HDUnknown(float3 ws)
+{
+    float3 d = normalize(ws - _WorldSpaceCameraPos); if (d.y >= 0) return HDSky(d); return lerp(HDMist(_WorldSpaceCameraPos + d * min(_WorldSpaceCameraPos.y / max(-d.y, .001), 4000)), HDAir(d), smoothstep(.27, 0, -d.y));
+}
+// A place somebody has seen, but where nobody is now.
+half3 HDRemember(half3 c) { return lerp(dot(c, half3(.2126, .7152, .0722)).xxx, c, .35) * half3(.40, .45, .52); }
 half3 HDApplyFog(half3 c, float3 ws)
 {
-    half2 f = HDFog(ws); c = HDHaze(c, ws); half l = dot(c, half3(.2126, .7152, .0722));
-    half3 remembered = lerp(l.xxx, c, .35) * half3(.40, .45, .52);
+    half2 f = HDFog(ws); half3 near = c; c = HDHaze(c, ws); half3 remembered = HDRemember(c); half flat = smoothstep(.27, .05, (_WorldSpaceCameraPos.y - ws.y) / distance(ws, _WorldSpaceCameraPos)); if (flat > 0) remembered = lerp(remembered, HDHaze(HDRemember(near), ws), flat); // looking along the land, far places lie behind the air and not in front of it
     c = lerp(remembered, c, smoothstep(.1, .9, f.x));
-    return lerp(HDMist(ws), c, smoothstep(.25, .85, f.y));
+    return lerp(HDUnknown(ws), c, smoothstep(.25, .85, f.y));
 }
 #endif

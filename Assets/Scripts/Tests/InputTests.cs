@@ -197,6 +197,33 @@ namespace HearthAndDominion.Tests
         /// <summary>Turns the camera until nothing stands between it and this building, and leaves the mouse on it.</summary>
         IEnumerator Face(Building b, float distance) { for (int i = 0; i < 12; i++) { rig.Look(20 + i * 30, distance); rig.Focus(b.transform.position, true); yield return null; yield return null; for (int k = 0; k < 2; k++) { yield return Point(At(b.transform.position + Vector3.up * (k == 0 ? 2 : .8f))); for (float t = 0; t < .15f; t += Time.unscaledDeltaTime) yield return null; if (controls.HoverText?.Contains(b.Title) == true) yield break; } } Assert.Fail($"{b.Title} is hidden from every side"); }
 
+        /// <summary>The camera goes around a place and looks at it from every side, flat or from above, with keys, the mouse and the buttons at the map.</summary>
+        [UnityTest]
+        public IEnumerator TheCameraTurns()
+        {
+            yield return Settle(); var home = game.Human.Home.transform.position; IEnumerator Rest(float s = .8f) { for (float t = 0; t < s; t += Time.unscaledDeltaTime) yield return null; } void Usual() { rig.Look(25, 95); rig.Focus(home, true); } float Side() => Mathf.DeltaAngle(25, rig.Yaw); float Moved() => Game.Flat(rig.Pivot, home);
+            IEnumerator Hold(Key key, float s) { InputSystem.QueueStateEvent(keys, new KeyboardState(key)); yield return Rest(s); InputSystem.QueueStateEvent(keys, new KeyboardState()); yield return Rest(); }
+            IEnumerator Drag(Vector2 by, params Key[] with) { var from = new Vector2(Screen.width, Screen.height) / 2 - by / 2; InputSystem.QueueStateEvent(keys, new KeyboardState(with)); yield return Point(from); yield return Point(from, MouseButton.Middle); for (int i = 1; i <= 8; i++) yield return Point(from + by * i / 8, MouseButton.Middle); yield return Point(from + by); InputSystem.QueueStateEvent(keys, new KeyboardState()); yield return Rest(); }
+            Usual(); float pitch = rig.Pitch; yield return Hold(Key.Q, .4f); Assert.Greater(Side(), 15, "Q"); Usual(); yield return Hold(Key.E, .4f); Assert.Less(Side(), -15, "E"); Usual(); yield return Hold(Key.PageDown, .4f); Assert.Less(rig.Pitch, pitch - 8, "Page Down looks flatter"); yield return Hold(Key.PageUp, .8f); Assert.Greater(rig.Pitch, pitch + 5, "Page Up looks down"); Assert.Less(Moved(), .1f, "still the same place"); yield return Press(Key.Home); yield return Rest(); Assert.AreEqual(pitch, rig.Pitch, .5f); Assert.AreEqual(0, Side(), .5f);
+            // the middle button: to the side it turns, up and down it tilts. With Shift it pulls the land along
+            float h = Screen.height; Usual(); yield return Drag(new Vector2(h * .3f, 0)); Assert.Greater(Side(), 40); Assert.AreEqual(pitch, rig.Pitch, .5f); Assert.Less(Moved(), .1f); Usual(); yield return Drag(new Vector2(-h * .3f, 0)); Assert.Less(Side(), -40); Usual(); yield return Drag(new Vector2(0, h * .3f)); Assert.Less(rig.Pitch, pitch - 12); Assert.AreEqual(0, Side(), .5f); Usual(); yield return Drag(new Vector2(h * .3f, 0), Key.LeftShift); Assert.AreEqual(0, Side(), .5f, "Shift does not turn"); Assert.Greater(Moved(), 10, "but moves");
+            // never below the ground and never upside down, from every side
+            for (int i = 0; i < 24; i++) foreach (float away in new[] { 32f, 95f, 210f }) { rig.Look(i * 15, away, i % 2 == 0 ? -99 : 99); rig.Focus(home, true); yield return null; var eye = rig.transform.position; Assert.Greater(eye.y, Mathf.Max(0, game.Map.HeightAt(eye)) + 2, "above the ground"); Assert.Greater(rig.transform.up.y, 0); Assert.Greater(Vector3.Dot(rig.transform.forward, (home - eye).normalized), .95f, "looks at the place"); }
+            // the buttons at the map
+            Usual(); yield return null; yield return null; Button Knob(string name) => Root.Q<Button>("view " + name); yield return Click(Middle(Knob("turn left"))); yield return Rest(1); Assert.AreEqual(45, Side(), 1); yield return Click(Middle(Knob("compass"))); yield return Rest(1); Assert.AreEqual(0, Mathf.DeltaAngle(0, rig.Yaw), 1, "north is up"); yield return Click(Middle(Knob("turn right"))); yield return Rest(1); Assert.AreEqual(-45, Mathf.DeltaAngle(0, rig.Yaw), 1); yield return Click(Middle(Knob("tilt flat"))); yield return Rest(1); Assert.AreEqual(pitch - 14, rig.Pitch, 1); yield return Click(Middle(Knob("tilt steep"))); yield return Rest(1); Assert.AreEqual(pitch, rig.Pitch, 1);
+            yield return Point(Middle(Knob("compass"))); yield return Rest(.3f); Assert.IsTrue(Root.Query<Label>().ToList().Any(l => l.worldBound.width > 0 && l.text.StartsWith("Compass"))); rig.Look(200, 70, -99); rig.Focus(home, true); yield return Shot("camera-flat");
+            // orders work from there as well
+            var v = Worker(game.Human.Home.Doorstep); rig.Look(120, 45, -14); rig.Focus(v.transform.position, true); controls.Select(v); yield return null; yield return null; var goal = game.Map.OnGround(v.transform.position + rig.transform.right * 6); Assert.IsTrue(controls.GroundPoint(At(goal), out var hit)); Assert.Less(Game.Flat(hit, goal), 1, "the mouse finds the ground"); yield return Click(At(goal), MouseButton.Right); Assert.AreEqual("Walking", v.Status, "a right click still sends people");
+        }
+
+        /// <summary>A right click on a forester makes villagers work in its wood.</summary>
+        [UnityTest]
+        public IEnumerator ForestersWithTheMouse()
+        {
+            yield return Settle(); var me = game.Human; foreach (var k in Balance.Resources) me.Stock.Add(k, 9000); me.Reach(Age.Settlement); var lodge = Raise(BuildingKind.ForesterLodge); var v = Worker(lodge.Doorstep); v.MoveTo(lodge.Doorstep); Run(5); controls.Select(v); yield return Face(lodge, 60); StringAssert.Contains("plant and fell", controls.HoverText); yield return Click(new Vector2(mouse.position.ReadValue().x, mouse.position.ReadValue().y), MouseButton.Right); Assert.AreSame(lodge, v.Grove); Assert.AreEqual(1, lodge.Tenders);
+            controls.Select(lodge); for (float t = 0; t < .6f; t += Time.unscaledDeltaTime) yield return null; Debug.Log("PLAYTEST panel: " + string.Join(" / ", Root.Query<Label>().ToList().Where(l => l.worldBound.width > 0 && l.text.Contains("tree")).Select(l => l.text))); Assert.IsTrue(Root.Query<Label>().ToList().Any(l => l.worldBound.width > 0 && l.text.Contains("1 villager works here")), "the panel tells how many work here"); yield return Shot("forester-panel");
+        }
+
         /// <summary>The flag on a building site: whoever is born from now on goes there and builds.</summary>
         [UnityTest]
         public IEnumerator TheFlagWithTheMouse()

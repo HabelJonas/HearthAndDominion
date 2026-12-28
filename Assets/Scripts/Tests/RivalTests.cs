@@ -87,6 +87,21 @@ namespace HearthAndDominion.Tests
             var folk = past.Folk.ToList(); var data = game.Save(); yield return SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); game.enabled = false; game.Resume(data); yield return null; CollectionAssert.AreEqual(folk, Me.Past.Folk); Run(20); Assert.Greater(Me.Past.Folk.Count, folk.Count);
         }
 
+        /// <summary>The founding ship may still lie before the shore when the last fire goes out. It cannot light another one in the moment before the end.</summary>
+        [UnityTest]
+        public IEnumerator TheLastFireStaysOut()
+        {
+            more = Two; yield return Settled(5); Calm(); Assert.IsTrue(game.Map.TryHearthSite(Fourth.Home.transform.position, out var site)); Fourth.Stock.Add(ResourceKind.Wood, 2000); Fourth.Stock.Add(ResourceKind.Stone, 2000); Run(2); Assert.IsTrue(Fourth.Founded); Fourth.Hearth.Hurt(1e9f, null); Assert.IsFalse(Fourth.Home); Assert.IsNull(game.FoundHearth(Fourth, site)); Run(2); Assert.IsTrue(Fourth.Defeated);
+        }
+
+        /// <summary>The rival levels no ground on the slope before its own Hearth, so its people find home on these steep shores too, and nothing is torn down to let them out.</summary>
+        [UnityTest]
+        public IEnumerator TheDoorstepStaysOpen([Values(4, 5)] int seed)
+        {
+            yield return SceneManager.LoadSceneAsync("Game"); game = Object.FindAnyObjectByType<Game>(); game.enabled = false; var s = new MatchSetup { Broad = seed == 4, Seed = seed, Human = CivKind.Greeks, Rival = CivKind.Germans, Size = MapSize.Large, Isles = seed == 4 ? Isles.Many : Isles.Few, Goods = true, Winters = true, ComputerControlsHuman = true, Difficulty = Difficulty.Hard }; s.Put(2, CivKind.Germans); s.Put(3, CivKind.Greeks); game.Begin(s);
+            var way = new List<Vector3>(); while (game.Clock < 240) { Run(30); yield return null; } foreach (var p in game.Players) { Assert.IsTrue(p.Home, p.Name); Assert.IsTrue(p.Villagers.Where(v => v.Present && game.SameShore(v.transform.position, p.Home.Doorstep)).All(v => game.Map.Nav.FindPath(v.transform.position, p.Home.Doorstep, false, way, null, .8f, p.Index) && game.Map.Nav.Arrives), p.Name + " gets home"); } Assert.AreEqual(0, game.Computers.Sum(c => c.Rescues), "openings");
+        }
+
         /// <summary>A match from before there could be more than two peoples does not know anything about others.</summary>
         [UnityTest]
         public IEnumerator OldMatchesHaveTwoPeoples()

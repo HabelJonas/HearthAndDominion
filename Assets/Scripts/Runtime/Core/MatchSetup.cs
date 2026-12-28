@@ -31,10 +31,10 @@ namespace HearthAndDominion
         }
         public MatchSetup Copy() { var c = (MatchSetup)MemberwiseClone(); c.More = (CivKind[])More.Clone(); return c; }
         /// <summary>What a friend in the lobby has to know about it.</summary>
-        public void Write(Wire w) { w.Bool(Versus); w.Byte((int)Human); w.Byte((int)Rival); w.Byte((int)Difficulty); w.Bool(Winters); w.Byte(Friends); w.Bool(Leagued); w.Byte((int)Size); w.Byte((int)Isles); w.Byte(More.Length); foreach (var c in More) w.Byte((int)c); }
+        public void Write(Wire w) { w.Bool(Versus); w.Byte((int)Human); w.Byte((int)Rival); w.Byte((int)Difficulty); w.Bool(Winters); w.Byte(Friends); w.Bool(Leagued); w.Byte((int)Size); w.Byte((int)Isles); w.Bool(Broad); w.Byte(More.Length); foreach (var c in More) w.Byte((int)c); }
         public static MatchSetup Read(Wire r)
         {
-            var n = new MatchSetup { Versus = r.Bool(), Human = r.Pick<CivKind>(), Rival = r.Pick<CivKind>(), Difficulty = r.Pick<Difficulty>(), Winters = r.Bool(), Friends = r.Byte(), Leagued = r.Bool(), Size = r.Pick<MapSize>(), Isles = r.Pick<Isles>(), Goods = true }; int more = r.Byte(); if (more > Most - 2) throw new InvalidDataException("too many peoples"); n.More = new CivKind[more]; for (int i = 0; i < more; i++) n.More[i] = r.Pick<CivKind>(); return n;
+            var n = new MatchSetup { Versus = r.Bool(), Human = r.Pick<CivKind>(), Rival = r.Pick<CivKind>(), Difficulty = r.Pick<Difficulty>(), Winters = r.Bool(), Friends = r.Byte(), Leagued = r.Bool(), Size = r.Pick<MapSize>(), Isles = r.Pick<Isles>(), Broad = r.Bool(), Goods = true }; int more = r.Byte(); if (more > Most - 2) throw new InvalidDataException("too many peoples"); n.More = new CivKind[more]; for (int i = 0; i < more; i++) n.More[i] = r.Pick<CivKind>(); return n;
         }
         public static string League(bool on) => on ? "Stand together" : "Each on their own";
         /// <summary>A friend leads the second people, not the computer.</summary>
@@ -43,7 +43,11 @@ namespace HearthAndDominion
         public bool Winters;
         /// <summary>People want bread, drinks and cloth, and work as well as they feel. Games from before there were goods go on without them.</summary>
         public bool Goods;
-        public static MatchSetup Next = new() { Winters = true, Goods = true };
+        /// <summary>Wide islands with room for big towns. Games from before there were any keep their narrow ones.</summary>
+        public bool Broad;
+        /// <summary>What a new match has when nobody has chosen anything.</summary>
+        public static MatchSetup Usual => new() { Winters = true, Goods = true, Broad = true };
+        public static MatchSetup Next = Usual;
         public static string About(Difficulty d, bool many) => !many ? About(d) : d switch { Difficulty.Peaceful => "The computers build, but never attack.", Difficulty.Easy => "The computers are slow and send small raids.", Difficulty.Normal => "Fair computers who come over the sea or over a land bridge.", _ => "The computers gather 25% faster and attack early." };
         public static string About(Difficulty d) => d switch { Difficulty.Peaceful => "The rival builds, but never attacks.", Difficulty.Easy => "The rival is slow and sends small raids.", Difficulty.Normal => "A fair rival who comes over the sea or over a land bridge.", _ => "The rival gathers 25% faster and attacks early." };
         public static string Snows(bool on) => on ? "Three" : "None";

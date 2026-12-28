@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace HearthAndDominion
 {
-    public enum VillagerTask { Idle, Moving, Gathering, Building, Hunting, Fighting, Fleeing, Dousing, Praying, Leaving }
+    public enum VillagerTask { Idle, Moving, Gathering, Building, Hunting, Fighting, Fleeing, Dousing, Praying, Leaving, Planting }
 
     /// <summary>Gathers, builds and repairs. A hunter is a villager with a bow who only goes after game.</summary>
     public sealed partial class Villager : Unit
@@ -19,7 +19,7 @@ namespace HearthAndDominion
         public ResourceKind CarryKind { get; private set; }
         public bool IsWorkingAt(ResourceNode n) => node == n && step == Step.Working && Task == VillagerTask.Gathering;
         /// <summary>Those who leave their well for a moment to fight a fire still belong to it.</summary>
-        public ResourceKind? GatheringKind => Task == VillagerTask.Gathering || Task == VillagerTask.Dousing && node ? kind : Task == VillagerTask.Hunting ? ResourceKind.Food : null;
+        public ResourceKind? GatheringKind => Task == VillagerTask.Gathering || Task == VillagerTask.Dousing && node ? kind : Task == VillagerTask.Hunting ? ResourceKind.Food : Task == VillagerTask.Planting ? ResourceKind.Wood : null;
         public Building Site => Task == VillagerTask.Building ? site : null;
         public Vector3 WorkPoint { get; private set; }
         /// <summary>The field this villager belongs to. In winter they may work elsewhere, and in spring they return.</summary>
@@ -31,17 +31,17 @@ namespace HearthAndDominion
         protected override void Prepare() { lean = Noise.Hash(Id, 4, 2); lastSpot = transform.position; }
 
         // ---------- orders ----------
-        void Drop() { if (node) node.Leave(this); node = null; if (site) site.LeaveSite(this); site = store = null; if (church) church.StopPraying(this); church = null; prey = null; foe = null; retries = 0; swinging = false; StopBoarding(); ForgetWall(); DropBucket(); Pace = null; }
+        void Drop() { if (node) node.Leave(this); node = null; if (site) site.LeaveSite(this); site = store = null; if (church) church.StopPraying(this); church = null; prey = null; foe = null; retries = 0; swinging = false; pit = null; dig = 0; StopBoarding(); ForgetWall(); DropBucket(); Pace = null; }
         /// <summary>The place at work is free again.</summary>
         public override void Fall() { base.Fall(); Drop(); }
-        protected override void DropOrders() { Drop(); resume = null; resumeKind = null; unfinished = null; Task = VillagerTask.Idle; }
+        protected override void DropOrders() { Drop(); resume = null; resumeKind = null; unfinished = null; grove = null; Task = VillagerTask.Idle; }
         public void Stop() { if (IsLeaving) return; DropOrders(); Halt(); guards = true; }
         public void MoveTo(Vector3 goal) { DropOrders(); guards = true; Task = Route(goal) ? VillagerTask.Moving : VillagerTask.Idle; }
         protected override void Ashore(Vector3 goal) { Task = VillagerTask.Moving; lastSpot = goal; guards = false; }
 
         public bool Gather(ResourceNode target)
         {
-            if (target && IsHunter && !target.IsCarcass) return false; Drop(); resume = null; guards = homeward = false; rounds = 0; if (!target) { Task = VillagerTask.Idle; return false; }
+            if (target && IsHunter && !target.IsCarcass) return false; Drop(); grove = null; resume = null; guards = homeward = false; rounds = 0; if (!target) { Task = VillagerTask.Idle; return false; }
             if (target.Rests) { Plot = target.Owner; lastSpot = target.transform.position; Task = VillagerTask.Idle; return WinterWork(); }
             if (!target.Join(this)) { target = Game.FindNode(Owner, target.Kind, target.transform.position, 60, target, IsHunter); if (!target || !target.Join(this)) { Task = VillagerTask.Idle; return false; } }
             if (!Game.Year.IsWinter) Plot = null; Task = VillagerTask.Gathering; Take(target); kind = target.Kind;
@@ -90,7 +90,7 @@ namespace HearthAndDominion
         {
             if (IsHunter || !b.Here()) return false; if (b.Burning) return Douse(b, true); if (!b.Complete || b.Life < .995f) { Build(b); return Task == VillagerTask.Building; }
             Building next = null; float bd = 60; foreach (var o in Owner.Buildings) { float d = o.Foot.Distance(b.transform.position); if (!o.Complete && !o.CutOff && o.Kind != BuildingKind.Hearth && d < bd) { bd = d; next = o; } } if (next) { Build(next); return Task == VillagerTask.Building; }
-            return b.Source && (b.Source.HasRoom || b.Source.Rests) ? Gather(b.Source) : b.OpensForPrayer && Pray(b);
+            return b.Source && (b.Source.HasRoom || b.Source.Rests) ? Gather(b.Source) : b.OpensForPrayer ? Pray(b) : Tend(b);
         }
         /// <summary>Remembers the work at hand to return to it later.</summary>
         void Keep() { var before = Task == VillagerTask.Gathering || Task == VillagerTask.Dousing && node ? node : resume; var k = GatheringKind ?? resumeKind; Drop(); resume = before; resumeKind = k; }
@@ -142,7 +142,7 @@ namespace HearthAndDominion
         void Resume()
         {
             Halt(); var work = unfinished; unfinished = null; if (work.Here() && (!work.Complete || work.Life < 1)) { Task = VillagerTask.Idle; Build(work); if (Task == VillagerTask.Building) return; }
-            var n = resume; var k = resumeKind; Drop(); resume = null; resumeKind = null; Task = VillagerTask.Idle;
+            if (Grove is { } wood && Tend(wood)) return; var n = resume; var k = resumeKind; Drop(); resume = null; resumeKind = null; Task = VillagerTask.Idle;
             if (n && n.Amount > 0 && Gather(n)) return; if (IsHunter && k != null) { NextPrey(); return; } if (k is { } r) { Task = VillagerTask.Gathering; kind = r; NextNode(); }
         }
 
@@ -163,13 +163,13 @@ namespace HearthAndDominion
         bool Finished => homeward || !node || node.Amount <= 0 || node.Endless && rounds >= Balance.QueueRounds;
 
         /// <summary>There is no way to any source around here: bring home what there is, then wait for a new order.</summary>
-        void Rest() { vain = 0; if (node) node.Leave(this); node = null; if (Carrying > .5f) Deliver(); else { Drop(); Halt(); Task = VillagerTask.Idle; } }
+        void Rest() { vain = 0; grove = null; if (node) node.Leave(this); node = null; if (Carrying > .5f) Deliver(); else { Drop(); Halt(); Task = VillagerTask.Idle; } }
 
         void NextNode()
         {
             if (node && node.Rests && Errands.Count == 0 && WinterWork()) return; var old = node; if (node) node.Leave(this); node = null; swinging = false; if (IsHunter) { if (Carrying > 2) Deliver(); else NextPrey(); return; }
             if (Errands.Count > 0) { if (Carrying > .5f) Deliver(); else { Drop(); Halt(); Task = VillagerTask.Idle; } return; } // the queue goes on elsewhere
-            var found = Game.FindNode(Owner, kind, lastSpot, 75, old);
+            if (Grove) { TendOn(old); return; } var found = Game.FindNode(Owner, kind, lastSpot, 75, old);
             if (found && found.Join(this)) { Take(found); if (Carrying >= Capacity(kind)) Deliver(); else WalkToNode(); }
             else if (Carrying > 0) Deliver(); else { Task = VillagerTask.Idle; Halt(); }
         }
@@ -197,6 +197,7 @@ namespace HearthAndDominion
                 case VillagerTask.Dousing: if (!TickBucket(dt)) AfterFire(); break;
                 case VillagerTask.Praying: TickPrayer(dt); break;
                 case VillagerTask.Leaving: TickLeaving(dt); break;
+                case VillagerTask.Planting: TickPlanting(dt); break;
                 case VillagerTask.Fleeing: Advance(dt); if ((seek -= dt) < 0) Resume(); break;
             }
         }
@@ -216,7 +217,7 @@ namespace HearthAndDominion
             var done = site; bool repaired = done && done.Complete && done.BuiltAt < Game.Clock - 1; if (site) site.LeaveSite(this); site = null; swinging = false; if (Errands.Count > 0) { Halt(); Task = VillagerTask.Idle; return; } Building next = null; float bd = 60;
             foreach (var b in Owner.Buildings) { float d = b.Foot.Distance(transform.position); if (!b.Complete && !b.CutOff && b.Kind != BuildingKind.Hearth && d < bd) { bd = d; next = b; } }
             if (next) { Task = VillagerTask.Idle; Build(next); return; }
-            if (!repaired && done && done.Source && (done.Source.HasRoom || done.Source.Rests)) Gather(done.Source); else if (resume || resumeKind != null) Resume(); else { Drop(); Halt(); Task = VillagerTask.Idle; }
+            if (!repaired && done && done.Source && (done.Source.HasRoom || done.Source.Rests)) Gather(done.Source); else if (!repaired && done && Tend(done)) { } else if (resume || resumeKind != null || grove) Resume(); else { Drop(); Halt(); Task = VillagerTask.Idle; }
         }
 
         /// <summary>Walks along the rows and works on one plant after the other.</summary>
@@ -253,7 +254,7 @@ namespace HearthAndDominion
 
         // ---------- looks ----------
         static readonly string[] Loads = { "LoadWood", "LoadFood", "LoadWater", "LoadStone", "LoadGold", null, "LoadBread", "LoadAle", "LoadCloth" }; Act doing; [Unsaved] string bag;
-        Act Doing => IsPraying ? Act.Pray : !swinging || IsMoving ? Act.None : Task == VillagerTask.Building ? Act.Hammer : !node ? Act.None : node.Owner ? node.Owner.Kind switch { BuildingKind.Well => Act.Haul, BuildingKind.Farm => mows ? Act.Scythe : Act.Hoe, BuildingKind.Bakery => node.PlaceOf(this) == 0 ? Act.Bake : Act.Knead, BuildingKind.Brewery => node.PlaceOf(this) == 0 && Owner.Civ.Kind == CivKind.Greeks ? Act.Tread : Act.Stir, BuildingKind.Weaver => node.PlaceOf(this) == 2 ? Act.Shear : Act.Weave, _ => Act.Fish } : node.IsCarcass ? Act.Butcher : node.Kind switch { ResourceKind.Wood => node.Felled ? Act.Split : Act.Chop, ResourceKind.Food => Act.Berries, _ => Act.Mine };
+        Act Doing => IsPraying ? Act.Pray : !swinging || IsMoving ? Act.None : Task == VillagerTask.Building ? Act.Hammer : Task == VillagerTask.Planting ? Act.Hoe : !node ? Act.None : node.Owner ? node.Owner.Kind switch { BuildingKind.Well => Act.Haul, BuildingKind.Farm => mows ? Act.Scythe : Act.Hoe, BuildingKind.Bakery => node.PlaceOf(this) == 0 ? Act.Bake : Act.Knead, BuildingKind.Brewery => node.PlaceOf(this) == 0 && Owner.Civ.Kind == CivKind.Greeks ? Act.Tread : Act.Stir, BuildingKind.Weaver => node.PlaceOf(this) == 2 ? Act.Shear : Act.Weave, _ => Act.Fish } : node.IsCarcass ? Act.Butcher : node.Kind switch { ResourceKind.Wood => node.Felled ? Act.Split : Act.Chop, ResourceKind.Food => Act.Berries, _ => Act.Mine };
         protected override void Describe(ref Mood m)
         {
             doing = Doing; m.Calm = false; m.Load = Carrying > 2 && !swinging && !(node && node.Makes && step == Step.Working) && Task != VillagerTask.Fighting && doing != Act.Pray ? CarryKind == ResourceKind.Drink && Owner.Civ.Kind == CivKind.Greeks ? "LoadWine" : Loads[(int)CarryKind] : null; if (bag != null && m.Load == null && !swinging) Sounds.Stored(bag, transform.position); bag = m.Load; if (doing == Act.Pray) { m.Act = doing; if ((spark -= m.Dt) < 0) { spark = 2.2f + lean; Game.Effects.Rise(transform.position + Vector3.up * 1.2f, new Color(1, .86f, .5f), 1); } } else if (doing != Act.None) { m.Act = doing; m.Rate = Mathf.Sqrt(Owner.WorkRate); } else if (m.Act != Act.None && !IsHunter) m.Act = Task == VillagerTask.Hunting ? Act.Throw : Act.Fight;
@@ -274,7 +275,7 @@ namespace HearthAndDominion
 
         public string Status => IsBoarding ? "Going on board" : Aboard ? "On board" : Task switch
         {
-            VillagerTask.Idle => Bound ? OnTop ? "On the wall" : "Climbing the wall" : IsHunter && !guards ? "Looking for game" : "Idle", VillagerTask.Moving => "Walking", VillagerTask.Building => site ? $"{(site.Complete ? "Repairing" : "Building")}: {site.Title}" : "Building", VillagerTask.Hunting => prey ? $"Hunting a {prey.Title.ToLowerInvariant()}" : "Hunting", VillagerTask.Fighting => "Fighting", VillagerTask.Fleeing => "Running for safety", VillagerTask.Dousing => BucketStatus, VillagerTask.Praying => IsPraying ? "Praying" : "On the way to pray", VillagerTask.Leaving => "Has had enough and is leaving",
+            VillagerTask.Idle => Bound ? OnTop ? "On the wall" : "Climbing the wall" : IsHunter && !guards ? "Looking for game" : "Idle", VillagerTask.Moving => "Walking", VillagerTask.Building => site ? $"{(site.Complete ? "Repairing" : "Building")}: {site.Title}" : "Building", VillagerTask.Hunting => prey ? $"Hunting a {prey.Title.ToLowerInvariant()}" : "Hunting", VillagerTask.Fighting => "Fighting", VillagerTask.Fleeing => "Running for safety", VillagerTask.Dousing => BucketStatus, VillagerTask.Praying => IsPraying ? "Praying" : "On the way to pray", VillagerTask.Leaving => "Has had enough and is leaving", VillagerTask.Planting => pit != null ? "Planting a tree" : "Waiting for the trees to grow",
             _ => step == Step.ToStore ? $"Carrying {Mathf.RoundToInt(Carrying)} {Balance.NameOf(CarryKind, Owner.Civ)}" : step == Step.ToNode ? "Walking to work" : node ? node.Makes && !Owner.Supplies(kind) ? $"Waiting: not enough {(kind == ResourceKind.Bread ? "food" : "water")} in store" : node.Verb : "Working"
         };
     }

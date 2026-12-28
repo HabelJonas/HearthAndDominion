@@ -69,13 +69,13 @@ namespace HearthAndDominion
     {
         internal override void Write(Wire w, Player viewer)
         {
-            base.Write(w, viewer); w.Byte((int)Task); w.Byte((int)step | (swinging ? 8 : 0) | (mows ? 16 : 0) | (guards ? 32 : 0)); w.Byte((int)kind); w.Source(node); w.Who(site); w.Number(Mathf.CeilToInt(Carrying)); w.Byte((int)CarryKind); w.Who(prey); w.Who(foe); w.Spot(WorkPoint); if (Task == VillagerTask.Praying) w.Who(church);
+            base.Write(w, viewer); w.Byte((int)Task); w.Byte((int)step | (swinging ? 8 : 0) | (mows ? 16 : 0) | (guards ? 32 : 0) | (pit != null ? 64 : 0)); w.Who(grove); w.Byte((int)kind); w.Source(node); w.Who(site); w.Number(Mathf.CeilToInt(Carrying)); w.Byte((int)CarryKind); w.Who(prey); w.Who(foe); w.Spot(WorkPoint); if (Task == VillagerTask.Praying) w.Who(church);
         }
         internal override void Read(Wire r)
         {
-            base.Read(r); Task = r.Pick<VillagerTask>(); int f = r.Byte(); step = (Step)(f & 3); swinging = (f & 8) != 0; mows = (f & 16) != 0; guards = (f & 32) != 0; kind = r.Pick<ResourceKind>();
+            base.Read(r); Task = r.Pick<VillagerTask>(); int f = r.Byte(); step = (Step)(f & 3); swinging = (f & 8) != 0; mows = (f & 16) != 0; guards = (f & 32) != 0; bool digs = (f & 64) != 0; grove = r.Who<Building>(Game); kind = r.Pick<ResourceKind>();
             var n = r.Source(Game); if (n != node) { if (node) node.Leave(this); node = n; if (n) n.Seat(this); } var b = r.Who<Building>(Game); if (b != site) { if (site) site.LeaveSite(this); site = b; if (b) b.Expect(this); }
-            Carrying = r.Number(1000, "load"); CarryKind = r.Pick<ResourceKind>(); prey = r.Who<Animal>(Game); foe = r.Who<Entity>(Game); WorkPoint = r.Spot(); var t = Task == VillagerTask.Praying ? r.Who<Building>(Game) : null; if (church && church != t) church.StopPraying(this); church = t; if (t) t.Kneel(this);
+            Carrying = r.Number(1000, "load"); CarryKind = r.Pick<ResourceKind>(); prey = r.Who<Animal>(Game); foe = r.Who<Entity>(Game); WorkPoint = r.Spot(); pit = digs ? WorkPoint : null; var t = Task == VillagerTask.Praying ? r.Who<Building>(Game) : null; if (church && church != t) church.StopPraying(this); church = t; if (t) t.Kneel(this);
         }
         internal override void Follow(float dt) { if (IsMoving && Task != VillagerTask.Idle && !Aboard) Game.World.Paths.Tread(transform.position, dt * .13f); }
     }

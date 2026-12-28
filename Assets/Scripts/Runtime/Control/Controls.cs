@@ -34,10 +34,10 @@ namespace HearthAndDominion
         void Begin()
         {
             Selection.Clear(); if (Game.Outlook is not { } o) { Entity first = Game.Human.Home ? Game.Human.Home : Game.Human.Ship ? Game.Human.Ship : Game.Human.Entities.FirstOrDefault(e => e.Here()); if (first) { Rig.Focus(first.transform.position, true); Select(first); } return; }
-            Rig.Look(o.Yaw, o.Distance); Rig.Focus(o.Pivot, true); for (int i = 0; i < groups.Length; i++) groups[i] = o.Groups?[i]?.Where(e => e).ToArray(); Select(o.Selection.ToArray());
+            Rig.Look(o.Yaw, o.Distance, o.Tilt); Rig.Focus(o.Pivot, true); for (int i = 0; i < groups.Length; i++) groups[i] = o.Groups?[i]?.Where(e => e).ToArray(); Select(o.Selection.ToArray());
         }
         /// <summary>For saved games: where the camera looks, who is selected, and the groups.</summary>
-        void Note(Outlook o) { o.Pivot = Rig.Pivot; o.Yaw = Rig.Yaw; o.Distance = Rig.Distance; o.Selection.AddRange(Selection); o.Groups = groups; }
+        void Note(Outlook o) { o.Pivot = Rig.Pivot; o.Yaw = Rig.Yaw; o.Distance = Rig.Distance; o.Tilt = Rig.Tilt; o.Selection.AddRange(Selection); o.Groups = groups; }
 
         GameObject Disc(string name, float radius, float width, Material m) { var go = MeshKit.Object(name, transform, MeshKit.Ring(radius, width), Vector3.one, m); go.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; return go; }
 
@@ -263,6 +263,7 @@ namespace HearthAndDominion
                 var spot = node.transform.position; var sort = node.Kind; foreach (var v in workers) { rest.Remove(v); if (v.IsHunter && !node.IsCarcass) Hud.Refuse("Hunters only hunt."); else Game.Orders.Give(v, new Errand { Deed = Deed.Gather, Node = node, Kind = sort, At = spot, Text = Verb(node) }, queue); } ShowMarker(spot);
             }
             else if (workers.Count > 0 && building && building.Owner == me && (building.Complete ? building.Life < 1 : building.Kind != BuildingKind.Hearth)) { foreach (var v in workers) if (!v.IsHunter) { Game.Orders.Give(v, new Errand { Deed = Deed.Work, Who = building, At = building.transform.position, Text = building.Complete ? $"repair {building.Title}" : $"build {building.Title}" }, queue); rest.Remove(v); } ShowMarker(building.transform.position); }
+            else if (workers.Exists(v => !v.IsHunter) && building && building.Owner == me && building.Kind == BuildingKind.ForesterLodge) { foreach (var v in workers) if (!v.IsHunter) { Game.Orders.Give(v, new Errand { Deed = Deed.Work, Who = building, At = building.transform.position, Text = "plant and fell trees" }, queue); rest.Remove(v); } ShowMarker(building.transform.position); }
             else if (workers.Count > 0 && building && workers.Exists(v => v.Carrying > 0 && building.Accepts(v.CarryKind))) foreach (var v in workers) if (v.Carrying > 0) { Game.Orders.Give(v, new Errand { Deed = Deed.Return, At = building.transform.position, Text = "bring the load home" }, queue); rest.Remove(v); }
             if (rest.Count == 0 || ground is not { } p) return;
             if ((Game.Map.HeightAt(p) > .5f || Game.Map.Nav.IsIce(p)) && !Game.SameLand(p, queue ? rest[0].PlanEnd : rest[0].transform.position) && Game.Map.Nav.IsWalkable(p)) { Hud.Refuse("Another island. Take a ship: right click it to go on board."); return; } March(rest, p, fight, queue); ShowMarker(p);
@@ -376,7 +377,7 @@ namespace HearthAndDominion
             if (n) return n.Endless ? $"{n.Title}, {n.Workers}/{n.Slots} working" : $"{n.Title}, {(n.Growth < 1 ? "still growing" : Mathf.CeilToInt(n.Amount) + " " + Balance.NameOf(n.Kind))}";
             if (!e && GroundPoint(mouse, out var g)) foreach (var f in Game.Flotsam) if (f.Shown && Game.Flat(f.transform.position, g) < 6) return $"{f.Amount} {Balance.NameOf(f.Kind)} {(Game.Map.Nav.IsIce(f.transform.position) ? "in the ice. Whoever gets there first can take it home" : "adrift. Sail there to take it on board")}";
             if (!e && GroundPoint(mouse, out var h)) foreach (var r in Game.Relics) if (!r.Carrier && !r.Home && Game.Fog.IsExplored(r.transform.position) && Game.Flat(r.transform.position, h) < 5) return "A relic of old times. A monk can carry it to a temple";
-            return e ? e.Owner.IsWild ? $"{e.Title}{(e is Animal { Animal_: AnimalKind.Wolf } ? ", dangerous" : "")}" : e.Owner == Game.Human ? e.Title : $"{e.Owner.Name}{(e.Owner.Allied(Game.Human) ? ", your ally" : "")}: {e.Title}" : null;
+            return e ? e.Owner.IsWild ? $"{e.Title}{(e is Animal { Animal_: AnimalKind.Wolf } ? ", dangerous" : "")}" : e.Owner == Game.Human ? e is Building { Kind: BuildingKind.ForesterLodge, Complete: true } && SelectedVillagers.Any(v => !v.IsHunter) ? $"{e.Title}. Right click: plant and fell trees here" : e.Title : $"{e.Owner.Name}{(e.Owner.Allied(Game.Human) ? ", your ally" : "")}: {e.Title}" : null;
         }
 
         // ---------- the queue on the ground ----------

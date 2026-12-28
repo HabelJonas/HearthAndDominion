@@ -68,6 +68,15 @@ namespace HearthAndDominion.Tests
             yield return Follow(match); foreach (var f in frames) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); Assert.IsNull(game.Replica.Trouble); Same(host, Picture(), 0); Assert.AreEqual(moods[1], game.Players[1].Spirits, .6f); Assert.AreEqual(bread, game.Players[1].Stock[ResourceKind.Bread], 1); Assert.Greater(game.Players[1].Leaning, 60, "and the friend sees the reasons"); yield return null;
         }
 
+        /// <summary>Foresters fell and plant: both see the same trees and stumps, and who belongs to which wood.</summary>
+        [UnityTest]
+        public IEnumerator AFriendSeesTheForesters()
+        {
+            yield return Settled(3, CivKind.Greeks, CivKind.Germans); game.Occupy(1, true); foreach (var p in game.Players) { p.Reach(Age.Settlement); var lodge = Put(p, BuildingKind.ForesterLodge, 34, true); for (int i = 0; i < 4; i++) Assert.IsTrue(Make<Villager>(p, UnitKind.Villager, lodge.Doorstep).Tend(lodge)); } Run(5); int Stumps() => game.Scenery.Count(d => d.Model == "Stump");
+            var match = game.Save(); Tell(1); for (int s = 0; s < 200; s++) { for (int i = 0; i < 10; i++) { game.Tick(.1f); game.Echo.Step(.1f, false); } if (s % 40 == 0) yield return null; } for (int i = 0; i < 4; i++) game.Echo.Flush(); var host = Picture(); int stumps = Stumps(), decor = Decor; var grown = game.Players.Select(p => p.Buildings.Single(b => b.Kind == BuildingKind.ForesterLodge).TreesAround).ToArray(); Assert.Greater(game.Nodes.Count(n => n.Growth < 1), 3, "new trees");
+            yield return Follow(match); foreach (var f in frames) game.Replica.Receive(Open(f)); game.Replica.PlayAll(); Assert.IsNull(game.Replica.Trouble); Same(host, Picture(), 0); Assert.AreEqual(stumps, Stumps()); Assert.AreEqual(decor, Decor); CollectionAssert.AreEqual(grown, game.Players.Select(p => p.Buildings.Single(b => b.Kind == BuildingKind.ForesterLodge).TreesAround)); Assert.AreEqual(4, game.Players[1].Buildings.Single(b => b.Kind == BuildingKind.ForesterLodge).Tenders); yield return null;
+        }
+
         /// <summary>A whole hard winter with two computers: snow, ice, people on it, and the day when it breaks. Both sides walk over the same ice.</summary>
         [UnityTest]
         public IEnumerator AFriendSeesTheWinter()

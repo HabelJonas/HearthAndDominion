@@ -103,10 +103,10 @@ namespace HearthAndDominion.Tests
         protected void Calm() { foreach (var h in game.Herds) h.Members.Clear(); foreach (var e in game.Wild.Entities) Object.Destroy(e.gameObject); game.Wild.Entities.Clear(); game.Herds.Clear(); }
 
         /// <summary>Saves a picture with the HUD when HD_SHOTS points to a folder; otherwise does nothing.</summary>
-        protected IEnumerator Shot(string name, RtsCamera rig, Vector3 at, float yaw, float distance)
+        protected IEnumerator Shot(string name, RtsCamera rig, Vector3 at, float yaw, float distance, float tilt = 0)
         {
             var folder = System.Environment.GetEnvironmentVariable("HD_SHOTS"); if (string.IsNullOrEmpty(folder)) yield break;
-            rig.Look(yaw, distance); rig.Focus(at, true); game.Fog?.Fade(10); game.enabled = false; var cam = rig.GetComponent<Camera>(); var doc = Object.FindAnyObjectByType<UIDocument>();
+            rig.Look(yaw, distance, tilt); rig.Focus(at, true); game.Fog?.Fade(10); game.enabled = false; var cam = rig.GetComponent<Camera>(); var doc = Object.FindAnyObjectByType<UIDocument>();
             var world = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); var ui = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); var panel = doc.panelSettings; panel.targetTexture = ui; panel.clearColor = true; panel.colorClearValue = Color.clear; cam.targetTexture = world;
             for (int i = 0; i < 12; i++) yield return null;
             var probe = new Texture2D(1, 1); var clock = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 40; i++) { cam.Render(); RenderTexture.active = world; probe.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); } Debug.Log($"PLAYTEST speed {name}: {clock.Elapsed.TotalMilliseconds / 40:0.0} ms per picture at 1920x1080"); Object.Destroy(probe);

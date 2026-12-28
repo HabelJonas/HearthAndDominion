@@ -102,10 +102,9 @@ namespace HearthAndDominion
 
         public ResourceNode AddNode(NodeSpawn spawn, float growth = 1)
         {
-            var node = new GameObject(spawn.Model).AddComponent<ResourceNode>(); node.transform.SetParent(nature, false); node.Setup(this, spawn, growth); Nodes.Add(node); sources[node.Id] = node; if (growth < 1) living.Add(node); Echo?.Born(node); return node;
+            var node = new GameObject(spawn.Model).AddComponent<ResourceNode>(); node.transform.SetParent(nature, false); node.Setup(this, spawn, growth); Nodes.Add(node); sources[node.Id] = node; if (growth < 1) { living.Add(node); ClearScenery(d => d.Model == "Stump" && Flat(d.Position, spawn.Position) < 1); } Echo?.Born(node); return node;
         }
 
-        /// <summary>Something to look at that a building may replace.</summary>
         /// <summary>What only stands there to be looked at.</summary>
         public IEnumerable<DecorSpawn> Scenery { get { foreach (var d in decor) yield return d.what; } }
         internal void ClearScenery(Predicate<DecorSpawn> inTheWay) { for (int i = decor.Count - 1; i >= 0; i--) if (inTheWay(decor[i].what)) { World.Forest.Remove(decor[i].handle); Crows.Leave(decor[i].what.Position); decor.RemoveAt(i); } Effects.Tidy(p => inTheWay(new DecorSpawn("Rubble", p, 1, 0))); }
@@ -180,10 +179,11 @@ namespace HearthAndDominion
         {
             foreach (var p in Players)
             {
-                if (p.Defeated || Winner != null) continue; if (p.Home) p.Founded = true; bool alive = p.Home || p.Buildings.Any(b => b.Kind == BuildingKind.Hearth || b.Info.Landmark) || (!p.Founded && p.Ships.Any(s => s.Kind == UnitKind.Hearthbearer)); if (alive) continue;
+                if (p.Defeated || Winner != null) continue; if (p.Home) p.Founded = true; bool alive = HasFire(p) || (!p.Founded && p.Ships.Any(s => s.Kind == UnitKind.Hearthbearer)); if (alive) continue;
                 Fall(p);
             }
         }
+        static bool HasFire(Player p) => p.Home || p.Buildings.Any(b => b.Kind == BuildingKind.Hearth || b.Info.Landmark);
         /// <summary>One people is out. The match is over as soon as all who are left stand together, or when no person and none of their allies is left. Until then the others go on, and what the beaten people had falls to ruins.</summary>
         void Fall(Player p)
         {
@@ -229,7 +229,7 @@ namespace HearthAndDominion
         public Building FoundHearth(Player player, HearthSite site)
         {
             var info = Balance.Buildings[BuildingKind.Hearth];
-            if (player.Hearth || IsHearthNear(site.Position) || !player.Stock.Pay(info.Cost)) return null;
+            if (player.Hearth || IsHearthNear(site.Position) || player.Founded && !HasFire(player) || !player.Stock.Pay(info.Cost)) return null;
             player.Hearth = Construct(player, BuildingKind.Hearth, site.Position, site.Rotation, IslandMap.HearthLevel);
             Notify(player, "Your crew is building the Hearth."); return player.Hearth;
         }
@@ -300,12 +300,14 @@ namespace HearthAndDominion
         /// <summary>Sources that somebody of a side could not get to, and until when nobody of that side is sent there. Otherwise the closest one would be tried again and again.</summary>
         [Unsaved] readonly Dictionary<(int side, ResourceNode node), float> outOfReach = new();
         public void NoWayTo(Player player, ResourceNode node) { if (!node) return; if (outOfReach.Count > 60) foreach (var old in outOfReach.Where(o => o.Value < Clock || !o.Key.node).Select(o => o.Key).ToList()) outOfReach.Remove(old); outOfReach[(player.Index, node)] = Clock + 45; }
+        /// <summary>False for a while after somebody of this side has found no way there.</summary>
+        public bool CanReach(Player player, ResourceNode node) => outOfReach.Count == 0 || !outOfReach.TryGetValue((player.Index, node), out float until) || Clock >= until;
         public ResourceNode FindNode(Player player, ResourceKind kind, Vector3 near, float range, ResourceNode except = null, bool meatOnly = false)
         {
             ResourceNode best = null; float bd = range;
             foreach (var n in Nodes)
             {
-                if (n.Kind != kind || n == except || (meatOnly && !n.IsCarcass)) continue; float d = Flat(n.Position, near); if (d >= bd || !n.HasRoom || (n.Owner && n.Owner.Owner != player)) continue; if (outOfReach.Count > 0 && outOfReach.TryGetValue((player.Index, n), out float until) && Clock < until) continue;
+                if (n.Kind != kind || n == except || (meatOnly && !n.IsCarcass)) continue; float d = Flat(n.Position, near); if (d >= bd || !n.HasRoom || (n.Owner && n.Owner.Owner != player)) continue; if (!CanReach(player, n)) continue;
                 if (!SameShore(n.Owner ? n.Owner.transform.position : n.Position, near) || !Knows(player, n.Position)) continue;
                 bd = d; best = n;
             }
