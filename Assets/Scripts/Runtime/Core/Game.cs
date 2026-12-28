@@ -284,16 +284,18 @@ namespace HearthAndDominion
         /// <summary>Puts it on its squares, and asks whether it can stand there.</summary>
         bool Placeable(Player player, BuildingKind kind, ref Vector3 p, ref Quaternion turn, bool clear) { Fit(kind, ref p, ref turn); return CanPlace(player, kind, p, turn, out _, clear); }
 
+        /// <summary>Trees and carcasses on the ground of the building go. A friend's computer waits to be told which, for a carcass may lie a step further on there.</summary>
         Building Construct(Player player, BuildingKind kind, Vector3 p, Quaternion rotation, float level)
         {
             var info = Balance.Buildings[kind]; bool hearth = kind == BuildingKind.Hearth, shore = Balance.AtShore(kind); p.y = level; var foot = FootOf(kind, p, rotation);
-            for (int i = Nodes.Count - 1; i >= 0; i--) if (Nodes[i] is { } n && !n.Owner && foot.Distance(n.Position) is var d && (d < (hearth ? 6 : 1.9f) && (hearth || n.Kind == ResourceKind.Wood || n.IsCarcass) || !shore && d < n.Radius + .6f)) n.Remove();
+            if (!IsReplica) for (int i = Nodes.Count - 1; i >= 0; i--) if (Nodes[i] is { } n && !n.Owner && foot.Distance(n.Position) is var d && (d < (hearth ? 6 : 1.9f) && (hearth || n.Kind == ResourceKind.Wood || n.IsCarcass) || !shore && d < n.Radius + .6f)) n.Remove();
             ClearScenery(x => foot.Distance(x.Position) < (hearth ? 6 : 1.6f) + x.Room); Grade(kind, p, rotation, level);
             var b = Spawn<Building>(info.Name, player, p); b.transform.rotation = rotation; b.Setup(kind); b.Block(true); MakeRoom(b); Echo?.Born(b, level); return b;
         }
 
         /// <summary>Nobody gets walled in.</summary>
-        internal void MakeRoom(Building b) { if (b.Foot.Solid) foreach (var side in Sides) foreach (var e in side.Entities) if (e is Unit { Present: true, OnTop: false } u && u is not Ship && b.House.Contains(u.transform.position, .4f)) u.transform.position = Map.OnGround(b.House.Edge(u.transform.position, .6f)); }
+        /// <summary>Whoever stands where the building goes up steps aside. A friend's computer hears from the host where they stand now.</summary>
+        internal void MakeRoom(Building b) { if (!IsReplica && b.Foot.Solid) foreach (var side in Sides) foreach (var e in side.Entities) if (e is Unit { Present: true, OnTop: false } u && u is not Ship && b.House.Contains(u.transform.position, .4f)) u.transform.position = Map.OnGround(b.House.Edge(u.transform.position, .6f)); }
 
         public void RemoveBuilding(Building b) { b.Block(false); decks.RemoveAll(d => d.Owner == b); if (b.Owner.Hearth == b) b.Owner.Hearth = null; }
 

@@ -101,7 +101,7 @@ namespace HearthAndDominion
         {
             var info = InfoOf(kind); var foot = FootOf(kind, p, turn); float level = at ?? WallLevel(kind, p, turn); bool held = holding; holding = true; foreach (var b in Squares(kind, p, turn).Select(BuildingOn).Where(b => b is not null).Distinct().ToList())
                 if (Replaces(player, kind, b)) { if (at == null && info.Part == WallPart.Tower) level = Mathf.Max(level, b.transform.position.y); player.Stock.Refund(b.Info.Cost * (b.Complete ? b.Life : 1)); Dissolve(b); }
-            p.y = level; for (int i = Nodes.Count - 1; i >= 0; i--) if (Nodes[i] is { } n && !n.Owner && foot.Distance(n.Position) < (n.Kind == ResourceKind.Wood || n.IsCarcass ? 1.6f : n.Radius + .3f)) n.Remove();
+            p.y = level; if (!IsReplica) for (int i = Nodes.Count - 1; i >= 0; i--) if (Nodes[i] is { } n && !n.Owner && foot.Distance(n.Position) < (n.Kind == ResourceKind.Wood || n.IsCarcass ? 1.6f : n.Radius + .3f)) n.Remove();
             ClearScenery(d => foot.Distance(d.Position) < .9f + d.Room); if (info.Part == WallPart.Gate) Grade(kind, p, turn, level);
             var made = Spawn<Building>(info.Name, player, p); made.transform.rotation = turn; made.Setup(kind); made.Block(true); holding = held; Join(); MakeRoom(made); Echo?.Born(made, level); return made;
         }

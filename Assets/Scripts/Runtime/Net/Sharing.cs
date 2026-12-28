@@ -19,7 +19,8 @@ namespace HearthAndDominion
         public static Vector3 Vector(this Wire r) { float x = r.Real(), y = r.Real(); return new Vector3(x, y, r.Real()); }
         public static void Who(this Wire w, Entity e) => w.Number(e ? e.Id : 0);
         public static T Who<T>(this Wire r, Game g) where T : Entity { int id = r.Number(int.MaxValue, "id"); return id == 0 ? null : g.Find(id) as T; }
-        public static void Source(this Wire w, ResourceNode n) => w.Number(!n ? 0 : n.Owner ? n.Owner.Id << 1 | 1 : n.Id << 1);
+        /// <summary>One that was used up a moment ago is not there any more, even though the engine only clears it away after the picture.</summary>
+        public static void Source(this Wire w, ResourceNode n) => w.Number(!n || !n.Owner && n.Amount <= 0 ? 0 : n.Owner ? n.Owner.Id << 1 | 1 : n.Id << 1);
         public static ResourceNode Source(this Wire r, Game g) { int n = r.Number(int.MaxValue, "source"); return n == 0 ? null : (n & 1) == 0 ? g.FindSource(n >> 1) : g.Find(n >> 1) is Building b && b.Source ? b.Source : null; }
         public static T Pick<T>(this Wire r) where T : struct, Enum { int v = r.Byte(); return Count<T>.Most > v ? (T)Enum.ToObject(typeof(T), v) : throw new InvalidDataException(typeof(T).Name); }
         static class Count<T> { public static readonly int Most = Enum.GetValues(typeof(T)).Length; }
@@ -74,9 +75,10 @@ namespace HearthAndDominion
         internal override void Read(Wire r)
         {
             base.Read(r); Task = r.Pick<VillagerTask>(); int f = r.Byte(); step = (Step)(f & 3); swinging = (f & 8) != 0; mows = (f & 16) != 0; guards = (f & 32) != 0; bool digs = (f & 64) != 0; grove = r.Who<Building>(Game); kind = r.Pick<ResourceKind>();
-            var n = r.Source(Game); if (n != node) { if (node) node.Leave(this); node = n; if (n) n.Seat(this); } var b = r.Who<Building>(Game); if (b != site) { if (site) site.LeaveSite(this); site = b; if (b) b.Expect(this); }
+            var n = r.Source(Game); if (n != node) { if (node) node.Leave(this); node = n; if (n && !n.Seat(this)) Game.Replica?.Standing.Add(this); } var b = r.Who<Building>(Game); if (b != site) { if (site) site.LeaveSite(this); site = b; if (b) b.Expect(this); }
             Carrying = r.Number(1000, "load"); CarryKind = r.Pick<ResourceKind>(); prey = r.Who<Animal>(Game); foe = r.Who<Entity>(Game); WorkPoint = r.Spot(); pit = digs ? WorkPoint : null; var t = Task == VillagerTask.Praying ? r.Who<Building>(Game) : null; if (church && church != t) church.StopPraying(this); church = t; if (t) t.Kneel(this);
         }
+        internal void Sit() { if (node) node.Seat(this); }
         internal override void Follow(float dt) { if (IsMoving && Task != VillagerTask.Idle && !Aboard) Game.World.Paths.Tread(transform.position, dt * .13f); }
     }
 
@@ -165,7 +167,7 @@ namespace HearthAndDominion
         /// <summary>What the friend's computer knows of this source.</summary>
         [Unsaved] internal int Sent;
         internal int Rounded => Mathf.CeilToInt(Amount * 2);
-        internal void Seat(Villager v) { if (Array.IndexOf(workers, v) >= 0) return; int i = Array.FindIndex(workers, w => !w); if (i >= 0) workers[i] = v; }
+        internal bool Seat(Villager v) { if (Array.IndexOf(workers, v) >= 0) return true; int i = Array.FindIndex(workers, w => !w); if (i >= 0) workers[i] = v; return i >= 0; }
         internal void Told(float amount)
         {
             if (Endless) return; Amount = amount; if (IsTree && !felled && shown && Amount < full * FallsAt) { Vector3 at = default; int n = 0; foreach (var w in workers) if (w) { at += w.transform.position; n++; } Topple(n > 0 ? at / n : transform.position + Vector3.back); } Resize();
