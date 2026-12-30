@@ -50,8 +50,10 @@ fi
 cmp -s Builds/Linux/HearthAndDominion_Data/stamp.txt Builds/Windows/HearthAndDominion_Data/stamp.txt || stop "the two builds come from different files, so their players could not meet: build again without --only-pack"
 rm -rf "$out"; mkdir -p "$out/files"; for target in Windows Linux; do
   to=$out/files/$target/$name; mkdir -p "$to"; (cd Builds/$target && tar -cf - --exclude='*_BackUpThisFolder_ButDontShipItWithYourGame' --exclude='*_DoNotShip' --exclude='*_BurstDebugInformation*' .) | tar -xf - -C "$to"; cp Tools/start-$target.txt "$to/How to start.txt"
+  mkdir "$to/Licenses"; cp LICENSE "$to/Licenses/Code (MIT).txt"; cp LICENSE-ASSETS.txt "$to/Licenses/Models, pictures, music and sounds (CC BY 4.0).txt"; cp concept-art/source/sounds/CREDITS.txt "$to/Licenses/Credits.txt"
+  for font in LiberationSans LinuxLibertine; do cp Assets/UI/Fonts/$font-LICENSE.txt "$to/Licenses/Font $font.txt"; done # the fonts may only be passed on together with their license
 done
-sed -i 's/$/\r/' "$out/files/Windows/$name/How to start.txt"
+sed -i 's/\r*$/\r/' "$out/files/Windows/$name/How to start.txt" "$out/files/Windows/$name/Licenses/"*.txt
 found=$(grep -rlaF -e "$HOME/" "$out/files" || true); [ -z "$found" ] || stop "these files name a folder of this computer, and with it whoever built them: $found"
 tar -C "$out/files/Linux" --owner=0 --group=0 --numeric-owner --sort=name -czf "$out/$name-Linux.tar.gz" "$name"
 (cd "$out/files/Windows" && zip -q -X -r -9 "$out/$name-Windows.zip" "$name"); rm -rf "$out/files"
